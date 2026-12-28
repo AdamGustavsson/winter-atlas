@@ -415,6 +415,9 @@ export const replacesShell=(x,z)=>shellKeys.has(x+','+z)
 // Replace the low trackside huts with platforms and waiting rooms.
 shellKeys.add('233,-3242')
 const replacements=new Set(mountainHomes.flatMap(s=>s.lodges||[]).map(([x,z])=>x+','+z))
+// The valley station models include the surveyed houses at both ends.
+replacements.add('-5686.6,265.8')
+replacements.add('4087.2,-15672.7')
 replacements.add('-7057.3,2608')
 replacements.add('-8386.8,2255.5')
 export const replacesLodge=(x,z)=>replacements.has(x+','+z)

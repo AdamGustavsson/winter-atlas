@@ -1,5 +1,5 @@
 import {railFilms,railFlight,railway} from './railway.js'
-import {railHeight,railSheet} from './montenversTrack.js'
+import {railHeight,railSheet,railLayers} from './montenversTrack.js'
 import {townCamera} from './townCamera.js'
 import {routeNames} from './routeFacts.js'
 import {freeRun} from './freeride.js'
@@ -164,7 +164,7 @@ const crags=new T.DataTexture(new Uint8Array(pack.buffer),4096/divisor,4096/divi
 crags.generateMipmaps=true;crags.magFilter=T.LinearFilter
 crags.minFilter=T.LinearMipmapLinearFilter;crags.anisotropy=profile.filtering;crags.needsUpdate=true
 const sheets=[grain,powder,schist,blueice,fn,drifts,glaze,westN,westSun,farSun,ensaN,traverseN,hotelN,wallNormal,passonN,rognonN,tourglacierN,argN,argUpperN]
-const maps=new Uint8Array(4*1024*1024*(sheets.length+2))
+const maps=new Uint8Array(4*1024*1024*(sheets.length+1+railLayers))
 maps.set(new Uint8Array(exitSheet),4*1024*1024*19)
 installMottets(maps.subarray(4*1024*1024*19,4*1024*1024*20))
 maps.set(railSheet,4*1024*1024*20)
@@ -194,7 +194,7 @@ const rimDepth=channel(argDepth)
 for(let i=0,j=17*1024*1024*4+3;i<rimDepth.length;i++,j+=4)maps[j]=rimDepth[i]
 const westPhoto=pixels(westC)
 for(let i=3;i<westPhoto.length;i+=4)maps[i+7*westPhoto.length]=westPhoto[i-3]
-const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+2)
+const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+1+railLayers)
 materials.wrapS=materials.wrapT=T.RepeatWrapping
 materials.generateMipmaps=true
 materials.magFilter=T.LinearFilter

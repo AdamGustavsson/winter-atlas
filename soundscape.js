@@ -4,7 +4,7 @@ import {wheelTrain} from './sheaves.js'
 import {put} from './i18n.js'
 
 export const loops={wind:2.52,spruce:2.85,valley:1.04,drive:.62,rollers:.32,haul:.49,bullwheel:.46,edges:.83,steps:.38}
-const names={rack:'Rack railway',wind:'Ridge wind',spruce:'Fir forest',valley:'Valley',ice:'Glacier',drive:'Lift station',rollers:'Pylons',haul:'Chairlift',bullwheel:'Button lift',wire:'Cable',edges:'Ski descent',steps:'Ski touring',brake:'Ski descent'}
+const names={rack:'Railway',wind:'Ridge wind',spruce:'Fir forest',valley:'Valley',ice:'Glacier',drive:'Lift station',rollers:'Pylons',haul:'Chairlift',bullwheel:'Button lift',wire:'Cable',edges:'Ski descent',steps:'Ski touring',brake:'Ski descent'}
 const approach=(p,value,now,seconds)=>p.setTargetAtTime(value,now,seconds)
 
 // Make the join in decoded PCM. Exclude both MP3 edges so neither codec

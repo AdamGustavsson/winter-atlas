@@ -1,4 +1,4 @@
-"""Resample IGN BD TOPO rack railways on the atlas grid. See RAILWAYS.md."""
+"""Resample IGN BD TOPO mountain railways on the atlas grid. See RAILWAYS.md."""
 import json, sys
 from pathlib import Path
 import numpy as np
@@ -14,6 +14,20 @@ mont = [30304,11368,34903,30283,30306,34065,11382,103372,103371,11381,
         -103366,-103365,-85955,-33224,-103373,-33212,-103367,-33204,
         -30265,-11434,-11441,-11455,-11458,-33372,-11459]
 tram = [33558,30364,16500,96779,-96754,33675,30377,-33572,33594,33587,33576,103658]
+
+express = [
+    49469,-64114,30891,81220,81219,81202,49447,61393,30933,30872,30924,61392,
+    30861,30862,81226,30811,30809,81225,30827,-30842,61390,30819,30835,81223,
+    61389,61388,49446,30765,81199,100140,30789,81229,30775,61395,30739,49448,
+    30798,61387,81230,61396,61394,30736,30737,30725,81231,100139,30996,30656,
+    30657,81234,30713,30639,30636,30635,35617,99507,61383,31008,102294,-31013,
+    -81012,-81110,-31257,-61380,-51712,-30210,-30211,-49426,-81013,-31207,-49427,-88456,
+    -88457,-31242,61381,-31164,-30090,-31171,-85554,-85323,-85322,-49429,-101154,-49430,
+    -61382,-61377,-49428,-61379,-81113,-81114,-81111,-31031,-81115,-31044,-31081,-31075,
+    -31137,49425,-49434,-81011,-49435,-49436,-81095,-31070,-31120,-99510,31413,-61359,
+    -31387,-31390,-31378,-31435,-31441,-31372,-31369,-80751,-61357,-80732,-61360,-61358,
+    -31456,-49420,93134,47526,99474
+]
 
 def measure(p):
     return np.r_[0,np.cumsum(np.linalg.norm(np.diff(p[:,:2],axis=0),axis=1))]
@@ -54,6 +68,22 @@ def alignment(name,ids):
     xy=gaussian_filter1d(xy,3,axis=0,mode='nearest')
     xy[[0,-1]]=p[[0,-1],:2]
     y=gaussian_filter1d(np.interp(s,d,h),12)
+    if ids is express:
+        # Interpolate between tunnel mouths and limit local elevation
+        # spikes on the approaches to the non-rack line's 9% ruling grade.
+        for start,end in ((12216,12441),(14037,14102),(18057,19917)):
+            bore = (s>=start)&(s<=end)
+            y[bore]=np.linspace(y[bore][0],y[bore][-1],bore.sum())
+        lower,upper=y.copy(),y.copy()
+        for direction in (1,-1):
+            lo,hi=lower[::direction],upper[::direction]
+            for i in range(1,len(y)):
+                lo[i]=min(lo[i],lo[i-1]+.09)
+                hi[i]=max(hi[i],hi[i-1]-.09)
+        y=gaussian_filter1d((lower+upper)/2,7)
+        # Tie the top of the ballast into the winter surface at stations.
+        y+=np.interp(s,[0,4100,5900,7450,9900,11400,13400,15700,17870,20700,22500],
+                      [.35,.58,.77,.94,1.14,.42,.71,1.06,2,.52,.99])
     types=p[np.clip(np.searchsorted(d,s,side='right')-1,0,len(d)-1),3]
     # Long bores are enclosed. The short protective galleries have valley windows.
     types[(types<0)&(s>2650)&(ids is mont)]=-2
@@ -65,5 +95,6 @@ def alignment(name,ids):
     return [[x,y,z,int(t)] for x,y,z,t in result]
 
 if __name__=='__main__':
-    data=[alignment('troncon_de_voie_ferree0.json',mont),alignment('tram-rails.json',tram)]
+    data=[alignment('troncon_de_voie_ferree0.json',mont),alignment('tram-rails.json',tram),
+          alignment('express-rails.json',express)]
     (root/'railLines.json').write_text('[\n'+',\n'.join('[\n'+',\n'.join(json.dumps(p,separators=(',',':')) for p in rows)+'\n]' for rows in data)+'\n]\n')

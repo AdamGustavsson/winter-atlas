@@ -51,7 +51,7 @@ const titleCase=['Mont Blanc massif','Mer de Glace','Séracs du Géant','Mont Bl
 const subtitles=['Chamonix · France','Glacier · Montenvers','Géant icefall','Summit · 4,806 m','Valley · 1,035 m','Téléphérique · 3,842 m']
 const mainNames=['Massif','Mer de Glace','Icefall','Mont Blanc','Chamonix','Aiguille du Midi']
 const groups=[
- ['Mountain railways',[50,52,42,51,53]],
+ ['Mountain railways',[50,52,42,51,53,54,55]],
  ['Mountain huts & restaurants',[40,41,43,44,45,46,47,48,49]],
  ['Snow & ice',[7,2,38,11,22,16]],
  ['Aiguille du Midi',[39,8,9,23,3,10,4,6,24,21]],
@@ -348,11 +348,11 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  function locationView(i,j=-1){
   close()
   context=Math.max(0,i);group=j
-  topic=[41,42,50,52].includes(j)?railFilms[0].kind:j===51||j===53?railFilms[1].kind:tourForView(j)||([3,4,6,8,9,10,23].includes(j)||j<0&&i===5?'tram':'flight')
+  topic=[41,42,50,52].includes(j)?railFilms[0].kind:j===51||j===53?railFilms[1].kind:j===54||j===55?railFilms[2].kind:tourForView(j)||([3,4,6,8,9,10,23].includes(j)||j<0&&i===5?'tram':'flight')
   put($('placeName'),j>=0?place(j):titleCase[context])
   put($('eyebrow'),j>=0?groupTitle(j):subtitles[context])
   const passon=j===36||j===37||j===38
-  put($('tour').querySelector('span'),passon?'Ski 3rd person':({montenversTrain:'Follow train',montBlancTram:'Follow tram',flight:'Fly over',tram:'Cable car',mulets:'Fly Mulets',tour:'Fly Périades',crochues:'Fly Crochues',belvedere:'Fly Belvédère'})[topic])
+  put($('tour').querySelector('span'),passon?'Ski 3rd person':({montBlancExpress:'Follow train',montenversTrain:'Follow train',montBlancTram:'Follow tram',flight:'Fly over',tram:'Cable car',mulets:'Fly Mulets',tour:'Fly Périades',crochues:'Fly Crochues',belvedere:'Fly Belvédère'})[topic])
   $('tour').querySelector('small').textContent=passon?'':filmList.find(t=>t[0]===topic)[3]
   for(const b of $('details').querySelectorAll('[data-close]'))b.classList.toggle('on',+b.dataset.close===j)
   updateRoutes()

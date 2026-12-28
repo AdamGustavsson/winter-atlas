@@ -52,7 +52,9 @@ export const closeViews=[
  ['Train du Montenvers',186,1044,-3198,38,-1.61,.197],
  ['Tramway du Mont-Blanc',-7328,1772.4,2568,36,2.23,.139],
  ['Viaduc du Montenvers',3284,1854.6,-4706,67,-.526,.077],
- ['Nid d’Aigle',-5299,2415,4400,68,-2.16,.19]
+ ['Nid d’Aigle',-5299,2415,4400,68,-2.16,.19],
+ ['Mont-Blanc Express',-5690.87,981.8,252.97,47,-2.015,.4],
+ ['Gare de Vallorcine',4070.91,1262.1,-15642.95,44,3.06,.39]
 ]
 export function tourForView(i){
  if(i===17||i===18)return 'tour'
