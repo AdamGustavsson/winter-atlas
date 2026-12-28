@@ -38,7 +38,21 @@ export const closeViews=[
  ['Col du Passon',6770,2400,-9250,8000,-1.34,1.10],
  ['Couloir du Passon',8320,2940,-9510,590,3.04,.45],
  ['Séracs d’Argentière',7040,2170,-8470,395,-1.03,.51],
- ['Midi Z',1466,3748,1529,65,-.25,.78]
+ ['Midi Z',1466,3748,1529,65,-.25,.78],
+ ['Refuge des Cosmiques',1300,3606,2190,49,2.82,.045],
+ ['Grand Hôtel du Montenvers',3408,1915,-4607,48,2.63,.127],
+ ['Gare du Montenvers',3434,1916.7,-4430,36,-.45,.185],
+ ['Refuge du Requin',4642,2525,753,41,-2.11,.22],
+ ['Refuge du Lac Blanc',1190,2359,-9860,51,-2.65,.24],
+ ['Chalet de Lognan',6253,2037,-8907,41,-1.52,.149],
+ ['Refuge du Col de Balme',6978,2209,-15157,44,-1.59,.18],
+ ['Hôtel du Prarion',-9100,1866,1440,61,-.87,.074],
+ ['La Chavanne',975,1871,-7909,47,-2.98,.25],
+ ['Plan Joran',4568,1920,-8354,68,2.46,.48],
+ ['Train du Montenvers',186,1044,-3198,38,-1.61,.197],
+ ['Tramway du Mont-Blanc',-7328,1772.4,2568,36,2.23,.139],
+ ['Viaduc du Montenvers',3284,1854.6,-4706,67,-.526,.077],
+ ['Nid d’Aigle',-5299,2415,4400,68,-2.16,.19]
 ]
 export function tourForView(i){
  if(i===17||i===18)return 'tour'
@@ -49,6 +63,11 @@ export function tourForView(i){
 }
 // Turn the long station-to-station axis up the screen in portrait.
 export function detailFrame(index,aspect=innerWidth/innerHeight){
+ if(index>=40){
+  const frame=closeViews[index].slice(1)
+  frame[3]*=Math.max(1,(index===42?.71:index===40?.78:1.04)/aspect)
+  return frame
+ }
  if(index===36)return aspect<1.17?[7000,2400,-9250,Math.max(10000,5000/aspect),-.08,1.32]:[6770,2400,-9250,Math.max(7350,9800/aspect),-1.34,1.10]
  if(index===15){
   if(aspect<1.09)return [765,2920,372,Math.max(4740,1935/aspect),-.08,1.51]
@@ -118,4 +137,10 @@ export function approach(start,end,height){
 export function berardEye(seconds){
  const t=Math.min(1,Math.abs(seconds-79)/11)
  return 155*(1-t*t*(3-2*t))
+}
+
+// Choose the sun facing each elevation on first arrival.
+export function detailLight(i){
+ if(i>=40)return [42,43,44,45,46,47,50,52].includes(i)?1:0
+ return i===9||i>=12&&i<16||i===18||i>=30?1:0
 }

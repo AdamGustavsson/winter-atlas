@@ -1,3 +1,5 @@
+import {onTrack} from './montenversTrack.js'
+import {makeHomes,homeBounds,replacesLodge,replacesShell} from './mountainHomes.js'
 import {hotelHeight} from './hotelRock.js'
 import {onTrail} from './mottets.js'
 import {draw as drawSkis} from './skis.js'
@@ -95,18 +97,27 @@ export function obstacles(data,shells,paths){
  // Bin stems at 16 m instead of walking a whole 160 m rendering cell.
  const side=Math.ceil(n/8),heads=new Int32Array(side*side),links=new Int32Array(stems.length/3)
  for(let p=0;p<stems.length;p+=3){
-  if(onTrail(data.x+2*stems[p],data.z+2*stems[p+1]))continue
+  const x=data.x+2*stems[p],z=data.z+2*stems[p+1]
+  if(onTrail(x,z)||onTrack(x,z))continue
   const cell=(stems[p]>>3)+(stems[p+1]>>3)*side
   links[p/3]=heads[cell];heads[cell]=p+1
  }
+ const grid={x:data.x,z:data.z,data}
+ for(const site of makeHomes().models){
+  if(inside(data,site.x,site.z)<-80)continue
+  const roof=homeBounds(site,(x,z)=>localHeight(grid,x,z)),k=key(roof[0],roof[2])
+  if(!roofs.has(k))roofs.set(k,[])
+  roofs.get(k).push(roof)
+ }
  for(const [x,h,z,w,d,a,y] of data.lodges){
+  if(replacesLodge(x,z))continue
   const k=key(x,z)
   if(!roofs.has(k))roofs.set(k,[])
   roofs.get(k).push([x,h+y*1.12,z,w*.57,d*.56,Math.cos(a),Math.sin(a)])
  }
  for(const obj of shells){
   const {x,z,top,w,d}=obj
-  if(inside(data,x,z)<-80||stationModel(obj,paths))continue
+  if(inside(data,x,z)<-80||replacesShell(x,z)||stationModel(obj,paths))continue
   const k=key(x,z)
   if(!roofs.has(k))roofs.set(k,[])
   roofs.get(k).push([x,top,z,w,d,1,0])

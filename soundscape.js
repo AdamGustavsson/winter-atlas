@@ -4,7 +4,7 @@ import {wheelTrain} from './sheaves.js'
 import {put} from './i18n.js'
 
 export const loops={wind:2.52,spruce:2.85,valley:1.04,drive:.62,rollers:.32,haul:.49,bullwheel:.46,edges:.83,steps:.38}
-const names={wind:'Ridge wind',spruce:'Fir forest',valley:'Valley',ice:'Glacier',drive:'Lift station',rollers:'Pylons',haul:'Chairlift',bullwheel:'Button lift',wire:'Cable',edges:'Ski descent',steps:'Ski touring',brake:'Ski descent'}
+const names={rack:'Rack railway',wind:'Ridge wind',spruce:'Fir forest',valley:'Valley',ice:'Glacier',drive:'Lift station',rollers:'Pylons',haul:'Chairlift',bullwheel:'Button lift',wire:'Cable',edges:'Ski descent',steps:'Ski touring',brake:'Ski descent'}
 const approach=(p,value,now,seconds)=>p.setTargetAtTime(value,now,seconds)
 
 // Make the join in decoded PCM. Exclude both MP3 edges so neither codec
@@ -74,6 +74,29 @@ export function passPlayer(ctx,voice,aim,assemble=wheelTrain){
  return {update,lanes}
 }
 
+// A short original mechanical loop. Two axles strike each rail joint,
+// followed by the other bogie. Filtered noise drives the tread rumble.
+// Integer cycles and a short overlap keep the motor and rail bed continuous.
+export function rackNoise(rate){
+ const pcm=new Float32Array(Math.round(rate*6))
+ let seed=5701,low=0,rough=0
+ const wave=x=>Math.sin(2*Math.PI*x)
+ for(let i=0;i<pcm.length;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0
+  const n=seed/2147483648-1,t=i/rate
+  low+=(n-low)*.043
+  rough+=(n-rough)*.31
+  const motor=61*t+.038*wave(1.5*t)
+  const hum=.041*wave(motor)+.027*wave(3*motor)+.012*wave(7*motor)
+  const rack=.83+.17*wave(71*t+.12*wave(2*t))
+  const u=t%2.5
+  const knock=(u%1.25)%.365
+  const impact=(u%1.25<.73?1:0)*Math.exp(-knock*37)
+  pcm[i]=rack*(hum+.31*low+.039*rough)+impact*(.12*wave(133*knock)+.092*wave(486*knock)+.14*rough)
+ }
+ return pcm
+}
+
 function mixer(ctx,warn,diagnostics){
  const bus=ctx.createGain(),buffers=new Map(),layers=new Map(),pending=new Set()
  const chimes=new Map(),playing=new Set(),repeatAfter={}
@@ -95,6 +118,12 @@ function mixer(ctx,warn,diagnostics){
   }
  }
  function asset(name){
+  if(name==='rack'&&!buffers.has(name)){
+   const hz=ctx.sampleRate,samples=rackNoise(hz)
+   const buffer=ctx.createBuffer(1,samples.length,hz)
+   buffer.copyToChannel(samples,0)
+   buffers.set(name,Promise.resolve({buffer,region:joinLoop(buffer,.85)}))
+  }
   if(!buffers.has(name)){
    const result=fetch('sound/'+name+'.mp3').then(r=>{
     if(!r.ok)throw Error('Missing audio')
@@ -355,9 +384,9 @@ export function soundControl(draw,environment){
   }
   if(!enabled||paused||document.hidden)return false
   if((nearby||!settled)&&now<next)return nearby
-  const {compact,height,canopy,sectors,people,high,still,rider}=environment()
+  const {compact,height,canopy,sectors,people,high,still,rider,rail}=environment()
   const basis=camera.matrixWorld.elements
-  const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate})
+  const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail})
   nearby=!!(mix.haul.moving||mix.bullwheel.moving)
   next=now+(nearby?(compact?78:50):(compact?138:80))
   try{audio.render(mix)}catch{return warn('context')}

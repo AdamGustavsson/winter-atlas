@@ -220,16 +220,38 @@ export function shape(name){
    buttonStation(tools,version==='base',fine)
   }else throw Error('Unsupported generic terminal '+name)
  }else if(part==='chalet'){
-  // Unit plan and eave height, oriented to the surveyed roof axis. The last
-  // argument marks walls, roofs and boards for the skins in facades.js.
+  // The survey stores the long axis in X. Close the gable ends and keep
+  // the roofline identical across the near/far switch. A broad hip, a
+  // steep gable and a short clipped ridge give different snow profiles.
+  const hip=[0,.29,.12][version],peak=[1.035,.967,1.008][version]
   b(foot,0,-.04,0,1,1.62,1,null,.01)
-  b(wood,0,.68,0,1.02,.16,1.02,null,.03)
+  b(wood,0,.743,0,1.013,.064,1.015,null,.03)
+  const ridge=.54-hip
   for(const s of signs){
-   b(white,.265*s,.87,0,.592,.097,1.12,[0,0,-s*.39],.02)
+   const u=s*.54
+   if(!hip)tools.mesh(wood,[u,.777,-.54,u,.777,.54,u,peak,0],s>0?[0,2,1]:[0,1,2],.03)
+   b(wood,u,.75,0,.019,.056,1.08,null,.03)
+   const z=s*.54
+   tools.mesh(white,[-.54,.777,z,.54,.777,z,ridge,peak,0,-ridge,peak,0],
+    s>0?[0,1,2,0,2,3]:[0,2,1,0,3,2],.02,true)
+   if(hip)tools.mesh(white,[s*.54,.777,-.54,s*.54,.777,.54,s*ridge,peak,0],
+    s>0?[0,2,1]:[0,1,2],.02,true)
+   b(wood,0,.75,z,1.08,.056,.019,null,.03)
+   if(fine){
+    for(const x of [-.44,-.22,0,.22,.44])b(wood,x,.702,z*.941,.017,.065,.063,null,.03)
+    b(wood,s*.49,.395,.497,.022,.7,.021,null,.03)
+   }
   }
   if(fine){
-   b(foot,version==='1'?-.21:.25,.96,-.24,.062,.32,.07)
-   if(version==='2')b(foot,-.18,.98,.3,.05,.28,.085)
+   const x=version==='1'?-.17:.25
+   b(foot,x,.962,-.16,.058,.27,.078)
+   b(white,x,1.102,-.16,.075,.025,.095)
+   if(version==='2'){
+    b(wood,0,.41,.526,.79,.029,.094,null,.03)
+    for(let i=-6;i<=6;i++)b(wood,i*.062,.475,.568,.009,.112,.009,null,.03)
+    b(wood,0,.53,.568,.795,.017,.014,null,.03)
+    b(white,0,.547,.568,.795,.017,.014)
+   }
   }
  }else if(part==='pole'){
   const color=[0x087d46,0x1069bd,0xec3127,0x1c2837][Number(version)]

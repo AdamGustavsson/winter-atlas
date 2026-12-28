@@ -1,3 +1,5 @@
+import {railFilms,railFlight,railway} from './railway.js'
+import {railHeight,railSheet} from './montenversTrack.js'
 import {townCamera} from './townCamera.js'
 import {routeNames} from './routeFacts.js'
 import {freeRun} from './freeride.js'
@@ -13,7 +15,7 @@ import {soundControl} from './soundscape.js'
 import {midiLines} from './acoustics.js'
 import {sunlight,localLight} from './shadows.js'
 import {atlas} from './atlas.js'
-import {approach,berardEye,closeViews,detailFrame,tourForView} from './close.js'
+import {approach,berardEye,closeViews,detailFrame,detailLight,tourForView} from './close.js'
 import * as T from 'three'
 import {Line2} from 'three/addons/lines/Line2.js'
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js'
@@ -31,7 +33,7 @@ import {initLanguage,put,pair,option,joinLabels,chapterLabel} from './i18n.js'
 initLanguage()
 const $=s=>document.querySelector(s), V=T.Vector3, clamp=T.MathUtils.clamp
 import {installMottets,trailHeight,trailShader} from './mottets.js'
-let protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
+let trains,protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
 const debug=location.hostname==='127.0.0.1'&&['?stats','?stats=compact'].includes(location.search)
 const simulateSmall=debug&&location.search==='?stats=compact'
 const hints=simulateSmall?{cores:4,memory:4,coarse:true}:{cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData}
@@ -162,9 +164,10 @@ const crags=new T.DataTexture(new Uint8Array(pack.buffer),4096/divisor,4096/divi
 crags.generateMipmaps=true;crags.magFilter=T.LinearFilter
 crags.minFilter=T.LinearMipmapLinearFilter;crags.anisotropy=profile.filtering;crags.needsUpdate=true
 const sheets=[grain,powder,schist,blueice,fn,drifts,glaze,westN,westSun,farSun,ensaN,traverseN,hotelN,wallNormal,passonN,rognonN,tourglacierN,argN,argUpperN]
-const maps=new Uint8Array(4*1024*1024*(sheets.length+1))
+const maps=new Uint8Array(4*1024*1024*(sheets.length+2))
 maps.set(new Uint8Array(exitSheet),4*1024*1024*19)
-installMottets(maps.subarray(4*1024*1024*19))
+installMottets(maps.subarray(4*1024*1024*19,4*1024*1024*20))
+maps.set(railSheet,4*1024*1024*20)
 canvas.width=canvas.height=1024
 ctx.drawImage(fn.image,0,0,1024,1024)
 maps.set(ctx.getImageData(0,0,1024,1024).data,4*1024*1024*4)
@@ -191,7 +194,7 @@ const rimDepth=channel(argDepth)
 for(let i=0,j=17*1024*1024*4+3;i<rimDepth.length;i++,j+=4)maps[j]=rimDepth[i]
 const westPhoto=pixels(westC)
 for(let i=3;i<westPhoto.length;i+=4)maps[i+7*westPhoto.length]=westPhoto[i-3]
-const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+1)
+const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+2)
 materials.wrapS=materials.wrapT=T.RepeatWrapping
 materials.generateMipmaps=true
 materials.magFilter=T.LinearFilter
@@ -1011,12 +1014,12 @@ for(const s of sites)s.mat=material(s.uniforms)
 }
 flakes=flurry(scene,camera,u)
 summit=await station(scene,sites.slice(0,3).map(s=>s.uniforms),air,lighting.extra,cables=>{highLines=midiLines(cables)})
-camera.userData.sightline=new T.Vector4(0,0,0,0)
 const forest=plant(renderer,scene,camera,u,height,trees,lighting.extra)
 const shells=buildings(new Int16Array(village))
 protectEye=townCamera(new Int16Array(village),shells)
 nights=nightlight(renderer,camera,shells)
 bridges(scene,u,lighting.extra,height)
+trains=railway(scene,camera,u,lighting.extra)
 const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
 resorts=skiValley({scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
  focus(view,hash,direct,lightPreset=0){
@@ -1229,7 +1232,8 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  async function openLocation(){
  const link=location.hash.slice(1)
  const linkedTour=backTours.find(key=>link===key+'-flight')
- const initial=linkedTour?slug(closeViews[tourMap[tourRoute[linkedTour]]][0]):link==='grands-mulets-flight'||link==='bosses-ridge'?'grands-mulets':link==='piton-nord-approach'?'piton-nord-station':
+ const rail=railFilms.find(f=>link===f.slug+'-flight')
+ const initial=rail?rail.slug:linkedTour?slug(closeViews[tourMap[tourRoute[linkedTour]]][0]):link==='grands-mulets-flight'||link==='bosses-ridge'?'grands-mulets':link==='piton-nord-approach'?'piton-nord-station':
   link==='icefall-approach'||link==='panoramic-crossing'?'icefall':link
  const direct=closeViews.findIndex(([title])=>slug(title)===initial)
  const preset=buttons.findIndex(b=>slug(b.dataset.viewKey)===initial)
@@ -1238,12 +1242,13 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  else if(preset>=0){active=preset;state=views[preset].slice()}
  else if(initial&&direct>=0){active=-1;state=detailFrame(direct)}
  buttons.forEach((b,j)=>b.classList.toggle('on',active===j))
- if(!chosenLight)setLighting(direct===9||direct>=12&&direct<16||direct===18||direct>=30?1:0)
+ if(!chosenLight)setLighting(detailLight(direct))
  focusTour(tourForView(direct))
  directRoutes(direct)
  resize();$('#load')?.remove()
  await resorts.init(link)
  if(link!==location.hash.slice(1))return
+ if(rail)startFlight(rail.kind)
  if(linkedTour)startFlight(linkedTour)
  const along=link.match(/^(ski|follow)-(.+)$/)
  if(along){
@@ -1277,7 +1282,7 @@ function variation(x,z){
 }
 function height(x,z){
  const h=groundHeight(x,z)
- return trailHeight(x,z,resorts?resorts.height(x,z,h):h)
+ return railHeight(x,z,trailHeight(x,z,resorts?resorts.height(x,z,h):h))
 }
 function groundHeight(x,z){
  let inset,alpha=0
@@ -1428,7 +1433,7 @@ if(debug)document.body.insertAdjacentHTML('beforeend','<output id="metrics" styl
 let highLines=[]
 const sound=soundControl(draw,()=>({
  height,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
- high:highLines,still:still.matches,compact:profile.compact,rider:crowd.rider
+ high:highLines,rail:trains.rail,still:still.matches,compact:profile.compact,rider:crowd.rider
 }))
 const still=matchMedia('(prefers-reduced-motion: reduce)')
 let frameId=0,dirty=false,moveUntil=0,lastPaint=0,ambient=false,streaming=false
@@ -1496,7 +1501,6 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
- camera.userData.sightline.set(x,y,z,touring&&flight.view==='follow'?1:0)
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
   const floor=crowd?crowd.snow(camera.position.x,camera.position.z,camera.position)+1:surfaceY+1,up=Math.max(0,floor-camera.position.y)
@@ -1505,7 +1509,10 @@ function paint(now){
   // Keep the bottom of the frame above the missing torso. Allow less
   // downward travel when looking sideways toward a sleeve or leaning.
   const side=Math.min(1,Math.abs(lookYaw)/1.35)
-  const limit=T.MathUtils.degToRad(66-15*side-camera.fov/2)-Math.abs(roll)*.6
+  // At a changeover the wearer bends to the bindings. The legs and
+  // boots fill the lower frame here, so the lens can follow the hands.
+  const bend=crowd?.rider?.tour?.kind==='change'?22*(1-side):0
+  const limit=T.MathUtils.degToRad(66+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
   const base=Math.min(e,limit)
   lookDip=clamp(lookDip,-1.48-base,limit-base)
   const yaw=-a+lookYaw,pitch=base+lookDip
@@ -1529,12 +1536,13 @@ function paint(now){
  const filmed=touring?tourRoute[filmKind]:undefined
  const ridgeView=location.hash==="#midi-z"&&!routeInputs.some(input=>input.checked)
  const walking=crowd.update(id=>filmed!==undefined?id===filmed:!resorts.active&&(ridgeView?id<3:routeInputs[id].checked),sceneTime)
+ const trainMotion=trains.update(sceneTime,touring?filmKind:'',progress,location.hash.slice(1),still.matches)
  const refresh=wasStreaming||streaming
- lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting,budget.shadowMs,refresh)
+ lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
  u.riverTime.value=still.matches?0:sceneTime
  const eye=camera.position
  const byRiver=!still.matches&&eye.y<2000&&eye.x>-3450&&eye.x<2400&&Math.abs(eye.x+eye.z+3970)<2170
- ambient=(breeze(surfaceY)||byRiver||effects.animate||walking)&&!touring
+ ambient=(breeze(surfaceY)||byRiver||effects.animate||walking||trainMotion)&&!touring
  const nearby=sound(now,camera,surfaceY,touring,playing,!fly&&!moving&&!ambient&&!streaming,touring?rate:1)
  if(nearby&&!touring)ambient=true
  if(changed)labels()
@@ -1578,9 +1586,9 @@ function paint(now){
 function resize(){
  // Reframe an untouched map when the phone turns. A user who has
  // panned or zoomed keeps their own camera.
- if(W&&tourFocus){
+ if(W){
   const view=touring?prior:state
-  for(const id of [17,18,19,20,25,26,27,28]){
+  for(let id=0;id<closeViews.length;id++){
    if(!detailFrame(id,W/H).every((v,k)=>Math.abs(view[k]-v)<.001))continue
    if(touring)prior=detailFrame(id)
    else state=detailFrame(id)
@@ -1590,6 +1598,12 @@ function resize(){
  if(W&&resorts?.active){
   if(touring)prior=resorts.reframeLine(prior)
   else state=resorts.reframeLine(state)
+ }
+ if(touring&&flight.railFilm&&Math.abs(W/H-innerWidth/innerHeight)>.001){
+  const film=flight.railFilm
+  flight=railFlight(film,height,innerWidth/innerHeight,resorts.solid)
+  flight.railFilm=film
+  place(false)
  }
  W=innerWidth;H=innerHeight
  camera.aspect=W/H;camera.fov=povView()?(W<H?82:74):fieldOfView(W,H);camera.updateProjectionMatrix();draw()
@@ -1637,7 +1651,7 @@ const ui=atlas({outing:goOuting,go,visit,fly:startFlight,views,area:()=>resorts,
 function visit(j){
  resorts?.clear()
  focusTour(tourForView(j));directRoutes(j);ui.locationView(-1,j)
- if(!chosenLight)setLighting(j===9||j>=12&&j<16||j===18||j>=30?1:0)
+ if(!chosenLight)setLighting(detailLight(j))
  rememberView(closeViews[j][0]);active=-1
  buttons.forEach(b=>b.classList.remove('on'))
  animate(detailFrame(j),1300)
@@ -1776,6 +1790,7 @@ function stopTour(){
  if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
  crowd?.ride(null);roll=0;rest(false);awake(false)
  if(filmKind==='outing'){crowd.arrive();rememberView(savedOuting);resumeArea?.(savedOuting);resumeArea=null}
+ if(flight.railFilm&&location.hash==='#'+flight.railFilm.slug+'-flight')rememberView(flight.railFilm.title)
  if(backTours.includes(filmKind)&&location.hash==='#'+filmKind+'-flight')rememberView(closeViews[tourMap[tourRoute[filmKind]]][0])
  if(location.hash==='#grands-mulets-flight'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
  if(location.hash==='#piton-nord-approach')rememberView('Piton Nord station')
@@ -1806,7 +1821,7 @@ function accompany(){
  framed=state.slice();roll=live.roll
  passTime(live.hour)
  nightfall(live.dark||0)
- anchor=live.dark?null:live.rider
+ anchor=live.dark||live.rider?.tour?.line?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
  const activity=live.activity??live.kind
  if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
@@ -1866,7 +1881,7 @@ function place(request=true){
  if(sx!==undefined){
   const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
   anchor={x:sx,z:sz,yaw}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
@@ -1973,6 +1988,14 @@ function toggle(){
 }
 async function startFlight(kind,still){
  const requestedView=location.hash
+ const railFilm=railFilms.find(f=>f.kind===kind)
+ if(railFilm){
+  await resorts.prepare([],railFilm.sectors)
+  if(touring||requestedView!==location.hash)return
+  const frames=railFlight(railFilm,height,W/H,resorts.solid)
+  frames.railFilm=railFilm
+  films[kind]=Promise.resolve(frames)
+ }
  const suffix={tour:'?v=wall2',mulets:'?v=ridge'}[kind]||''
  const data=await (films[kind]??=fetch(kind+'.json'+suffix).then(r=>r.json()).catch(()=>{
   delete films[kind]
@@ -1991,11 +2014,11 @@ async function startFlight(kind,still){
  if(kind==='outing'&&tourRoute.outing>=7){const {shot}=data.frame(0);await resorts.prepare([shot],tourRoute.outing===11?passonSurveys:overviewSurveys)}
  if(touring||requestedView!==location.hash){if(kind==='outing'&&!touring)crowd.arrive();return}
  priorLight=mode
- if(!chosenLight)setLighting(kind==='tour'?1:0)
+ if(!chosenLight)setLighting(kind==='tour'||kind==='montenversTrain'?1:0)
  flight=data
  flightEpoch=data.epoch??performance.now()*.001
  filmKind=kind
- stages={area:areaStages,tram:liftFlight,tour:periadesFlight,mulets:muletsFlight,flight:mainFlight,...tourChapters}[kind]
+ stages=railFilm?.stages??{area:areaStages,tram:liftFlight,tour:periadesFlight,mulets:muletsFlight,flight:mainFlight,...tourChapters}[kind]
  stage=-1
  $('#sceneName').replaceChildren()
  stages.forEach(([,name],k)=>$('#sceneName').add(option(chapterLabel(name),k)))

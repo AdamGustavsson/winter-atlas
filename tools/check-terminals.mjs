@@ -7,6 +7,7 @@ import {decode} from '../dist/ski/decode.js'
 import {buildings,stationModel} from '../village.js'
 import {Box3,Vector3,Triangle,Matrix4} from 'three'
 import {liftPath,pisteFixtures,stationParts} from '../lifts.js'
+import {makeHomes,replacesLodge,replacesShell} from '../mountainHomes.js'
 import {shape} from '../liftModels.js'
 import {barY,barZ,barOpen,chairDeck,chairLayout,prepareChairSnow} from '../chairSpecs.js'
 import {regions,liftRegions,localHeight} from '../valley.js'
@@ -26,6 +27,17 @@ function building(obj){
   bounds.union(b)
  }
  return {bounds,matrix:new Matrix4(),triangles,name:'town '+obj.x+','+obj.z}
+}
+function mountain({x,z,y,offset,a,g},height){
+ const matrix=new Matrix4().makeRotationY(-a).setPosition(x,y??height(x,z)+offset,z)
+ const triangles=[],bounds=g.boundingBox.clone().applyMatrix4(matrix)
+ const point=i=>new V().fromBufferAttribute(g.attributes.position,g.index.getX(i))
+ for(let i=0;i<g.index.count;i+=3){
+  const t=new Triangle(point(i),point(i+1),point(i+2))
+  const b=new Box3().setFromPoints([t.a,t.b,t.c]).applyMatrix4(matrix)
+  triangles.push({t,b,key:'mountain home'})
+ }
+ return {bounds,matrix,triangles,name:'mountain home '+x+','+z}
 }
 function lodging([x,y,z,w,d,a,h]){
  const bounds=new Box3(),triangles=[]
@@ -166,8 +178,13 @@ for(const index of liftRegions){
    assert(s.box.distanceToPoint(p.clone().applyMatrix4(s.inv))>r,type+' inside '+s.name)
   fixtures++
  })
- const buildingsInView=town.filter(obj=>!stationModel(obj,all))
- for(const l of paths)test(l,stations,data.lodges,buildingsInView,height)
+ const buildingsInView=town.filter(obj=>!replacesShell(obj.x,obj.z)&&!stationModel(obj,all))
+ for(const site of makeHomes().models){
+  const u=site.x-data.x,v=site.z-data.z
+  if(Math.min(u,v,data.w-u,data.w-v)>0)stations.push(mountain(site,height))
+ }
+ const lodges=data.lodges.filter(([x,,z])=>!replacesLodge(x,z))
+ for(const l of paths)test(l,stations,lodges,buildingsInView,height)
 }
 console.log({ends,poses,checks,fixtures,chairEnds,snowChecks,minFootbar})
 assert.equal(ends,72)

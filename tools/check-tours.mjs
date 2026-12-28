@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {kickTurn,wrap,STANCE} from '../kickturn.js'
+import {tourPose,pivotStep,gearCue} from '../motion.js'
 import {outing} from '../outing.js'
 import {tourers,puiseux} from '../tourers.js'
 import {looks,skier} from '../skier.js'
@@ -278,4 +279,153 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
  assert(clearance>.3,'Camera clearance '+clearance)
  assert(Math.hypot(o.x-514,o.z+3420)<3,'Finish at Les Planards')
  console.log({climb,clearance,finish:height(o.x,o.z)})
+}
+
+// Inspect the actual rigid parts, including while seeking halfway through a
+// changeover. Distances are in metres in the skier's local frame.
+{
+ const model=skier({scene:new T.Scene(),u,extra:{},air:'',snow:()=>0})
+ const at=(name,y=0)=>new T.Vector3(0,y,0).applyMatrix4(model.parts[name].matrix)
+ const pose=(t,tour,extra={})=>{
+  model.update({...base,speed:0,lean:0,tour,...extra},eye,1,t)
+  for(const [name,mesh] of Object.entries(model.parts))if(mesh.visible){
+   assert(mesh.matrix.elements.every(Number.isFinite)&&mesh.matrix.determinant()>.001,name+' at '+t)
+  }
+ }
+ // The planted ski stays down when its boot is released. The next
+ // binding stays untouched until the first ski is standing in the snow.
+ const change=t=>tourPose({kind:t<11||t>89?'change':'stand',rest:t>11&&t<89,
+  pause:{from:'skin',to:'ski',part:11,seed:2,wait:t,remaining:100-t,seat:true,rack:0}})
+ pose(3.2,change(3.2))
+ assert(at('boot-1').y>.1&&Math.abs(at('ski-1').y)<.001)
+ pose(5.5,change(5.5))
+ assert(at('ski-1').y>.6&&Math.abs(at('ski1').y)<.001)
+ const parked=at('ski-1')
+ pose(32,change(32))
+ assert(at('hips').y<.22&&at('boot1').z>.4)
+ assert(parked.distanceTo(at('ski-1'))<.001,'parked equipment moved')
+ pose(88,change(88))
+ assert(at('hips').y>.92)
+ pose(94.5,change(94.5))
+ assert(parked.distanceTo(at('ski-1'))<.001&&Math.abs(at('ski1').y)<.001)
+ pose(99.9,change(99.9))
+ assert(Math.abs(at('ski-1').y)<.001&&at('hips').y>.85)
+ // Measure both bones on the rendered sleeve. The first and last
+ // thirds are straight, outside the rounded cloth at the elbow.
+ const checkArm=(k,t,holding)=>{
+  const mesh=model.parts['arm'+k].geometry.attributes.position
+  const centre=row=>new T.Vector3().fromBufferAttribute(mesh,row*21)
+   .lerp(new T.Vector3().fromBufferAttribute(mesh,row*21+10),.5)
+  const upper=centre(0).distanceTo(centre(10))*1.5
+  const lower=centre(20).distanceTo(centre(30))*1.5
+  assert(Math.abs(upper-.59*.52)<.001&&Math.abs(lower-.59*.48)<.001,'arm length at '+t)
+  if(holding){
+   const palm=at('hand'+k).applyMatrix4(model.parts['ski'+k].matrix.clone().invert())
+   assert(Math.hypot(palm.x,palm.y)<.055&&Math.abs(palm.z)<.72,'lost grip at '+t)
+  }
+ }
+ for(const [from,to,rack] of [['skin','rope',2.6],['boot','ski',-1.42]]){
+  for(const start of [true,false])for(let i=0;i<=55;i++){
+   const time=i/5,t=start?time:100-time
+   pose(t,tourPose({kind:'change',pause:{from,to,part:11,seed:1,wait:t,remaining:100-t,rack}}),{woman:start})
+   for(const k of [-1,1])checkArm(k,t,gearCue(time,k).reach===1)
+  }
+ }
+ // Neither foot swivels under load while the party turns to face the view.
+ for(const delta of [-2.9,-1.2,.3,1.8,3.1]){
+  const last={}
+  for(let i=0;i<=300;i++){
+   let contact=0
+   for(const k of [-1,1]){
+    const step=pivotStep({base:0,turning:i/300,delta},k)
+    if(step.lift<1e-10){
+     contact++
+     if(last[k]?.lift<1e-10)assert(Math.abs(last[k].yaw-step.yaw)<1e-7)
+    }
+    if(i===300)assert(Math.abs(step.yaw-delta)<1e-7)
+    last[k]=step
+   }
+   assert(contact)
+  }
+ }
+ // At the instant of support, the boot moves back by the exact distance
+ // the hips travel. The opposite boot swings clear of the ground.
+ let support
+ for(let i=0;i<=30;i++){
+  const phase=Math.PI*(.5+i/30),z=.58*i/30
+  pose(i/30,{kind:'boot',phase,go:1,stride:1},{z})
+  const foot=at('boot1').z+z
+  support??=foot
+  assert(Math.abs(foot-support)<.002,'walking foot slipped')
+  if(i===15)assert(at('boot-1').y-at('boot1').y>.09)
+ }
+ // Both tips stay fixed under pressure, then recover with the hands.
+ const fixed={}
+ let forward
+ for(let i=0;i<=95;i++){
+  const t=i/100,z=t*1.1
+  pose(t,undefined,{z,stroke:t,speed:1.1})
+  for(const k of [-1,1]){
+   const tip=at('pole'+k,-1.1);tip.z+=z
+   assert(at('hand'+k).distanceTo(at('pole'+k))<.001)
+   if(i>=20&&i<=57){
+    fixed[k]??=tip
+    assert(fixed[k].distanceTo(tip)<.002&&Math.abs(tip.y)<.035,'pole slipped at '+t)
+   }
+   if(i===80)assert(tip.y>.06)
+  }
+  if(i===20)forward=at('hand1').z
+  if(i===59)assert(forward-at('hand1').z>.57&&at('hips').y<.82)
+ }
+}
+
+// On a rappel the same model stays in both cameras. The cord runs through
+// the moving hands and central harness loop. A seek must not leave the
+// previous skier's skis in the helmet view.
+{
+ const wall=(x,z)=>1400-1.6*z,stage=new T.Scene(),camera=new T.PerspectiveCamera(74,1.5,.01,200)
+ const pieces=[{points:[[0,0],[0,45]],kind:'rope'},{points:[[0,45],[0,180]],kind:'ski'}]
+ const group=tourers({scene:stage,camera,u,extra:{},air:'',height:wall,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[1],pieces}],draw(){}})
+ const trip=group.depart(1,0),film=outing(trip,{view:'follow',height:wall})
+ const lines=stage.children.find(m=>m.isInstancedMesh&&m.geometry.type==='CylinderGeometry')
+ const actor=skier({scene:new T.Scene(),u,extra:{},air:'',snow:wall})
+ for(const view of ['follow','ski']){
+  film.view=view
+  let hand
+  for(const t of [6,6.15,6.3,6.45]){
+   const {rider,shot}=film.frame(t)
+   assert(rider.tour.line&&rider.tour.kind==='rope')
+   camera.position.fromArray(shot);camera.lookAt(new T.Vector3().fromArray(shot,3));camera.updateMatrixWorld()
+   group.ride(rider);group.update(()=>false,t)
+   assert(lines.visible&&lines.count>=4)
+   actor.update({...rider,harness:true},camera.position,1,t,camera)
+   const {parts}=actor
+   assert.equal(parts.ski1.visible,view==='follow')
+   assert.equal(parts['gripPole-1'].visible,false)
+   const brake=parts[view==='follow'?'hand-1':'grip-1']
+   const pos=new T.Vector3().setFromMatrixPosition(brake.matrix).add(actor.group.position)
+   const matrix=new T.Matrix4();lines.getMatrixAt(1,matrix)
+   assert(pos.distanceTo(new T.Vector3(0,.5,0).applyMatrix4(matrix))<.007,'rope left the glove')
+   if(hand)assert(hand.distanceTo(pos)>.015,'brake hand frozen')
+   hand=pos
+  }
+ }
+}
+
+// Picnic guests face down the local slope even on opposite sides of the
+// group. With no downhill foothold they remain standing.
+{
+ const camera=new T.PerspectiveCamera()
+ for(const grade of [.28,0,1.3]){
+  const hill=tourers({scene:new T.Scene(),camera,u,extra:{},air:'',height:(x,z)=>1000-grade*x,
+   lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[0],lunch:[[0,0]]}],draw(){}})
+  camera.position.set(0,1003,10)
+  hill.update(()=>true,10)
+  const {sit}=hill.meshes
+  assert.equal(sit.count,grade===.28?hill.picnics[0].seats-1:0)
+  for(let i=0;i<sit.count;i++){
+   const m=new T.Matrix4();sit.getMatrixAt(i,m)
+   assert.ok(new T.Vector3(0,0,1).transformDirection(m).x>.99)
+  }
+ }
 }

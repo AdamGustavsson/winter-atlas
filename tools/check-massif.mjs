@@ -5,6 +5,7 @@ import * as T from 'three'
 import {tourers,puiseux} from '../tourers.js'
 import {planeHeight} from '../terrain.js'
 import {skier} from '../skier.js'
+import {tourPose} from '../motion.js'
 import {outing} from '../outing.js'
 import {planStation,planApron} from '../station.js'
 import {approach,detailFrame} from '../close.js'
@@ -105,6 +106,27 @@ for(const id of [3,6]){
  const trip=crowd.depart(id,12345,false)
  const hutStep=id===3&&trip.chapters.find(([,k])=>k==='boot')[0]
  for(const [t,k,activity] of trip.chapters){
+  if(k==='rest'){
+   const beforeRope=trip.chapters.find(([at])=>at>t)?.[1]==='rope'
+   for(const member of [0,1,2]){
+    const o=trip.at(t+25,{},member),tour=tourPose(o)
+    // The Périades lookout above the rappel faces up a steep snowbank.
+    // The lead skier has room to sit, the second companion is on a lip.
+    if(id===6&&beforeRope)assert.equal(tour.sit,member===2?1:0)
+    if(!tour.sit)continue
+    const down=height(o.x,o.z)-height(o.x+Math.sin(o.yaw),o.z+Math.cos(o.yaw))
+    assert.ok(down>0,'seated uphill at '+t)
+    const {actor}=actors[0]
+    actor.update({x:o.x,z:o.z,yaw:o.yaw,gaze:o.yaw,lean:0,tour},new T.Vector3(),1,t)
+    const point=name=>new T.Vector3().setFromMatrixPosition(actor.parts[name].matrix).add(actor.group.position)
+    const hip=point('hips'),bed=height(hip.x,hip.z)
+    assert.ok(hip.y-bed>.14&&hip.y-bed<.2,'seat lost snow contact')
+    for(const k of [-1,1]){
+     const boot=point('boot'+k)
+     assert.ok(height(boot.x,boot.z)<bed,'boot uphill of seat')
+    }
+   }
+  }
   if(t===0&&id===6)assert.equal(activity,'downhill')
   if(t>0&&k!=='boot'&&k!=='rope'&&!(id===6&&t>22000&&t<23100))continue
   const follow=outing(trip,{view:'follow',height,solid}),pov=outing(trip,{view:'ski',height,solid})

@@ -1,3 +1,4 @@
+import {replacesLodge} from './mountainHomes.js'
 import {lampTime,sunUp} from './daylight.js'
 import * as T from 'three'
 import {barY,barZ,chairLayout,restraint} from './chairSpecs.js'
@@ -696,6 +697,7 @@ export function equipment(data,raw,paths,u,extra,air,height){
  }
  owner=null
  for(const [x,h,z,w,d,a,y] of data.lodges){
+  if(replacesLodge(x,z))continue
   const kind=(Math.abs(Math.round(x*13+z))%3)
   add('chalet::'+kind+':0',x,h,z,-a,4200,w,y,d,0xffffff,185)
   add('chalet::'+kind+':1',x,h,z,-a,185,w,y,d)

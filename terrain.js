@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {railShader} from './montenversTrack.js'
 import {hotelVertex} from './hotelRock.js'
 
 // A tile may split only where child vertices lie on its triangle planes.
@@ -48,6 +49,7 @@ float correction(vec2 r){
  return mix(pair.x,pair.y,fract(row));
 }
 ${hotelVertex}
+${railShader}
 vec3 terrainPoint(vec2 p){
  vec2 a=localUV(p),i=iceUV(p),m=macroUV(p),r=surveyUV(p),e=midiUV(p);
  float h=0.,weight=0.;
@@ -96,7 +98,7 @@ vec3 terrainPoint(vec2 p){
    float drift=textureLod(materials,vec3(windUV(p),5.),1.8).b*2.-1.;
    h+=.73*drift*w*(1.-.94*lane)+cornice(p).z;
  }
- return vec3(moved.x,h,moved.y);
+ return vec3(moved.x,railway(p,h),moved.y);
 }
 // Sample the same diagonal used by grid(). A point halfway along an edge
 // or a diagonal belongs at the midpoint of the two parent vertices, never

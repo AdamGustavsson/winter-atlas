@@ -6,6 +6,7 @@ import {localLight,movingShadowLayer} from './shadows.js'
 import {planeHeight} from './terrain.js'
 import {looks,skier} from './skier.js'
 import {draw as drawSkis} from './skis.js'
+import {tourPose} from './motion.js'
 import {bridge} from './outing.js'
 import {KICK,STEP,kickTurn,uphill,wrap} from './kickturn.js'
 
@@ -156,8 +157,11 @@ function pose(kind){
   const p=torso(m,.44,-.06,.17)
   m.soft(PACK,0,.16,-.1,.5,.3,.34,.09)
   for(const s of signs){
-   m.thigh([s*.1,.43,-.02],[s*.16,.5,.4],.105,.082);m.limb(LEGS,[s*.16,.5,.4],[s*.17,.22,.5],.08,.07)
-   m.limb(dark,[s*.17,.3,.47],[s*.17,.12,.53],.07,.068);m.soft(dark,s*.17,.08,.58,.115,.14,.31,.045)
+   const knee=[0,0,.4,0],foot=[0,0,1,0]
+   m.thigh([s*.1,.43,-.02],[s*.16,.5,.4],.105,.082,rest0,knee)
+   m.limb(LEGS,[s*.16,.5,.4],[s*.17,.22,.5],.08,.07,knee,foot)
+   m.limb(dark,[s*.17,.3,.47],[s*.17,.12,.53],.07,.068,foot)
+   m.soft(dark,s*.17,.08,.58,.115,.14,.31,.045,[0,0,0],foot)
    const eat=s>0?[0,0,0,1]:rest0,half=s>0?[0,0,0,.35]:rest0,hand=[s*.13,.67,.34],[Y,Z]=p(.46,.02)
    m.limb(COAT,[s*.2,Y,Z],[s*.29,.66,.1],.068,.056,rest0,half);m.limb(COAT,[s*.29,.66,.1],hand,.055,.046,half,eat)
    m.ball(skin,...hand,.045,.045,.05,eat)
@@ -529,6 +533,31 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   const t=S(D/(w*boost),1.62,3.04),near=w<=50?surface(x,z,wind):lattice(w/64)
   return t>0&&w>25?lerp(near,lattice(w/32),t):near
  }
+ // The distant skyline can be uphill at the exact spot where someone
+ // stops. Use the close snow surface, independent of camera distance.
+ function seatAt(x,z,view){
+  const h=(dx,dz)=>surface(x+dx,z+dz,1)
+  const dx=h(-.5,0)-h(.5,0),dz=h(0,-.5)-h(0,.5)
+  const yaw=Math.hypot(dx,dz)>.025?Math.atan2(dx,dz):view
+  const X=Math.sin(yaw),Z=Math.cos(yaw),bed=(d,k=0)=>h(X*d+Z*k,Z*d-X*k)
+  // At a crest the fall line can be ambiguous. Check the actual seat,
+  // both boots and the ground beyond them. Stand on a ledge or steep lip.
+  const level=bed(0),drop=level-bed(1)
+  if(!(drop>.015&&drop<1&&bed(-.2)>=level-.01))return null
+  for(const k of signs){
+   const foot=bed(.42+k*.066,k*.203)
+   if(!(foot<level&&level-foot<.5))return null
+  }
+  return {yaw,drop}
+ }
+ // On steep ground plant both tails along the contour, within reach
+ // of the skier even when the approach cuts across a rock step.
+ function rackAt(x,z,yaw){
+  const dx=height(x+.5,z)-height(x-.5,z),dz=height(x,z+.5)-height(x,z-.5)
+  if(Math.abs(Math.cos(yaw)*dx-Math.sin(yaw)*dz)<.7)return yaw
+  const a=Math.atan2(dx,dz)
+  return Math.cos(a-yaw)<0?a+Math.PI:a
+ }
  const d=new V()
  // Is the mountain between this person and the sun?
  function sunlit(x,y,z){
@@ -606,7 +635,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
  }
  function place(one,time,o){
   const {list,length}=one.trip,t=((one.start+time)%length+length)%length
-  o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
+  o.pause=null;o.elapsed=0;o.speed=0;o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
   // Chapter seeks can be a few ulps before the computed start after
   // wrapping the trip clock. Compare and subtract the same boundary.
   let i=0
@@ -638,8 +667,14 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    o.stride=leg.stride??1
    const run=Math.min(leg.time,now-leg.from),span=leg.b-leg.a
    const gone=s.kind==='ski'?glide(s,run):run<r?v*run*run/(2*r):run>leg.time-r?span-v*(leg.time-run)**2/(2*r):v*(run-r/2),d=leg.a+gone
-   o.d=d;o.kind=s.kind;o.left=s.time-now;o.go=clamp(Math.min(run,leg.time-run)/r,0,1)
-   o.phase=s.kind==='rope'?d/.3+one.seed:gone/span*leg.strides*Math.PI
+   o.elapsed=now;o.d=d;o.kind=s.kind;o.left=s.time-now;o.go=clamp(Math.min(run,leg.time-run)/r,0,1)
+   o.phase=gone/span*leg.strides*Math.PI
+   // On rope, feed and check alternately. The rate varies within a step
+   // but the foot placements, landings and chapter times stay fixed.
+   if(s.kind==='rope'){
+    o.phase-=.32*Math.sin(o.phase*2)
+    o.d=leg.a+span*o.phase/(leg.strides*Math.PI)
+   }
    if(bend)o.soon=leg.from+leg.time-now
    if(s.kind==='ski'){
     // Lean against the pull of the turn, positive to the right.
@@ -648,6 +683,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
     const p=Math.atan2(o.x-c1.x,o.z-c1.z),q=Math.atan2(c2.x-o.x,c2.z-o.z),l=(Math.hypot(o.x-c1.x,o.z-c1.z)+Math.hypot(c2.x-o.x,c2.z-o.z))/2
     o.yaw=e<.5?heading(one,s,d):p+wrap(q-p)/2
     o.lean=clamp(-1.05*Math.atan(wrap(q-p)/Math.max(1,l)*(v*l/f)**2/9.81),-.78,.78)*S(e,.5,5)
+    o.speed=v
     o.tuck=S(v,12,16)*(1-S(o.wide,1,4))*S(s.stop-d,5,40)
     // Skis across and edges in for the stop, as at the end of a piste.
     const skid=s.brisk*S(d,s.stop-9,s.stop+6)
@@ -657,7 +693,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
     o.kick=kickTurn(o.turned,bend.yaw,bend.delta)
     o.x=bend.x+o.kick.hip[0];o.z=bend.z+o.kick.hip[1];o.g=0;o.yaw=o.kick.yaw
    }else{
-    at(s,d,o);o.yaw=heading(one,s,d,leg)
+    at(s,o.d,o);o.yaw=heading(one,s,o.d,leg)
     // The new track starts a step above the old one.
     const lower=s.turns[j0-1],p=lower?STEP*(1-S(d-leg.a,0,2.5)):0,q=bend?STEP*(1-S(leg.b-d,0,2.5)):0
     if(p>0){const [x,z]=uphill(lower.yaw,lower.delta);o.x+=p*x;o.z+=p*z}
@@ -684,9 +720,22 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    const next=list[i+1],all=startOf(one,next)-startOf(one,s)-s.time,part=Math.min(11,all*.36)
    at(s,s.L,o);aside(one,i+1,step);o.x+=step.u;o.z+=step.w;o.d=s.L;o.left=all-wait;o.until=all-wait
    const from=heading(one,s,s.L),to=heading(one,next,0)
-   if(next.view===undefined)o.yaw=from+wrap(to-from)*S(wait/all,.4,.6)
-   else{
-    o.yaw=from+wrap(next.view-from)*S(wait,part,part+4.5);o.yaw+=wrap(to-o.yaw)*(1-S(all-part-wait,.5,5))
+   // Even if there is a long queue for the rope, turning round only
+   // takes a few steps. Keep the same phase for the torso and boots.
+   const half=Math.min(2.25,all*.1)
+   let base=from,delta=wrap(to-from),turning=S(wait,all*.5-half,all*.5+half)
+   let seat=null
+   if(next.view!==undefined){
+    if(one.k!==0&&!next.night){
+     if(one.stop?.next!==next||one.stop.rev!==revision)one.stop={next,rev:revision,seat:seatAt(o.x,o.z,next.view)}
+     seat=one.stop.seat
+    }
+    const facing=seat?.yaw??next.view
+    if(wait<all*.5){
+     delta=wrap(facing-from);turning=S(wait,part,part+4.5)
+    }else{
+     base=facing;delta=wrap(to-base);turning=1-S(all-part-wait,.5,5)
+    }
     if(wait<all-part){o.view=next.view;o.side=next.side}
     o.rest=wait>=part&&wait<all-part
     if(next.night){
@@ -694,6 +743,18 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
      o.night=true;o.dark=S(wait,late-3,late)*(1-S(wait,late+4,late+7))
     }
    }
+   o.yaw=base+delta*turning
+   // Give each person their own timing. Keep the parked kit in a fixed
+   // compass direction while they turn to face the view.
+   if(one.rack?.next!==next||one.rack.rev!==revision){
+    one.rack={next,rev:revision,yaw:rackAt(o.x,o.z,seat?.yaw??next.view??(from+.5*wrap(to-from)))}
+   }
+   o.pause={wait,remaining:all-wait,part,from:s.kind,to:next.kind,seed:one.k,gathered:wait-(2-one.k)*s.gap,
+    rack:one.rack.yaw,seat:o.rest&&!!seat}
+   o.pause.sideOfRack=Math.cos((wait<all*.5?from:to)-o.pause.rack)<0?-1:1
+   if(turning>0&&turning<1&&Math.abs(delta)>.14)o.pause.pivot={base,delta,turning}
+   if(next.kind==='rope'&&all-wait<1.6)o.pause.line={stretch:next,d:0}
+   if(s.kind==='rope'&&wait<1.6)o.pause.line={stretch:s,d:s.L}
    // Step round again after a stop with the skis across.
    if(s.brisk)o.yaw+=across(one,i,s)*SKID*s.brisk*(1-S(wait,.5,3))
    // Skis off or on, then a rest beside them until the others are ready.
@@ -719,7 +780,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
  // The flattest patch near a hut, a lake or a pass.
  function settle(p){
   let best=Infinity
-  p.at=[p.x,p.z]
+  p.at=[p.x,p.z];p.places=[]
   for(let r=p.clear;r<p.clear+90;r+=5)for(let k=0;k<14;k++){
    const A=k/14*Math.PI*2,x=p.x+Math.sin(A)*r,z=p.z+Math.cos(A)*r,h=height(x,z);let rough=0
    for(let j=0;j<8;j++)for(const R of [1.6,3.2])rough=Math.max(rough,Math.abs(height(x+Math.sin(j*.785)*R,z+Math.cos(j*.785)*R)-h)/(R*.6+1))
@@ -746,7 +807,10 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   for(let k=0;k<p.seats;k++){
    const A=p.turn+k/p.seats*Math.PI*1.5,sit=k<p.seats-1,r=sit?1.25:1.5
    const x=X+Math.sin(A)*r,z=Z+Math.cos(A)*r,outfit=k===p.seats-1?guideOutfit:(p.seed+k*(p.seed%2?1:casual-1))%casual
-   show(p.harness,sit?'sit':'stand',x,snow(x,z,eye),z,A+Math.PI+.25*Math.sin(k*4+p.turn),0,0,time*1.7+k*2.6+p.turn,outfit,lit)
+   const view=A+Math.PI+.25*Math.sin(k*4+p.turn)
+   if(!(k in p.places))p.places[k]=sit?seatAt(x,z,view):null
+   const seat=p.places[k]
+   show(p.harness,seat?'sit':'stand',x,snow(x,z,eye),z,seat?.yaw??view,0,0,time*1.7+k*2.6+p.turn,outfit,lit,-(seat?.drop??0))
    const B=A+.12,s=x+Math.sin(B)*1.45,t=z+Math.cos(B)*1.45
    show(p.harness,'kit',s,snow(s,t,eye),t,A+k,0,.06*Math.sin(k*5),0,outfit,lit)
   }
@@ -754,24 +818,34 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
  }
  // The person on a piste ride: x, z, yaw, lean and whether the view is their own.
  let rider=null
+ const riderLight={shade:null}
  const guest=skier({scene,u,extra,air,snow}),friends=[],mate={}
  // Friends of the one being followed, as finely drawn, as long as they are near.
  function join(one,time,sceneTime,now){
   const figure=friends[one.k],s=one.trip.list.at(-1),end=s.from+one.k*s.gap+s.time-.05
   // Whoever arrives first waits for the others.
   const o=place(one,Math.min(time,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
-  if(!figure||!o.stretch||o.kind==='rope'||D>(one.near?170:150)||one.start+time<0){one.near=false;return false}
+  if(!figure||!o.stretch||D>(one.near?170:150)||one.start+time<0){one.near=false;return false}
   one.near=true
   // Don't put the lens inside a companion when the track doubles back.
   if(D<2||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
   const y=height(o.x,o.z),lamp=shade(one,o.x,y,o.z,now);one.next=Math.min(one.next,now+.3)
-  const kind=one.start+time>end+.5?'stand':o.kind,face=o.yaw+(kind==='stand'?.8*Math.sin(sceneTime/7+one.k*2):.25*Math.sin(sceneTime/9+one.k*2))
+  const over=one.start+time-end
+  if(over>0){
+   o.pause={wait:over,remaining:Infinity,part:11,from:s.kind,to:s.kind,seed:one.k,rack:o.yaw}
+   o.kind=over<11&&onSkis[s.kind]?'change':'stand'
+  }
+  const tour=tourPose(o),face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
   if(sunk>.3)torch(o.x,y,o.z,face)
-  figure.update({x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
-   dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour:{kind,phase:o.phase,go:o.go,kick:o.kick,stride:o.stride}},camera.position,lamp,sceneTime)
+  figure.update({x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
+   dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour},camera.position,lamp,sceneTime)
+  if(tour.line)thread(figure,tour.line,camera.position)
   return true
  }
- function ride(r){rider=r?{...rider,...r,harness:!!party?.[0].group.harness}:null}
+ function ride(r){
+  // Keep the lighting cache, never a previous ride's pose or pole stroke.
+  rider=r?{...r,harness:!!party?.[0].group.harness}:null
+ }
  // Run the two visible strands through the hands. Each straight span
  // touches the highest intervening rib instead of passing through it.
  const cords=new T.InstancedMesh(new T.CylinderGeometry(.014,.014,1,6),new T.MeshBasicMaterial({color:0xf05a23}),512)
@@ -785,16 +859,32 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   q.setFromUnitVectors(vertical,delta.normalize())
   cords.setMatrixAt(cords.count++,m.compose(middle.lerpVectors(a,b,.5),q,scale.set(1,length+.01,1)))
  }
- function rope(o,y,eye){
-  const s=o.stretch,X=Math.sin(o.yaw),Z=Math.cos(o.yaw)
-  for(const sign of signs){
-   const upper=sign<0
-   const hand=upper?new V(o.x+.1*Z+.05*X,y+1.12,o.z-.1*X+.05*Z):new V(o.x-.24*Z-.3*X,y+.78,o.z+.24*X-.3*Z)
-   const length=upper?o.d:s.L-o.d,n=Math.ceil(length/1.5)
+ function thread(figure,line,eye){
+  const {parts,group}=figure
+  const world=(name,y=0,z=0)=>new V(0,y,z).applyMatrix4(parts[name].matrix).add(group.position)
+  const tie=world('rack',-.076,.21),top=world('hand1'),brake=world(parts['grip-1'].visible?'grip-1':'hand-1')
+  span(top,tie);span(tie,brake)
+  rope(line,0,eye,[top,brake])
+ }
+ function rope(o,y,eye,hands){
+  const s=o.stretch,X=Math.sin(o.yaw??0),Z=Math.cos(o.yaw??0)
+  for(const upper of [true,false]){
+   const hand=hands?hands[upper?0:1]:upper?new V(o.x+.1*Z+.05*X,y+1.12,o.z-.1*X+.05*Z):new V(o.x-.24*Z-.3*X,y+.78,o.z+.24*X-.3*Z)
+   // The waiting party stands above the start of the descending track.
+   // Continue the upper strand uphill past that queue, including at d=0.
+   let anchor
+   if(upper){
+    const x=s.xs[0],z=s.zs[0]
+    const a=Math.atan2(height(x+2,z)-height(x-2,z),height(x,z+2)-height(x,z-2))
+    anchor=new V(x+5*Math.sin(a),0,z+5*Math.cos(a))
+   }
+   const length=upper?Math.hypot(anchor.x-hand.x,anchor.z-hand.z):s.L-o.d,n=Math.max(1,Math.ceil(length/(upper?.75:1.5)))
    const line=[hand]
    for(let j=1;j<=n;j++){
-    const p=at(s,o.d+sign*length*j/n,{})
-    const point=new V(p.x,snow(p.x,p.z,eye)+(upper&&j===n?.55:.12),p.z)
+    // The taut strand takes a direct line in plan, bearing on rock
+    // ribs only. The tail follows the track below the climber.
+    const p=upper?new V().lerpVectors(hand,anchor,j/n):at(s,o.d+length*j/n,{})
+    const point=new V(p.x,snow(p.x,p.z,eye)+(upper&&j===n?-.03:.12),p.z)
     // Keep the upper envelope of the wall profile under a tensioned line.
     while(line.length>1){
      const a=line.at(-2),b=line.at(-1)
@@ -803,6 +893,14 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
      line.pop()
     }
     line.push(point)
+   }
+   // The tail hangs loose below the brake hand. Keep the loaded
+   // strand straight, and put the moving slack only on the free end.
+   if(!upper&&hands&&line.length>1){
+    const mid=hand.clone().lerp(line[1],.46)
+    mid.y-=Math.min(.24,.06*hand.distanceTo(line[1]))
+    mid.y=Math.max(mid.y,snow(mid.x,mid.z,eye)+.085)
+    line.splice(1,0,mid)
    }
    for(let j=1;j<line.length;j++)span(line[j-1],line[j])
   }
@@ -860,6 +958,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
     // or the outgoing standing pose around the first-person lens.
     if(one.lead&&D<2)continue
    }
+   const sitting=o.pause?.seat?tourPose(o).sit:0
    const draw=(kind,cover)=>{
     if(kind==='kick'){
      if(far){show(one.group.harness,'skin',o.x,y,o.z,o.yaw,0,0,0,one.outfit,lit,up,across,cover);return}
@@ -873,26 +972,28 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
     }
     if(kind==='ski'){show(one.group.harness,kind,o.x,y,o.z,o.yaw,-Math.atan(fore),o.lean,one.seed,one.outfit,lit,0,0,cover);return}
     // One stride covers four times the swing, so a planted ski stays put.
-    const phase=kind==='stand'||kind==='change'?time*1.7+one.seed:o.phase
+    const phase=kind==='stand'||kind==='sit'||kind==='change'?time*1.7+one.seed:o.phase
     show(one.group.harness,kind,o.x,y,o.z,o.yaw,0,0,phase,one.outfit+(o.stride-.5)*.8,lit,up,across,cover)
-    if(kind==='stand'){
-     const x=o.x+(Z*.5+X*.35),z=o.z+(Z*.35-X*.5)
-     show(one.group.harness,'kit',x,snow(x,z,eye),z,o.yaw+.4,0,.04,0,one.outfit,lit,0,0,cover)
+    if(kind==='stand'||kind==='sit'){
+     const a=o.pause?.rack??o.yaw,x=o.x+.5*Math.cos(a)+.35*Math.sin(a),z=o.z+.35*Math.cos(a)-.5*Math.sin(a)
+     show(one.group.harness,'kit',x,snow(x,z,eye),z,a+.4,0,.04,0,one.outfit,lit,0,0,cover)
     }
    }
-   if(o.last){draw(o.last,Math.min(cover,1-o.mix)||.001);draw(o.kind,cover<1?cover*o.mix||.001:-Math.max(.001,o.mix))}
-   else draw(o.kind,cover)
+   const blend=(a,b,t)=>{draw(a,Math.min(cover,1-t)||.001);draw(b,cover<1?cover*t||.001:-Math.max(.001,t))}
+   if(o.last)blend(o.last,o.kind,o.mix)
+   else if(sitting>0&&sitting<1)blend('stand','sit',sitting)
+   else draw(sitting?'sit':o.kind,cover)
    moving=true
   }
   if(rider){
    const {x,z}=rider,y=snow(x,z,eye)
-   rider.shade??=null
    // On the move, so look for shadows several times a second.
-   const lamp=shade(rider,x,y,z,now)
+   const lamp=shade(riderLight,x,y,z,now)
    rider.lamp=night&&!!rider.tour
    if(rider.lamp)torch(x,y,z,rider.gaze??rider.yaw,rider.own?Math.min(-.16,-rider.dip):-.27,rider.own)
-   rider.next=Math.min(rider.next,now+.2)
+   riderLight.next=Math.min(riderLight.next,now+.2)
    guest.update(rider,eye,lamp,sceneTime,camera)
+   if(rider.tour?.line)thread(guest,rider.tour.line,eye)
   }else guest.update(null)
   for(const p of picnics)if(p.ids.some(shown)&&(p.x-eye.x)**2+(p.z-eye.z)**2<(RANGE+60)**2)moving=lunch(p,eye,time,now)||moving
   for(const k of kinds){
