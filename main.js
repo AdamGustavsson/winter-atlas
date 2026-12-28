@@ -1,3 +1,6 @@
+import {roadFilm,roadFlight} from './roadFlight.js'
+import {roadSheet,roadHeight} from './blanche.js'
+import {motorway} from './motorway.js'
 import {railFilms,railFlight,railway} from './railway.js'
 import {railHeight,railSheet,railLayers} from './montenversTrack.js'
 import {townCamera} from './townCamera.js'
@@ -33,7 +36,7 @@ import {initLanguage,put,pair,option,joinLabels,chapterLabel} from './i18n.js'
 initLanguage()
 const $=s=>document.querySelector(s), V=T.Vector3, clamp=T.MathUtils.clamp
 import {installMottets,trailHeight,trailShader} from './mottets.js'
-let trains,protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
+let vehicles,trains,protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
 const debug=location.hostname==='127.0.0.1'&&['?stats','?stats=compact'].includes(location.search)
 const simulateSmall=debug&&location.search==='?stats=compact'
 const hints=simulateSmall?{cores:4,memory:4,coarse:true}:{cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData}
@@ -164,9 +167,10 @@ const crags=new T.DataTexture(new Uint8Array(pack.buffer),4096/divisor,4096/divi
 crags.generateMipmaps=true;crags.magFilter=T.LinearFilter
 crags.minFilter=T.LinearMipmapLinearFilter;crags.anisotropy=profile.filtering;crags.needsUpdate=true
 const sheets=[grain,powder,schist,blueice,fn,drifts,glaze,westN,westSun,farSun,ensaN,traverseN,hotelN,wallNormal,passonN,rognonN,tourglacierN,argN,argUpperN]
-const maps=new Uint8Array(4*1024*1024*(sheets.length+1+railLayers))
+const maps=new Uint8Array(4*1024*1024*(sheets.length+3+railLayers))
 maps.set(new Uint8Array(exitSheet),4*1024*1024*19)
 installMottets(maps.subarray(4*1024*1024*19,4*1024*1024*20))
+maps.set(roadSheet,maps.length-roadSheet.length)
 maps.set(railSheet,4*1024*1024*20)
 canvas.width=canvas.height=1024
 ctx.drawImage(fn.image,0,0,1024,1024)
@@ -194,7 +198,7 @@ const rimDepth=channel(argDepth)
 for(let i=0,j=17*1024*1024*4+3;i<rimDepth.length;i++,j+=4)maps[j]=rimDepth[i]
 const westPhoto=pixels(westC)
 for(let i=3;i<westPhoto.length;i+=4)maps[i+7*westPhoto.length]=westPhoto[i-3]
-const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+1+railLayers)
+const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+3+railLayers)
 materials.wrapS=materials.wrapT=T.RepeatWrapping
 materials.generateMipmaps=true
 materials.magFilter=T.LinearFilter
@@ -375,6 +379,9 @@ vec3 triplanar(vec3 p,vec3 n,float sheet){
 }
 void main(){
  vec2 p=world.xz,a=localUV(p),i=iceUV(p);
+ // Clip the buried back wall of the French portal cut, where the terrain
+ // rises through the curved lining. Leave the snow above the crown intact.
+ if(p.x> -750. && p.x< -733. && abs(p.y+821.)<6.7 && world.y<1282.6)discard;
  vec3 ray=world-cameraPosition;float dist=length(ray);vec3 v=-ray/dist;
  float nearMix=1.-smoothstep(180.,1780.,dist);
  float etch=surveyDetail(p)*(1.-smoothstep(1700.,5400.,dist));
@@ -1020,6 +1027,7 @@ protectEye=townCamera(new Int16Array(village),shells)
 nights=nightlight(renderer,camera,shells)
 bridges(scene,u,lighting.extra,height)
 trains=railway(scene,camera,u,lighting.extra)
+vehicles=motorway(scene,camera,u,lighting.extra)
 const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
 resorts=skiValley({scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
  focus(view,hash,direct,lightPreset=0){
@@ -1232,8 +1240,8 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  async function openLocation(){
  const link=location.hash.slice(1)
  const linkedTour=backTours.find(key=>link===key+'-flight')
- const rail=railFilms.find(f=>link===f.slug+'-flight')
- const initial=rail?rail.slug:linkedTour?slug(closeViews[tourMap[tourRoute[linkedTour]]][0]):link==='grands-mulets-flight'||link==='bosses-ridge'?'grands-mulets':link==='piton-nord-approach'?'piton-nord-station':
+ const rail=[...railFilms,roadFilm].find(f=>link===f.slug+'-flight')
+ const initial=link==='tunnel-du-mont-blanc-flight'?'tunnel-du-mont-blanc':rail?rail.slug:linkedTour?slug(closeViews[tourMap[tourRoute[linkedTour]]][0]):link==='grands-mulets-flight'||link==='bosses-ridge'?'grands-mulets':link==='piton-nord-approach'?'piton-nord-station':
   link==='icefall-approach'||link==='panoramic-crossing'?'icefall':link
  const direct=closeViews.findIndex(([title])=>slug(title)===initial)
  const preset=buttons.findIndex(b=>slug(b.dataset.viewKey)===initial)
@@ -1249,6 +1257,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  await resorts.init(link)
  if(link!==location.hash.slice(1))return
  if(rail)startFlight(rail.kind)
+ if(link==='tunnel-du-mont-blanc-flight')startFlight(roadFilm.kind,undefined,389)
  if(linkedTour)startFlight(linkedTour)
  const along=link.match(/^(ski|follow)-(.+)$/)
  if(along){
@@ -1282,7 +1291,7 @@ function variation(x,z){
 }
 function height(x,z){
  const h=groundHeight(x,z)
- return railHeight(x,z,trailHeight(x,z,resorts?resorts.height(x,z,h):h))
+ return railHeight(x,z,roadHeight(x,z,trailHeight(x,z,resorts?resorts.height(x,z,h):h)))
 }
 function groundHeight(x,z){
  let inset,alpha=0
@@ -1369,10 +1378,11 @@ spots.push(['Brèche Puiseux',7050,1730,'Tour des Périades',1,32],['Glacier du 
 spots.push(['La Jonction',-534,2270,'',3],['Petit Plateau',-790,4563,'',3],['Grand Plateau',-809,5310,'',3],['Abri Vallot',-1118,6105,'',3],['Arête des Bosses',-681,6574,'',3])
 spots.push(['Col des Crochues',-362,-9497,'2,704 m',7],['Col de Bérard',-1500,-10795,'2,460 m',7],['Lac Blanc',1184,-9857,'Refuge · 2,352 m',8],['Col du Belvédère',-93.4,-10716,'2,780 m',8],['Pierre à Bérard',-727,-12141,'Refuge · 1,924 m',7],['Le Buet',3120,-14072,'Station',7])
 spots.push(['Col du Passon',8324,-9616,'3,028 m',11],['Grands Montets',6678,-6418,'3,295 m',11],['Le Tour',5390,-12210,'',11],['Glacier d’Argentière',7040,-8470,'',11])
+spots.push(['Tunnel du Mont Blanc',-776,-810,'N205',-1,12])
 spots.forEach(([name,x,z,sub,id],i)=>{
  let el=document.createElement('button');el.className='spot';el.innerHTML=(i==0||i==2?'<span>△</span> ':'')+name+(sub?'<small>'+sub+'</small>':'')+'<i></i>'
  if(sub)put(el.querySelector('small'),sub)
- el.onclick=()=>{if(id===11)return visit(i===27?37:i===30?38:36);const dest=[, , ,1,5,2,3,,8,14,13,16,17,17,17,18,20,19,19,19,19,26,25,28,28,tourFocus==='belvedere'?27:25,tourFocus==='belvedere'?27:25][i];dest===undefined?go(id):visit(dest)};$('#spots').append(el)
+ el.onclick=()=>{if(id===-1)return visit(56);if(id===11)return visit(i===27?37:i===30?38:36);const dest=[, , ,1,5,2,3,,8,14,13,16,17,17,17,18,20,19,19,19,19,26,25,28,28,tourFocus==='belvedere'?27:25,tourFocus==='belvedere'?27:25][i];dest===undefined?go(id):visit(dest)};$('#spots').append(el)
  if(i>=9&&i<=10){el.classList.add('westLabel');el.style.setProperty('--route',colors[i===9?5:4])}
 })
 let mode=0,chosenLight=false
@@ -1403,7 +1413,8 @@ function labels(){
  const beyond=backTours.includes(tourFocus)
  const passonView=routeInputs[11].checked&&!tourFocus&&state[2]< -5400&&state[0]>4300
  if(passonView!==(spots[j][4]===11))return
- if(!passonView&&((j>=21)!==beyond||beyond&&!routeInputs[tourRoute[tourFocus]].checked))return
+ if(spots[j][4]===-1&&(tourFocus||state[3]>8000))return
+ if(!passonView&&((j>=21&&spots[j][4]!==-1)!==beyond||beyond&&!routeInputs[tourRoute[tourFocus]].checked))return
  if(beyond&&(j===21||j===22)&&tourFocus!=='crochues'||beyond&&(j===23||j===24)&&tourFocus!=='belvedere')return
  if(j>=16&&j<21&&(tourFocus!=='mulets'||!routeInputs[3].checked))return
  if(tourFocus==='mulets'&&j<16&&j!==0&&j!==4&&j!==6)return
@@ -1519,7 +1530,7 @@ function paint(now){
   camera.lookAt(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y-Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
   camera.rotateZ(roll)
  }else{
-  camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
   if(!touring&&!following&&!resorts.active)protectEye(camera.position,x,y,z)
   camera.lookAt(x,y,z)
  }
@@ -1536,13 +1547,14 @@ function paint(now){
  const filmed=touring?tourRoute[filmKind]:undefined
  const ridgeView=location.hash==="#midi-z"&&!routeInputs.some(input=>input.checked)
  const walking=crowd.update(id=>filmed!==undefined?id===filmed:!resorts.active&&(ridgeView?id<3:routeInputs[id].checked),sceneTime)
+ const movingCars=vehicles(sceneTime,still.matches,touring&&filmKind===roadFilm.kind&&progress>=394.6)
  const trainMotion=trains.update(sceneTime,touring?filmKind:'',progress,location.hash.slice(1),still.matches)
  const refresh=wasStreaming||streaming
- lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
+ lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting||movingCars||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
  u.riverTime.value=still.matches?0:sceneTime
  const eye=camera.position
  const byRiver=!still.matches&&eye.y<2000&&eye.x>-3450&&eye.x<2400&&Math.abs(eye.x+eye.z+3970)<2170
- ambient=(breeze(surfaceY)||byRiver||effects.animate||walking||trainMotion)&&!touring
+ ambient=(breeze(surfaceY)||byRiver||effects.animate||walking||movingCars||trainMotion)&&!touring
  const nearby=sound(now,camera,surfaceY,touring,playing,!fly&&!moving&&!ambient&&!streaming,touring?rate:1)
  if(nearby&&!touring)ambient=true
  if(changed)labels()
@@ -1601,7 +1613,7 @@ function resize(){
  }
  if(touring&&flight.railFilm&&Math.abs(W/H-innerWidth/innerHeight)>.001){
   const film=flight.railFilm
-  flight=railFlight(film,height,innerWidth/innerHeight,resorts.solid)
+  flight=film===roadFilm?roadFlight(height,innerWidth/innerHeight):railFlight(film,height,innerWidth/innerHeight,resorts.solid)
   flight.railFilm=film
   place(false)
  }
@@ -1790,6 +1802,7 @@ function stopTour(){
  if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
  crowd?.ride(null);roll=0;rest(false);awake(false)
  if(filmKind==='outing'){crowd.arrive();rememberView(savedOuting);resumeArea?.(savedOuting);resumeArea=null}
+ if(location.hash==='#tunnel-du-mont-blanc-flight')rememberView('Tunnel du Mont Blanc')
  if(flight.railFilm&&location.hash==='#'+flight.railFilm.slug+'-flight')rememberView(flight.railFilm.title)
  if(backTours.includes(filmKind)&&location.hash==='#'+filmKind+'-flight')rememberView(closeViews[tourMap[tourRoute[filmKind]]][0])
  if(location.hash==='#grands-mulets-flight'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
@@ -1986,13 +1999,13 @@ function toggle(){
  if(filmKind==='outing'){rest(playing);awake(playing)}
  moveUntil=0;draw()
 }
-async function startFlight(kind,still){
+async function startFlight(kind,still,startAt){
  const requestedView=location.hash
- const railFilm=railFilms.find(f=>f.kind===kind)
+ const railFilm=[...railFilms,roadFilm].find(f=>f.kind===kind)
  if(railFilm){
-  await resorts.prepare([],railFilm.sectors)
+  if(railFilm!==roadFilm||(startAt??roadFilm.start)<174)await resorts.prepare([],railFilm.sectors)
   if(touring||requestedView!==location.hash)return
-  const frames=railFlight(railFilm,height,W/H,resorts.solid)
+  const frames=railFilm===roadFilm?roadFlight(height,W/H):railFlight(railFilm,height,W/H,resorts.solid)
   frames.railFilm=railFilm
   films[kind]=Promise.resolve(frames)
  }
@@ -2014,7 +2027,7 @@ async function startFlight(kind,still){
  if(kind==='outing'&&tourRoute.outing>=7){const {shot}=data.frame(0);await resorts.prepare([shot],tourRoute.outing===11?passonSurveys:overviewSurveys)}
  if(touring||requestedView!==location.hash){if(kind==='outing'&&!touring)crowd.arrive();return}
  priorLight=mode
- if(!chosenLight)setLighting(kind==='tour'||kind==='montenversTrain'?1:0)
+ if(!chosenLight)setLighting(kind==='blanche'||kind==='tour'||kind==='montenversTrain'?1:0)
  flight=data
  flightEpoch=data.epoch??performance.now()*.001
  filmKind=kind
@@ -2027,7 +2040,7 @@ async function startFlight(kind,still){
  fly=0;prior=state.slice();touring=true;progress=0
  ui.player(kind,stages,duration,flight.view)
  document.body.classList.add('cinema')
- progress=still??0
+ progress=still??startAt??railFilm?.start??0
  syncRoutes();resize();place();skiControls()
  if(still===undefined)toggle()
  else {play.textContent='▶';put(play,'Play flight','aria-label')}

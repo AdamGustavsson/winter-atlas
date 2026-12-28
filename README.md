@@ -61,15 +61,19 @@ Data and media retain their respective terms. See the [map and ski data sources]
 
 ## Using the atlas
 
-The six films and the close-up presets run in the same interactive scene. The close-ups and main cameras can be opened by URL fragment, including `#beside-the-seracs`, `#wind-lips`, `#aiguille-du-midi`, `#mont-blanc-summit`, `#midi-to-plan`, `#west-face`, `#tour-des-periades`, `#periades-ascent`, `#grands-mulets` and `#grands-mulets-ascent`. Use `#grands-mulets-flight` to play the ascent and `#piton-nord-approach` to open a paused view on the upper cable at 79.4 seconds. Open `#icefall-approach` for the view up the Séracs du Géant at 62.6 seconds.
+The films and the close-up presets run in the same interactive scene. The close-ups and main cameras can be opened by URL fragment, including `#beside-the-seracs`, `#wind-lips`, `#aiguille-du-midi`, `#mont-blanc-summit`, `#midi-to-plan`, `#west-face`, `#tour-des-periades`, `#periades-ascent`, `#grands-mulets` and `#grands-mulets-ascent`. Use `#grands-mulets-flight` to play the ascent and `#piton-nord-approach` to open a paused view on the upper cable at 79.4 seconds. Open `#icefall-approach` for the view up the Séracs du Géant at 62.6 seconds.
 
-Explore opens six relief thumbnails and a directory of close views. Pistes groups the four ski areas, the Montenvers gondola, the Midi cabins and the local viewpoints. Choose an area to see named pistes, then switch to Lifts for its lifts. Touring shows twelve historical lines, including [ENSA Couloir](https://mont-blanc-winter-atlas.pages.dev/#ensa-couloir) and [Pente de l’Hôtel](https://mont-blanc-winter-atlas.pages.dev/#pente-de-l-hotel) at Le Brévent. They start hidden on a fresh overview. Press a name to isolate it or combine lines with the switches. Flights lists six films with camera elevation profiles, duration, chapters, a scrubber and speed settings. The selected lift has its own Fly lift control.
+Explore opens six relief thumbnails and a directory of close views. Pistes groups the four ski areas, the Montenvers gondola, the Midi cabins and the local viewpoints. Choose an area to see named pistes, then switch to Lifts for its lifts. Touring shows twelve historical lines, including [ENSA Couloir](https://mont-blanc-winter-atlas.pages.dev/#ensa-couloir) and [Pente de l’Hôtel](https://mont-blanc-winter-atlas.pages.dev/#pente-de-l-hotel) at Le Brévent. They start hidden on a fresh overview. Press a name to isolate it or combine lines with the switches. Flights lists films with camera elevation profiles, duration, chapters, a scrubber and speed settings. The selected lift has its own Fly lift control.
 
 On every off-piste route and ski tour, look for the guide at the front of each group. They wear a green shell with white sleeve bands, dark trousers and a yellow helmet. An orange rope sits above the **GUIDE** patch on the pack. Everyone wears a harness on glacier routes and routes with rappels.
 
 Use `/` to find a view, lift, piste, ski route or film. Searches ignore accents. Enter opens the first result. `H` hides the controls, and `H` or Escape brings them back. On small screens the directory opens above the bottom navigation. The relief thumbnails sample the viewer's terrain, including the regional model beyond the central survey.
 
 The language picker follows the browser's preferred supported language (English or French) by default. An explicit selection is saved locally. Names, links and camera positions stay unchanged when switching. Expand a route profile to scrub its elevation, distance, ascent and descent. The grades and notes describe historical itineraries. The diagrams measure the illustrated lines. See [route notes](dist/routes.md).
+
+## Route Blanche and the Mont Blanc Tunnel
+
+Choose **Explore → Route Blanche · N205**. **Fly route** opens at Les Chavants, one minute into the film. Rewind or choose **Viaduc des Égratz** to see the earlier bridges. Follow the motorway and switchbacks to the French toll station, or choose **Tunnel du Mont Blanc → Enter tunnel** to start at the portal. See [Route Blanche views and survey notes](ROUTE-BLANCHE.md) for links, sources and checks.
 
 ## Mountain railways
 

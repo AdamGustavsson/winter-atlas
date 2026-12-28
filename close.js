@@ -54,7 +54,13 @@ export const closeViews=[
  ['Viaduc du Montenvers',3284,1854.6,-4706,67,-.526,.077],
  ['Nid d’Aigle',-5299,2415,4400,68,-2.16,.19],
  ['Mont-Blanc Express',-5690.87,981.8,252.97,47,-2.015,.4],
- ['Gare de Vallorcine',4070.91,1262.1,-15642.95,44,3.06,.39]
+ ['Gare de Vallorcine',4070.91,1262.1,-15642.95,44,3.06,.39],
+ ['Tunnel du Mont Blanc',-758,1278,-821,29,-1.62,.105],
+ ['Péage du Mont Blanc',-781,1277,-796,48,-2.14,.167],
+ ['Plateforme du tunnel',-798,1273,-814,200,-1.16,.83],
+ ['Lacets de la N205',-972,1160,-1190,920,-.18,.74],
+ ['Route Blanche',-3061,1015,-666,129,-2.18,.25],
+ ['Viaduc des Égratz',-10825,689,-3460,373,-1.02,.29]
 ]
 export function tourForView(i){
  if(i===17||i===18)return 'tour'
@@ -143,6 +149,6 @@ export function berardEye(seconds){
 
 // Choose the sun facing each elevation on first arrival.
 export function detailLight(i){
- if(i>=40)return [42,43,44,45,46,47,50,52].includes(i)?1:0
+ if(i>=40)return [42,43,44,45,46,47,50,52,56,57,58,59].includes(i)?1:0
  return i===9||i>=12&&i<16||i===18||i>=30?1:0
 }

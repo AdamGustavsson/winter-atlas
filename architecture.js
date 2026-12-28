@@ -22,7 +22,7 @@ export function drawing(labels){
   fn()
   angle-=a;origin=p
  }
- function quad(a,b,c,d,colour,kind=0,lod=0){
+ function quad(a,b,c,d,colour,kind=0,lod=0,coords){
   const i=xyz.length/3
   // Use one seed per pane, so the glow never changes halfway across it.
   if(kind===glass)colour=(colour&0xffff00)|(i/4%251)
@@ -30,7 +30,8 @@ export function drawing(labels){
    xyz.push(...point(...p))
    paint.push(colour>>16,colour>>8&255,colour&255,kind)
   }
-  uv.push(0,0,1,0,1,1,0,1)
+  if(coords)uv.push(...coords)
+  else uv.push(0,0,1,0,1,1,0,1)
   ranges[lod].push(i,i+1,i+2,i,i+2,i+3)
  }
  function face(x,y,z,w,h,col,kind=0,lod=1){
@@ -51,13 +52,13 @@ export function drawing(labels){
  function box(x,y,z,w,h,d,col,kind=0,lod=0){
   loft(x,y-h/2,z,w,d,x,y+h/2,z,w,d,col,kind,lod)
  }
- function beam(a,b,r,col=iron,lod=2){
+ function beam(a,b,r,col=iron,lod=2,kind=0){
   const u=new T.Vector3(...a),v=new T.Vector3(...b),dir=v.clone().sub(u).normalize()
   const e=dir.clone().cross(Math.abs(dir.y)>.9?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize().multiplyScalar(r/2)
   const f=dir.clone().cross(e)
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>e.clone().multiplyScalar(s).addScaledVector(f,t))
   const p=corners.map(c=>u.clone().add(c).toArray()),q=corners.map(c=>v.clone().add(c).toArray())
-  for(let i=0;i<4;i++)quad(p[i],p[(i+1)%4],q[(i+1)%4],q[i],col,0,lod)
+  for(let i=0;i<4;i++)quad(p[i],p[(i+1)%4],q[(i+1)%4],q[i],col,kind,lod)
  }
  function roof(x,y,z,w,d,rise,hip=0,depth=.26){
   // Thin slate under the snow, with a projecting lip all around.
@@ -154,11 +155,11 @@ export function drawing(labels){
  return {at,quad,face,loft,box,beam,roof,chimney,sign,windowBay,door,rail,deck,geometry}
 }
 
-export function mountainMaterial(labels,u,extra){
+export function mountainMaterial(labels,u,extra,font="Georgia, serif",surface=""){
  const canvas=document.createElement('canvas')
  canvas.width=512;canvas.height=64*labels.length
  const ctx=canvas.getContext('2d')
- ctx.font='bold 46px Georgia, serif';ctx.fillStyle='white';ctx.textAlign='center'
+ ctx.font='bold 46px '+font;ctx.fillStyle='white';ctx.textAlign='center'
  labels.forEach((s,i)=>ctx.fillText(s,256,64*i+47,501))
  const names=new T.CanvasTexture(canvas);names.flipY=false;names.anisotropy=4
  return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...extra,mode:u.mode,sunMap:u.sunMap,grain:u.grain,names:{value:names}},
@@ -221,6 +222,7 @@ export function mountainMaterial(labels,u,extra){
    c=mix(c,vec3(.96,.62,.27),lit);
    c=mix(c,code==7?base*.64:vec3(.095,.09,.08),mullion);
    glow=vec3(.75,.38,.115)*lit*(1.-mullion);
+  ${surface}
   }else if(code==250){
    vec3 r=reflect(-v/d,n);
    c+=vec3(.29,.33,.36)*smoothstep(.01,.18,r.y+.08*sin(r.z*39.));
