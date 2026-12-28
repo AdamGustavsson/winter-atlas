@@ -21,4 +21,15 @@ assert(left.x>0&&right.x<0&&Math.abs(left.x+right.x)<1e-6)
 assert(Math.abs(ski(freeRun(origin,slope),3,{},30).z-downhill.z)<.01)
 const wall=ski(freeRun(origin,slope,(x,z)=>z>2?2100:0),4)
 assert(wall.z<=2&&wall.speed<.2)
+
+// A brief push starts a full pole stroke. Holding repeats it, braking
+// prevents a new one, and returning to idle leaves the hands at rest.
+const flat=freeRun(origin,()=>0)
+assert.equal(flat(0,{}).rider.stroke,1)
+const tap=flat(.04,{push:true}).rider.stroke
+assert(tap>0&&tap<.1)
+assert(flat(.2,{}).rider.stroke>tap)
+assert.equal(ski(flat,1.5).stroke,1)
+assert.equal(ski(flat,1,{brake:true,push:true}).stroke,1)
+assert(ski(flat,1.5,{push:true}).stroke<1)
 console.log('Free skiing checks passed')

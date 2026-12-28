@@ -2,7 +2,7 @@
 // side of the bindings so small bumps don't dominate acceleration.
 const {sin,cos,min,max,hypot,atan2,exp}=Math
 export function freeRun(start,height,solid=()=>-Infinity){
- let {x,z,yaw}=start,speed=0,lean=0,dip=.2,elapsed=0
+ let {x,z,yaw}=start,speed=0,lean=0,dip=.2,elapsed=0,stroke=1
  const grade=(a,r)=>(height(x-r*sin(a),z-r*cos(a))-height(x+r*sin(a),z+r*cos(a)))/(2*r)
  // On a climb, start facing down the fall line.
  const gx=grade(Math.PI/2,4),gz=grade(0,4)
@@ -16,6 +16,8 @@ export function freeRun(start,height,solid=()=>-Infinity){
    lean+=(turn*min(.66,speed*.06)-lean)*(1-exp(-7*dt))
    const slope=grade(yaw,1.8)
    const acc=9.81*slope/hypot(1,slope)
+   if(stroke>=1&&push&&!brake&&speed<8)stroke=0
+   stroke=min(1,stroke+dt*(.85+.075*speed))
    const thrust=push?max(0,4-speed*.5):0
    speed=max(0,min(28,speed+dt*(acc+thrust-.42-.009*speed*speed-1.6*Math.abs(lean)-(brake?15:0))))
    const step=dt*speed/hypot(1,slope),nx=x+step*sin(yaw),nz=z+step*cos(yaw)
@@ -27,6 +29,6 @@ export function freeRun(start,height,solid=()=>-Infinity){
   const tuck=min(1,speed/19),skid=brake?min(1,speed/4):0
   const y=height(x,z)+1.64-.24*tuck-.16*skid
   return {elapsed,state:[x+25*sin(yaw)*cos(dip),y-25*sin(dip),z+25*cos(yaw)*cos(dip),25,-yaw,dip],
-   rider:{x,z,yaw,gaze:yaw,dip,speed,lean,tuck,skid,own:true,roll:lean*.36,tour:null,deck:null}}
+   rider:{x,z,yaw,stroke,gaze:yaw,dip,speed,lean,tuck,skid,own:true,roll:lean*.36,tour:null,deck:null}}
  }
 }

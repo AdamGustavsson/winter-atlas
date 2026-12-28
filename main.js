@@ -1505,7 +1505,10 @@ function paint(now){
   // Keep the bottom of the frame above the missing torso. Allow less
   // downward travel when looking sideways toward a sleeve or leaning.
   const side=Math.min(1,Math.abs(lookYaw)/1.35)
-  const limit=T.MathUtils.degToRad(66-15*side-camera.fov/2)-Math.abs(roll)*.6
+  // At a changeover the wearer bends to the bindings. The legs and
+  // boots fill the lower frame here, so the lens can follow the hands.
+  const bend=crowd?.rider?.tour?.kind==='change'?22*(1-side):0
+  const limit=T.MathUtils.degToRad(66+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
   const base=Math.min(e,limit)
   lookDip=clamp(lookDip,-1.48-base,limit-base)
   const yaw=-a+lookYaw,pitch=base+lookDip
@@ -1806,7 +1809,7 @@ function accompany(){
  framed=state.slice();roll=live.roll
  passTime(live.hour)
  nightfall(live.dark||0)
- anchor=live.dark?null:live.rider
+ anchor=live.dark||live.rider?.tour?.line?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
  const activity=live.activity??live.kind
  if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
@@ -1866,7 +1869,7 @@ function place(request=true){
  if(sx!==undefined){
   const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
   anchor={x:sx,z:sz,yaw}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
