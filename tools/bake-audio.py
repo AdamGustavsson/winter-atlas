@@ -1,7 +1,8 @@
 """Prepare the atlas sound effects from the original stereo takes.
 
 Run python tools/bake-audio.py <masters-directory> with NumPy, SciPy and
-ffmpeg. Keep WAVs and continuation files outside the public directory.
+ffmpeg. Add --traffic for the Route Blanche engine takes alone.
+Keep WAVs and continuation files outside the public directory.
 The player does the final overlap in decoded samples to avoid codec padding.
 """
 from pathlib import Path
@@ -60,6 +61,11 @@ def prepare(name, take, begin, end, cutoff=70, target=-21, stereo=False, fade=0)
     assert abs(len(verify)-x.size)<128 and np.max(np.abs(verify))<1.0
     print(name,len(x)/32000,'seconds',mp3.stat().st_size,'bytes',
           'rms/peak',round(10*np.log10(np.mean(verify**2)),1),round(20*np.log10(np.max(abs(verify))),1))
+
+if '--traffic' in sys.argv:
+    prepare('car', 'car', .45, 10.2, 55, -19)
+    prepare('truck', 'truck', .7, 10.35, 40, -18)
+    sys.exit()
 
 prepare('wind','summit',1.3,25.6,64,stereo=True)
 prepare('spruce','forest',.48,28.76,90,stereo=True)

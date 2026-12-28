@@ -10,6 +10,10 @@ are available under the Open Database License 1.0.
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 The mapping also informed the second Lac Blanc hut and tramway stops.
+Route Blanche and French Mont Blanc Tunnel alignment © IGN, BD TOPO,
+Licence Ouverte 2.0. BD ORTHO informed the layout of the French toll plaza.
+https://geoservices.ign.fr/bdtopo
+https://geoservices.ign.fr/bdortho
 Railway alignments and Nid d’Aigle refuge outline © IGN, BD TOPO,
 Licence Ouverte 2.0. Routes and structures simplified for the illustration.
 https://geoservices.ign.fr/bdtopo

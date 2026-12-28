@@ -1,3 +1,4 @@
+import {onRoad} from './blanche.js'
 import {onTrack} from './montenversTrack.js'
 import {makeHomes,homeBounds,replacesLodge,replacesShell} from './mountainHomes.js'
 import {hotelHeight} from './hotelRock.js'
@@ -98,7 +99,7 @@ export function obstacles(data,shells,paths){
  const side=Math.ceil(n/8),heads=new Int32Array(side*side),links=new Int32Array(stems.length/3)
  for(let p=0;p<stems.length;p+=3){
   const x=data.x+2*stems[p],z=data.z+2*stems[p+1]
-  if(onTrail(x,z)||onTrack(x,z))continue
+  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z))continue
   const cell=(stems[p]>>3)+(stems[p+1]>>3)*side
   links[p/3]=heads[cell];heads[cell]=p+1
  }

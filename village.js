@@ -225,6 +225,13 @@ export function structures(scene,camera,uniforms,buf,cells,extra,shells,ground) 
  const real=layFronts(vertices,ground)
  const shelters=ridgeShelters(vertices,shells,ground)
  dress(vertices,o=>{
+  // BD TOPO outlines the whole customs compound as one closed building.
+  // Leave the forecourt open for the individual roofs, workshops and bore.
+  if(o.x===-751.75&&o.z===-820||o.x===-912.625&&o.z===-778.125||
+     o.x===-732.75&&o.z===-920.75||o.x===-733.75&&o.z===-887.625){
+   vertices.fill(0,o.a,o.b)
+   return true
+  }
   // The two long Chamonix platform roofs are outside the ordinary
   // house size range. Replace them with the continuous railway canopy.
   if(o.x===116.25&&o.z===-3258.375||o.x===128&&o.z===-3251.625){

@@ -1,3 +1,4 @@
+import {onRoad,roadHeight} from './blanche.js'
 import {onTrack,railHeight} from './montenversTrack.js'
 import {onTrail} from './mottets.js'
 import {sunAim} from './daylight.js'
@@ -287,7 +288,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
  for(let k=0;k<raw.length;k+=3){
   const x=raw[k]/3-6000,z=raw[k+1]/3-8000,h=(raw[k+2]&32767)/20
   const i=Math.floor(x/160),j=Math.floor(z/160),key=i*1000+j
-  if(onTrail(x,z)||onTrack(x,z))continue
+  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z))continue
   const y=height(x,z)-.57
   if(last!==key){
    cell={x:i*160+80,z:j*160+80,lo:y,hi:y+h,data:[]}
@@ -361,13 +362,13 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
     for(let i=start;i<end;i+=3){
      const u=stems[i],v=stems[i+1],at=(v*n+u)*4
      const X=sec.x+u*2,Z=sec.z+v*2,Y=(field[at]*256+field[at+1])*.1
-     if(onTrail(X,Z)||onTrack(X,Z))continue
+     if(onTrail(X,Z)||onTrack(X,Z)||onRoad(X,Z))continue
      const d2=(X-pos.x)**2+(Y-pos.y)**2+(Z-pos.z)**2
      if(d2>=1740**2)continue
      const hash=variance(X,Z),seed=(hash&65535)/65536
      if(seed>sec.amount)continue
      const h=stems[i+2]/20
-     stem[0]=X;stem[1]=railHeight(X,Z,Y)-.7;stem[2]=Z;stem[3]=(seed<.12&&Y<1610)?-h:h;stem[4]=seed
+     stem[0]=X;stem[1]=railHeight(X,Z,roadHeight(X,Z,Y))-.7;stem[2]=Z;stem[3]=(seed<.12&&Y<1610)?-h:h;stem[4]=seed
      if(d2<320**2)insert(3,stem,0,2)
      if(!seen)continue
      const scale=T.MathUtils.clamp(.79+.011*h+((hash>>>16)/65536-.5)*.39,.68,1.3)

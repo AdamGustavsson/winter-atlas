@@ -1,10 +1,11 @@
+import {trafficMix,trafficPlayer} from './trafficAudio.js'
 import {landscape} from './acoustics.js'
 import {buttonSample} from './buttons.js'
 import {wheelTrain} from './sheaves.js'
 import {put} from './i18n.js'
 
-export const loops={wind:2.52,spruce:2.85,valley:1.04,drive:.62,rollers:.32,haul:.49,bullwheel:.46,edges:.83,steps:.38}
-const names={rack:'Railway',wind:'Ridge wind',spruce:'Fir forest',valley:'Valley',ice:'Glacier',drive:'Lift station',rollers:'Pylons',haul:'Chairlift',bullwheel:'Button lift',wire:'Cable',edges:'Ski descent',steps:'Ski touring',brake:'Ski descent'}
+export const loops={car:.74,truck:.58,arve:1.55,wind:2.52,spruce:2.85,valley:1.04,drive:.62,rollers:.32,haul:.49,bullwheel:.46,edges:.83,steps:.38}
+const names={traffic:'Road traffic',arve:'Arve',contacts:'Ski touring',rack:'Railway',wind:'Ridge wind',spruce:'Fir forest',valley:'Valley',ice:'Glacier',drive:'Lift station',rollers:'Pylons',haul:'Chairlift',bullwheel:'Button lift',wire:'Cable',edges:'Ski descent',steps:'Ski touring',brake:'Ski descent'}
 const approach=(p,value,now,seconds)=>p.setTargetAtTime(value,now,seconds)
 
 // Make the join in decoded PCM. Exclude both MP3 edges so neither codec
@@ -97,11 +98,28 @@ export function rackNoise(rate){
  return pcm
 }
 
+// Crossing a contact, rather than a timer, drives both legs at any
+// playback speed. Do not replay missed steps after scrubbing the film.
+export function contactSide(previous,current){
+ const {kind,phase,elapsed,gain}=current
+ if(!kind||!previous||kind!==previous.kind||gain<.015)return 0
+ if(kind==='push'){
+  const wrapped=previous.phase>phase&&previous.phase>.78
+  return (previous.phase<.19||wrapped)&&phase>=.19&&phase<.6?1:0
+ }
+ const step=Math.floor(phase)
+ if(step!==Math.floor(previous.phase)+1||phase-previous.phase>1||
+    elapsed<previous.elapsed||elapsed-previous.elapsed>.65)return 0
+ // Positive k is the left foot. The opposite arm plants its pole.
+ return (step%2?1:-1)*(kind==='boot'?-1:1)
+}
+
 function mixer(ctx,warn,diagnostics){
  const bus=ctx.createGain(),buffers=new Map(),layers=new Map(),pending=new Set()
  const chimes=new Map(),playing=new Set(),repeatAfter={}
  const wheels=passPlayer(ctx,voice,aim),tows=passPlayer(ctx,voice,aim,buttonSample)
- let sheet,clips
+ const traffic=trafficPlayer(ctx,bus,voice,asset,joinLoop)
+ let sheet,clips,contacts,lastContact,bootIndex=0,poleIndex=0
  let mix={},on=false,lastTower=null,braking=false,volume=.72,stopTimer
  bus.gain.value=0
  bus.connect(ctx.destination)
@@ -114,7 +132,7 @@ function mixer(ctx,warn,diagnostics){
    let peak=0
    for(const v of samples)peak=Math.max(peak,Math.abs(v))
    const db=peak>1e-5?Math.round(20*Math.log10(peak))+' dBFS':'silent'
-   return [ctx.state,db,...layers.keys(),...[...playing].map(s=>s.key),...[...wheels.lanes.keys()].map(()=>'wheels'),...[...tows.lanes.values()].map(n=>n.kind)].join(' · ')
+   return [ctx.state,db,...layers.keys(),...[...traffic.active.keys()].map(c=>c.k>=7?'truck':'car'),...[...playing].map(s=>s.key),...[...wheels.lanes.keys()].map(()=>'wheels'),...[...tows.lanes.values()].map(n=>n.kind)].join(' · ')
   }
  }
  function asset(name){
@@ -142,7 +160,7 @@ function mixer(ctx,warn,diagnostics){
   }
   return buffers.get(name)
  }
- function voice(sound){
+ function voice(sound,destination=bus){
   const src=ctx.createBufferSource(),gain=ctx.createGain()
   const tone=ctx.createBiquadFilter(),pan=ctx.createStereoPanner?.()
   src.buffer=sound.buffer
@@ -150,7 +168,7 @@ function mixer(ctx,warn,diagnostics){
   gain.gain.value=0
   src.connect(tone)
   const output=pan?tone.connect(pan):tone
-  output.connect(gain).connect(bus)
+  output.connect(gain).connect(destination)
   src.onended=()=>{
    src.disconnect();tone.disconnect();pan?.disconnect();gain.disconnect()
   }
@@ -198,27 +216,74 @@ function mixer(ctx,warn,diagnostics){
    aim(node,target,.26)
   }).catch(()=>warn('context'))
  }
- function shot(key,target,sound,speed){
+ function shot(key,target,sound,speed,{offset=0,duration,delay=0,adjust}={}){
   const node=voice(sound)
-  node.key=key;node.variation=speed
+  node.key=key;node.variation=speed;node.adjust=adjust
+  if(adjust)target=adjust(target)
   node.gain.value=target.gain
   if(node.pan)node.pan.value=target.pan||0
   node.tone.value=target.cutoff??13000;node.src.playbackRate.value=speed
   playing.add(node)
   node.src.addEventListener('ended',()=>playing.delete(node),{once:true})
-  node.src.start()
+  node.src.start(ctx.currentTime+delay,offset,duration)
+ }
+ function footwork(target){
+  if(target.kind&&!contacts&&!pending.has('contacts')){
+   pending.add('contacts')
+   asset('contacts').then(sound=>{
+    pending.delete('contacts')
+    contacts=sound
+   })
+  }
+  const side=contactSide(lastContact,target)
+  lastContact=target
+  if(!side||!contacts)return
+  const boot=target.kind==='boot',both=target.kind==='push'
+  function hit(sign,index,delay){
+   const adjust=t=>({gain:t.kind===target.kind?t.gain*(both?.76:1):0,
+    pan:Math.max(-1,Math.min(1,(t.pan??0)+sign*target.width)),cutoff:boot?9800:12500})
+   shot('contacts',target,contacts,.91+Math.random()*.16,{offset:index*.5,duration:.5,delay,adjust})
+  }
+  hit(side,boot?bootIndex++%5:5+poleIndex++%2,0)
+  if(both)hit(-side,5+poleIndex++%2,.024)
+ }
+ function birds(target,sound){
+  const {perches,locate}=target
+  const first=perches[Math.floor(Math.random()*perches.length)]
+  const index=Math.floor(Math.random()*4)
+  function call(point,offset,delay,level){
+   const adjust=t=>{
+    const {gain,pan}=t.locate(point)
+    return {gain:t.gain*gain*level,pan,cutoff:11200*level}
+   }
+   shot('finch',target,sound,.91+Math.random()*.17,{offset,duration:1,delay,adjust})
+  }
+  call(first,index,0,1)
+  // Answer from trees on the other side of the listener, when present.
+  const pan=locate(first).pan
+  const other=perches.find(p=>locate(p).pan*pan<-.14)
+  if(other&&Math.random()<.7)call(other,(index+1)%4,1.3+Math.random()*.9,.77)
  }
  function cue(key){
   if(chimes.has(key))return
   // Use audio time for the cooldown so pausing or briefly crossing the
   // edge of a zone cannot stack two bell strikes or two cracks.
-  const delay=Math.max(key==='ice'?.8:1.7,(repeatAfter[key]||0)-ctx.currentTime)
+  const delay=Math.max(key==='ice'?.8:key==='finch'?2.4:1.7,(repeatAfter[key]||0)-ctx.currentTime)
   const timer=setTimeout(async()=>{
    const sound=await asset(key)
    if(!on||chimes.get(key)!==timer)return
    chimes.delete(key)
-   if(sound&&mix[key].gain>.025)shot(key,mix[key],sound,key==='ice'?.79+Math.random()*.38:1)
-   repeatAfter[key]=ctx.currentTime+(key==='ice'?21+Math.random()*24:70+Math.random()*62)
+   const target=mix[key]
+   if(sound&&target.gain>.025){
+    if(key==='finch')birds(target,sound)
+    else if(key==='ice'){
+     const speed=.79+Math.random()*.38,wall=target.reflect()
+     shot(key,target,sound,speed)
+     if(wall)shot(key,target,sound,speed,{delay:wall.delay,
+      adjust:t=>({pan:t.bearingTo(wall),gain:t.gain*wall.gain,cutoff:wall.cutoff})})
+    }else shot(key,target,sound,1)
+   }
+   repeatAfter[key]=ctx.currentTime+(key==='finch'?11+Math.random()*24:key==='ice'?21+Math.random()*24:70+Math.random()*62)
    cue(key)
   },delay*1000)
   chimes.set(key,timer)
@@ -228,14 +293,16 @@ function mixer(ctx,warn,diagnostics){
   if(!on)return
   for(const key in next){
    const target=next[key]
-   if(key==='brake'){
+   if(key==='traffic'){traffic.update(target);continue}
+   if(key==='contacts')footwork(target)
+   else if(key==='brake'){
     if(target.gain>.06&&!braking){
      braking=true
      asset('brake').then(sound=>{
       if(sound&&on&&braking)shot(key,mix.brake,sound,.99)
      })
     }else if(target.gain<.01)braking=false
-   }else if(key==='ice'||key==='bell'){
+   }else if(key==='ice'||key==='bell'||key==='finch'){
     if(target.gain>.06)cue(key)
     else if(target.gain<.025){clearTimeout(chimes.get(key));chimes.delete(key)}
    }else loop(key,target)
@@ -265,7 +332,11 @@ function mixer(ctx,warn,diagnostics){
     if(sound&&on&&here.id===tower.id&&here.gain>.04)shot('rollers',here,sound,here.speed)
    })
   }else if(tower.gain<.04)lastTower=null
-  for(const node of playing)aim(node,{...next[node.key],speed:node.variation},.13)
+  for(const node of playing){
+   const target=next[node.key]
+   const spatial=node.adjust?node.adjust(target):target
+   aim(node,{...spatial,speed:node.variation},.13)
+  }
  }
  function level(value){
   volume=value
@@ -279,7 +350,15 @@ function mixer(ctx,warn,diagnostics){
   if(run){
    ctx.resume().catch(()=>warn('context'))
   }else{
-   wheels.update([]);tows.update([])
+   wheels.update([]);tows.update([]);traffic.update()
+   lastContact=null
+   // Do not resume a half-finished footfall or a queued bird reply.
+   // Keep the ice and its delayed return on the same suspended clock.
+   for(const node of playing)if(node.key==='contacts'||node.key==='finch'){
+    approach(node.gain,0,ctx.currentTime,.012)
+    node.src.stop(ctx.currentTime+.06)
+    playing.delete(node)
+   }
    for(const timer of chimes.values())clearTimeout(timer)
    chimes.clear()
    stopTimer=setTimeout(()=>{
@@ -377,23 +456,39 @@ export function soundControl(draw,environment){
  window.addEventListener('pagehide',()=>audio?.active(false))
  window.addEventListener('pageshow',()=>{next=0;sync()})
  sync()
- let nearby=false
+ let nearby=false,listener
+ const velocity={x:0,y:0,z:0}
  return (now,camera,surfaceY,touring,playing,settled,rate)=>{
   if(paused!==(touring&&!playing)){
    paused=touring&&!playing;next=0;sync()
   }
   if(!enabled||paused||document.hidden)return false
   if((nearby||!settled)&&now<next)return nearby
-  const {compact,height,canopy,sectors,people,high,still,rider,rail}=environment()
+  const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure}=environment()
   const basis=camera.matrixWorld.elements
-  const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail})
-  nearby=!!(mix.haul.moving||mix.bullwheel.moving)
-  next=now+(nearby?(compact?78:50):(compact?138:80))
+  const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night})
+  const eye=camera.position,dt=listener?(now-listener.now)/1000:0
+  // Ignore cuts and seeks. Measure the actual camera motion, including
+  // flight rate changes and slow frames, instead of the scrubber position.
+  const continuous=dt>0&&dt<.3&&eye.distanceTo(listener.eye)<dt*155
+  for(const k of ['x','y','z'])velocity[k]=continuous?(eye[k]-listener.eye[k])/(dt*rate):0
+  listener={now,eye:eye.clone()}
+  if(enclosure)for(const layer of Object.values(mix))layer.gain*=1-enclosure
+  mix.traffic=trafficMix(traffic,eye,basis[0],basis[2],enclosure,velocity)
+  // Make space for the passing tyres without changing the quiet valley.
+  const background=1-.39*Math.min(1,mix.traffic.gain*2.7)
+  for(const key of ['wind','spruce','valley'])mix[key].gain*=background
+  nearby=!!(mix.haul.moving||mix.bullwheel.moving||mix.traffic.passes.length)
+  next=now+(nearby||mix.contacts.kind?(compact?78:50):(compact?138:80))
   try{audio.render(mix)}catch{return warn('context')}
   let strongest='wind',score=.18
-  for(const k in names)if(mix[k].gain>score){strongest=k;score=mix[k].gain}
-  if(names[strongest]!==place){
-   place=names[strongest];put(caption,place)
+  for(const k in names){
+   if(k==='contacts'&&mix[k].kind==='push')continue
+   if(mix[k].gain>score){strongest=k;score=mix[k].gain}
+  }
+  const label=strongest==='contacts'&&mix.contacts.kind==='boot'?'Bootpacking':names[strongest]
+  if(label!==place){
+   place=label;put(caption,place)
   }
   return nearby
  }
