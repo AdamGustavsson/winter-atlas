@@ -1,16 +1,19 @@
+import {townCamera} from './townCamera.js'
+import {routeNames} from './routeFacts.js'
 import {freeRun} from './freeride.js'
 import {winterRidge} from './winterRidge.js'
 import {bridges,underpasses} from './bridges.js'
+import {packHotelRock} from './hotelRock.js'
 import {arveLight,packArve} from './arve.js'
 import {adaptive,deviceProfile} from './performance.js'
 import {skiValley,areaUniforms} from './valley.js'
 import {fieldOfView} from './liftView.js'
-import {station} from './station.js'
+import {planApron,planStation,station} from './station.js'
 import {soundControl} from './soundscape.js'
 import {midiLines} from './acoustics.js'
 import {sunlight,localLight} from './shadows.js'
 import {atlas} from './atlas.js'
-import {closeViews,detailFrame,tourForView} from './close.js'
+import {approach,berardEye,closeViews,detailFrame,tourForView} from './close.js'
 import * as T from 'three'
 import {Line2} from 'three/addons/lines/Line2.js'
 import {LineGeometry} from 'three/addons/lines/LineGeometry.js'
@@ -28,7 +31,7 @@ import {initLanguage,put,pair,option,joinLabels,chapterLabel} from './i18n.js'
 initLanguage()
 const $=s=>document.querySelector(s), V=T.Vector3, clamp=T.MathUtils.clamp
 import {installMottets,trailHeight,trailShader} from './mottets.js'
-let grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
+let protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
 const debug=location.hostname==='127.0.0.1'&&['?stats','?stats=compact'].includes(location.search)
 const simulateSmall=debug&&location.search==='?stats=compact'
 const hints=simulateSmall?{cores:4,memory:4,coarse:true}:{cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData}
@@ -84,6 +87,12 @@ async function texture(f){
  const {width:w,height:h}=t.image
  if(f.endsWith('.png') && f!=='streets.png'){
   const dat=pixels(t)
+  if(f==='line.png'){
+   planApron(dat,w)
+   t.dispose()
+   t=new T.DataTexture(new Uint8Array(dat.buffer,dat.byteOffset,dat.byteLength),w,h)
+   t.magFilter=T.LinearFilter;t.needsUpdate=true
+  }
   t.h=new Uint16Array(w*h)
   for(let i=0;i<t.h.length;i++)t.h[i]=dat[i*4]*256+dat[i*4+1]+(f==='dent.png'?dat[i*4+2]*5:0)
   t.generateMipmaps=false;t.minFilter=T.LinearFilter
@@ -176,6 +185,7 @@ for(let i=5*1024*1024*4+3;i<6*1024*1024*4;i+=4){
  maps[i]=seed>>>24
 }
 packArve(maps)
+packHotelRock(maps)
 // Argentière sheets 17 and 18 store normal, ice coverage and depth below the rim.
 const rimDepth=channel(argDepth)
 for(let i=0,j=17*1024*1024*4+3;i<rimDepth.length;i++,j+=4)maps[j]=rimDepth[i]
@@ -531,7 +541,10 @@ void main(){
  float refuge=1.-smoothstep(.42,1.36,length(hutOffset/vec2(18.,43.)));
  float needle=1.-smoothstep(41.,124.,length(p-vec2(1390.,1552.)));
  float outcrop=max(refuge,needle);
- float relief=1.-abs(face.y);
+ // At arm's length the face normal is constant across a triangle.
+ // Use the survey normal for snow cover to avoid square rock cutouts.
+ float surfaceUp=mix(abs(face.y),even.y,max(refuge,westSide)*(1.-smoothstep(45.,160.,dist))*.94);
+ float relief=1.-surfaceUp;
  snow*=1.-outcrop*smoothstep(.02,.37,relief+.63*(grit.b-.51)+.33*rnd);
  cliff=max(cliff,outcrop*relief);
  cliff*=1.-fr.r; // walls in the icefall are smooth ice
@@ -613,7 +626,7 @@ void main(){
  #ifndef TOWER
  // At a near-vertical drop the photo at the rim stretches down the wall.
  // Use its real face direction for light and exposure, excluding tile skirts.
- float steep=(1.-smoothstep(.30,.52,abs(face.y)+.12*(rock.b-.5)))*(1.-fr.r)*(1.-dome*snow)*step(-.00001,skirt);
+ float steep=(1.-smoothstep(.30,.52,surfaceUp+.12*(rock.b-.5)))*(1.-fr.r)*(1.-dome*snow)*step(-.00001,skirt);
  if(steep>0.){
    n=normalize(mix(n,normalize(trueFace+.25*n),steep*.75));
    b.b=mix(b.b,max(b.b,.55),steep*.6);
@@ -691,9 +704,10 @@ void main(){
   snow=mix(snow,smoothstep(.50,.66,bed),alpineDetail*.88);
  }
  // At rope distance, project into the walls so vertical drops retain full resolution.
- // The three rappel zones are kilometres apart. Select one local origin
+ // The cliff zones are kilometres apart. Select one local origin
  // before the distance fade, keeping the same metre scale on each wall.
- vec3 wallOrigin=p.x>7800.&&p.y< -9000.?vec3(8330.,2940.,-9520.): // Passon
+ vec3 wallOrigin=p.y>2500.?vec3(-581.,3021.,3072.): // Grands Mulets hut approach
+                 p.x>7800.&&p.y< -9000.?vec3(8330.,2940.,-9520.): // Passon
                  p.y < -8000. ? vec3(-120.,2726.,-10754.) : // Col du Belvédère
                  p.x > 2000. ? vec3(7069.,3406.,1717.) :   // Brèche Puiseux
                                 vec3(-2780.,2360.,-4096.);  // ENSA
@@ -920,7 +934,16 @@ void main(){
   float sunny=light*smoothstep(-.02,.2,flatSun);
   vec3 sunTone=mix(vec3(.575,.465,.285),vec3(.98,.50,.26),mode.z),shadeTone=mix(vec3(.30,.435,.665),vec3(.37,.405,.63),mode.z);
   float beam=sunny*ridgeSun*pow(key,1.6);
-  vec3 s=shadeTone*(.80+.20*n.y)*mix(.72,1.,ao)+sunTone*beam;
+  // Diffuse sky light also reveals the snow in deep valley shade.
+  // Read the same world-space relief as sunlit snow, even with no direct beam.
+  float shadeDetail=(1.-smoothstep(.0,.44,sunny))*(1.-smoothstep(42.,170.,dist));
+  float textureLight=1.;
+  if(shadeDetail>.001){
+   float grainLight=mapDetail(p/2.2,1.).b-.5;
+   float reliefLight=dot(n-calm,vec3(.62,.44,-.65));
+   textureLight+=shadeDetail*clamp(.65*reliefLight+.26*grainLight,-.19,.21);
+  }
+  vec3 s=shadeTone*(.80+.20*n.y)*mix(.72,1.,ao)*textureLight+sunTone*beam;
   // light leaks through the thin crests and tints the edge of each shadow
   s+=mix(vec3(.05,.17,.24),vec3(.22,.07,.12),mode.z)*sunny*(ridgeSun*(1.-ridgeSun)*2.2+.5*(1.-smoothstep(.0,.6,key)));
   // cold sheen towards the horizon, warm towards the sun
@@ -991,6 +1014,7 @@ summit=await station(scene,sites.slice(0,3).map(s=>s.uniforms),air,lighting.extr
 camera.userData.sightline=new T.Vector4(0,0,0,0)
 const forest=plant(renderer,scene,camera,u,height,trees,lighting.extra)
 const shells=buildings(new Int16Array(village))
+protectEye=townCamera(new Int16Array(village),shells)
 nights=nightlight(renderer,camera,shells)
 bridges(scene,u,lighting.extra,height)
 const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
@@ -1225,7 +1249,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  if(along){
   const aliases={'mont-blanc':'grands-mulets','grand-envers-du-plan':'grand-envers-du-plan-chamonix'}
   const key=aliases[along[2]]??along[2]
-  const route=routeInputs.findIndex((_,i)=>slug(document.querySelector('[data-show="'+i+'"]').textContent)===key)
+  const route=routeInputs.findIndex((_,i)=>slug(routeNames[i])===key)
   if(route>=0)goOuting(route,along[1])
  }
  if(link==='bosses-ridge')startFlight('mulets',157.5)
@@ -1489,6 +1513,7 @@ function paint(now){
   camera.rotateZ(roll)
  }else{
   camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  if(!touring&&!following&&!resorts.active)protectEye(camera.position,x,y,z)
   camera.lookAt(x,y,z)
  }
  camera.updateMatrixWorld()
@@ -1578,15 +1603,10 @@ function rememberView(label){
  if(location.hash!==hash)history.replaceState(null,'',location.pathname+location.search+hash)
 }
 function animate(end,ms=1050){
- fly=0;let from=state.slice(),start=performance.now()
- const arc=Math.min(1450,Math.hypot(end[0]-from[0],end[2]-from[2])*.27)
- from[4]+=Math.round((end[4]-from[4])/(2*Math.PI))*Math.PI*2
+ const path=approach(state,end,height),start=performance.now()
  function frame(t){
- let f=clamp((t-start)/ms,0,1);f=f*f*(3-2*f)
- state=from.map((v,i)=>v+(end[i]-v)*f)
- const lift=Math.sin(f*Math.PI)**2
- state[1]+=lift*arc
- state[3]+=lift*arc*.76
+ const f=clamp((t-start)/ms,0,1)
+ state=path(f*f*(3-2*f))
  if(f>=1)fly=0
  }fly=frame;draw()
 }
@@ -1755,7 +1775,7 @@ function stopTour(){
  touring=false;playing=false;lastStep=0;moveUntil=0
  if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
  crowd?.ride(null);roll=0;rest(false);awake(false)
- if(filmKind==='outing'){crowd.arrive();rememberView(savedOuting)}
+ if(filmKind==='outing'){crowd.arrive();rememberView(savedOuting);resumeArea?.(savedOuting);resumeArea=null}
  if(backTours.includes(filmKind)&&location.hash==='#'+filmKind+'-flight')rememberView(closeViews[tourMap[tourRoute[filmKind]]][0])
  if(location.hash==='#grands-mulets-flight'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
  if(location.hash==='#piton-nord-approach')rememberView('Piton Nord station')
@@ -1788,24 +1808,26 @@ function accompany(){
  nightfall(live.dark||0)
  anchor=live.dark?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
- if(live.kind!==doing){doing=live.kind;put($('#filmName'),doings[doing])}
+ const activity=live.activity??live.kind
+ if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
 }
-let doing='',savedOuting='',lady=Math.random()<.5
+let resumeArea=null,doing='',savedOuting='',lady=Math.random()<.5
 // Go on a tour with one skier, from the first step to the last.
 async function goOuting(route,view){
  if(touring)stopTour()
- const name=document.querySelector('[data-show="'+route+'"]').textContent
+ const name=routeNames[route]
  savedOuting=location.hash.slice(1);if(/^(ski|follow)-/.test(savedOuting))savedOuting=''
- fly=0;resorts.clear();focusTour('')
+ fly=0;resumeArea=resorts.suspend();focusTour('')
  routeInputs[route].checked=true
  const localTrip=route===2?grandTrip:backTrips[route-7]??localRoutes[route-9]
  if(localTrip)await resorts.prepare([],route===11?passonSurveys:route===7||route===8?overviewSurveys:['brevent'])
  const epoch=performance.now()*.001,woman=!lady,trip=crowd.depart(route,epoch,woman,localTrip?.legs)
  if(!trip)return
  rememberView(view+' '+name)
- const film=outing(trip,{view,height,solid:resorts.solid})
+ const solid=route===3?planStation(resorts.solid):resorts.solid
+ const film=outing(trip,{view,height,solid,snow:crowd.snow})
  film.skis=drawSkis(film.woman=lady=woman);film.epoch=epoch
- tourRoute.outing=route;tourChapters.outing=trip.chapters.map(([t,kind])=>[t,doings[kind],kind])
+ tourRoute.outing=route;tourChapters.outing=trip.chapters.map(([t,kind,activity])=>[t,doings[activity??kind],kind])
  swing=[0,0,1];framed=null;doing=''
  films.outing=Promise.resolve(film)
  await startFlight('outing')
@@ -1837,13 +1859,14 @@ function place(request=true){
  let t=progress*10,i=Math.floor(t),p=frames[i],q=frames[Math.min(i+1,flight.length-1)]
  let a=frames[Math.max(i-1,0)],b=frames[Math.min(i+2,flight.length-1)],f=t-i
  let [x,y,z,tx,ty,tz,tip,sx,sz,yaw,lean,tuck,skid]=p.map((v,k)=>v+.5*f*((q[k]-a[k])+f*(2*a[k]-5*v+4*q[k]-b[k]+f*(3*(v-q[k])+b[k]-a[k]))))
+ if(filmKind==='crochues')y+=berardEye(progress)
  let d=Math.hypot(x-tx,y-ty,z-tz)
  state=[tx,ty,tz,d,Math.atan2(x-tx,tz-z),Math.asin((y-ty)/d)]
  roll=tip||0
  if(sx!==undefined){
   const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
   anchor={x:sx,z:sz,yaw}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,skis:flight.skis,woman:flight.woman,own:povView(),
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
@@ -1932,7 +1955,7 @@ function skiStep(dt){
   }
   state=[x,y,z,Math.hypot(back,rise),-yaw,Math.atan2(rise,back)];roll=0
  }
- crowd.ride({...run.rider,own:povView(),skis:flight.skis,woman:flight.woman})
+ crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman})
  const speed=Math.round(run.rider.speed*3.6)+' km/h'
  if($('#velocity').textContent!==speed)$('#velocity').textContent=speed
 }

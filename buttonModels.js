@@ -1,9 +1,10 @@
+export const buttonHand=[0,.49,.59],buttonTip=[0,.856,.82]
 // Metres above the snow. The jacket is tinted per rider. The boots and
 // skis follow the grade independently from the skier's upper body.
 const jacket=0xffffff,ice=0xdce9ed,pant=0x203046,ink=0x13202d,sole=0x0b121d,
  alloy=0x90a4ae,red=0xe33923,orange=0xff9612
 
-export function buttonModel({block:b,oval:o,tube:t,rod:r,roundBox:soft,swivel},part,fine){
+export function buttonModel({block:b,oval:o,tube:t,rod:r,roundBox:soft},part,fine){
  if(part==='ski'){
   for(const s of [-1,1]){
    const x=.148*s
@@ -58,33 +59,37 @@ export function buttonModel({block:b,oval:o,tube:t,rod:r,roundBox:soft,swivel},p
   o(ink,0,1.585,.195,.303,.135,.158)
   o(0xee7225,0,1.595,.215,.282,.101,.144,null,.85)
   for(const s of [-1,1])o(ink,s*.129,1.567,.07,.044,.127,.121)
-  function sleeve(a,elbow,hand,reaches=false){
-   r(jacket,a,elbow,.143)
-   o(jacket,...a,.187,.191,.198)
-   o(jacket,...elbow,.161,.163,.16)
-   if(reaches)swivel(-2)
-   r(jacket,elbow,hand,.123)
-   o(ink,...hand,.126,.144,.123)
-   if(reaches)swivel(false)
-  }
-  // One glove wraps the stem. Both poles trail from the outside hand.
-  sleeve([-.198,1.332,.042],[-.261,1.088,.138],[-.022,1.209,.333],true)
-  sleeve([.201,1.33,.012],[.253,1.103,-.015],[.34,1.027,.192])
+  // Keep the carried poles steep and outside the platter silhouette.
+  o(jacket,-.198,1.332,.042,.19,.19,.2)
+  o(jacket,.203,1.33,.012,.19,.19,.2)
+  r(jacket,[.201,1.33,.012],[.269,1.053,-.09],.143)
+  o(jacket,.269,1.053,-.09,.16,.16,.16)
+  r(jacket,[.269,1.053,-.09],[.355,1.079,.144],.124)
+  o(ink,.355,1.079,.144,.139,.149,.13)
   for(const s of [-1,1]){
-   const x=.341+.029*s
-   r(ink,[x,1.09,.247],[x,.959,.103],.034)
-   r(alloy,[x,.986,.126],[x+.038*s,.243,-.707],.016)
-   t(ink,x+.035*s,.312,-.628,.085,.019,.085,[.82,0,0])
+   const x=.355+.029*s
+   r(ink,[x,1.152,.174],[x,.987,.11],.034)
+   r(alloy,[x,1,.115],[x+.043*s,.078,-.232],.016)
+   t(ink,x+.04*s,.14,-.209,.085,.019,.085,[.36,0,0])
   }
+ }else if(part==='sleeve'){
+  o(jacket,0,0,.5,.153,.158,1.36)
+ }else if(part==='glove'){
+  o(ink,0,0,0,.138,.147,.147)
+  o(sole,.049,.015,.041,.067,.079,.084)
  }else if(part==='disk'){
-  // Lower, rigid part from the platter through the skier's glove.
-  t(red,0,0,0,.266,.058,.266,[-.12,0,0])
-  t(ink,0,-.021,0,.232,.041,.232,[-.12,0,0])
-  r(ink,[0,0,0],[0,.756,.831],.046)
+  // A low neck clears the jacket between the thighs. The bright rim
+  // extends beyond the seat and the shaft continues through the glove.
+  t(red,0,0,0,.322,.059,.322,[.24,0,0])
+  t(ink,0,-.033,-.008,.29,.032,.29,[.24,0,0])
+  t(orange,0,.022,.005,.325,.018,.325,[.24,0,0])
+  r(red,[0,0,0],[0,.12,.343],.057)
+  r(orange,[0,.12,.343],buttonHand,.052)
+  r(ink,buttonHand,buttonTip,.047)
   if(fine){
-   t(red,0,.052,.054,.097,.097,.097,[.83,0,0])
-   r(red,[0,.12,.132],[0,.368,.405],.055)
-   r(alloy,[0,.608,.669],[0,.764,.839],.051)
+   o(red,0,.12,.343,.075,.075,.075)
+   r(ice,[0,.281,.451],[0,.321,.477],.054)
+   r(alloy,[0,.694,.719],buttonTip,.053)
   }
  }else if(part==='stem'){
   // Local Z runs between the rigid stem and the moving grip.

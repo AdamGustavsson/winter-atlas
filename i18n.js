@@ -1,6 +1,8 @@
 // English labels are also the source strings. Names and survey identifiers
 // stay intact, and formatted labels can provide a whole phrase per language.
 const fr={
+ 'Source code and licenses':'Code source et licences',
+ 'ENSA Couloir':'Couloir de l’ENSA','Walking downhill':'Descente à pied',
  'Ski camera':'Vue à ski','Switch camera (V)':'Changer de vue (V)',
  '3rd person':'3ᵉ personne','1st person':'1ʳᵉ personne',
  'Ski lifts':'Remontées','Touring':'Randonnée','Off-piste':'Hors-piste',
@@ -65,7 +67,7 @@ const fr={
  'Montenvers forest':'Forêt du Montenvers','Chamonix rooftops':'Toits de Chamonix',
  'Piton Nord station':'Gare du Piton Nord','Grands Mulets refuge':'Refuge des Grands Mulets',
  'Summit terrace':'Terrasse sommitale','Chamonix station':'Gare de Chamonix','Lower pylon':'Pylône du premier tronçon',
- 'Wind lips':'Corniches de neige','Périades ascent':'Montée aux Périades','Grands Mulets ascent':'Montée aux Grands Mulets',
+ 'Wind lips':'Neige sculptée par le vent','Périades ascent':'Montée aux Périades','Grands Mulets ascent':'Montée aux Grands Mulets',
  'Flambeaux pylon':'Pylône des Flambeaux','Mid-station':'Gare intermédiaire','Valley station':'Gare de départ','Station':'Gare',
  'Massif flyover':'Survol du massif','Chamonix to Mont Blanc':'De Chamonix au mont Blanc',
  'Cable car from Chamonix':'Téléphérique au départ de Chamonix','Brèche Puiseux to Mer de Glace':'De la brèche Puiseux à la Mer de Glace',
@@ -106,7 +108,7 @@ export const pair=(en,fr)=>({en,fr})
 export function french(source){
  if(typeof source!=='string')return source.fr
  if(Object.hasOwn(fr,source))return fr[source]
- if(source.startsWith('Show '))return 'Afficher le tracé · '+source.slice(5)
+ if(source.startsWith('Show '))return 'Afficher le tracé · '+french(source.slice(5))
  return source.replace(/(\d),(\d{3}) m/g,'$1 $2 m')
 }
 export const english=source=>typeof source==='string'?source:source.en

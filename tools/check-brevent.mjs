@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import * as T from 'three'
 import {decode} from '../dist/ski/decode.js'
+import {hotelHeight,packHotelRock} from '../hotelRock.js'
 import {localHeight} from '../valley.js'
 import {tourers} from '../tourers.js'
 import {outing} from '../outing.js'
@@ -11,6 +12,16 @@ const read=f=>readFileSync(new URL('../dist/'+f,import.meta.url))
 const buffer=gunzipSync(read('ski/brevent.dat'))
 const data=decode(buffer.buffer.slice(buffer.byteOffset,buffer.byteOffset+buffer.byteLength))
 const s={...data,data},height=(x,z)=>localHeight(s,x,z)
+// The LiDAR crest is broad across the top. Test the summit, shoulders,
+// east drop and blend boundary against the same bytes used on the GPU.
+const atlas=new Uint8Array(13*1024*1024*4)
+packHotelRock(atlas)
+for(const [x,z,y] of [[-2180.5,-5899.5,2402.3],[-2180,-5900,2402.1],[-2181.5,-5902,2400.1],[-2177,-5900,2389.6]]){
+ const pixel=(12*1024+(z+5908)*2)*1024+(x+2188)*2
+ assert.ok(Math.abs(height(x,z)-y)<.12)
+ assert.ok(Math.abs(2380+atlas[4*pixel+3]/10-height(x,z))<.001)
+}
+for(const side of [-8,8])assert.equal(hotelHeight(-2180+side,-5900,2390),2390)
 const routes=JSON.parse(read('brevent-lines.json')).map(({legs},k)=>({pieces:legs,ids:[9+k]}))
 const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
 globalThis.document={createElement:()=>any}
@@ -54,6 +65,19 @@ for(const {ids:[id],pieces} of routes){
   const film=outing(trip,{view:'follow',height})
   const start=trip.chapters[1][0]
   const resume=trip.chapters[2][0]
+  // Both a direct jump and advancing over the lip must leave the lens
+  // outside the helmet and looking down the open side of the couloir.
+  for(const entry of [start-.5,start]){
+   const pov=outing(trip,{view:'ski',height})
+   for(let t=entry;t<start+6;t+=.05){
+    const {kind,shot:[x,y,z,X,Y,Z]}=pov.frame(t)
+    if(kind!=='rope')continue
+    for(const f of [.02,.04,.08,.16]){
+     const clearance=y+(Y-y)*f-height(x+(X-x)*f,z+(Z-z)*f)
+     assert.ok(clearance>1,'Blocked first-person ENSA rappel at '+t)
+    }
+   }
+  }
   const [footX,footZ]=pieces[1].points.at(-1)
   let progress=0
   for(let t=resume+.01;t<trip.duration;t+=.05){

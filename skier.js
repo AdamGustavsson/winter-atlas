@@ -1,3 +1,5 @@
+import {planeHeight} from './terrain.js'
+import {skiContact} from './skiContact.js'
 import {sunAim,sunWay} from './daylight.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -292,7 +294,7 @@ function finish(extra,air,u,lamp,top,wear,close=false){
    attribute vec3 tint;attribute vec4 surf;varying vec3 world,nrm,paint,offset;varying vec4 what;
    void main(){world=(modelMatrix*vec4(position,1.)).xyz;offset=mat3(modelMatrix)*position+(modelMatrix[3].xyz-cameraPosition);nrm=mat3(modelMatrix)*normal;paint=tint;what=surf;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);${close?'gl_Position.z=gl_Position.w*(-.999+.25*min(gl_Position.w,3.));':''}}`,
   fragmentShader:`
-   uniform vec3 mode;uniform sampler2D grain,top;uniform float lamp;uniform bool harness;uniform vec3 coat,navy,helmet,accent,pack,hair;
+   uniform vec3 mode;uniform sampler2D grain,top;uniform float lamp,cliffBounce;uniform bool harness;uniform vec3 coat,navy,helmet,accent,pack,hair;
    varying vec3 world,nrm,paint,offset;varying vec4 what;
    ${localLight}${air}
    float hash1(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4375.85);}
@@ -380,6 +382,8 @@ function finish(extra,air,u,lamp,top,wear,close=false){
     vec3 bounce=(skyLight()*.35+sunLight()*.34*lamp)*max(0.,.55-.45*n.y);
     vec3 shine=c*(skyLight()*(.6+.34*n.y)+bounce+sunLight()*lit*pow(max(0.,dot(n,s)),.85)*1.1);
     float rim=pow(clamp(1.-dot(n,eye),0.,1.),4.);
+    // Cool skylight reflected from the snowfield on a shaded rock step.
+    shine+=cliffBounce*(1.-lit)*skyLight()*(c*(.46-.18*n.y)+.14*rim);
     shine+=sunLight()*lit*gloss*pow(max(0.,dot(reflect(-s,n),eye)),tight)+skyLight()*rim*(.06+gloss*.35);
     gl_FragColor=vec4(atmosphere(shine,ray,dist,eye,s),1.);
    }`})
@@ -397,6 +401,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
  const lamp={value:1},print=skiTop(),sheet={value:print.texture},wear=Object.fromEntries(Object.keys(looks.her).map(k=>[k,{value:new T.Color()}])),mat=finish(extra,air,u,lamp,sheet,wear),near=finish(extra,air,u,lamp,sheet,wear,true),group=new T.Group(),all={},shadows=[]
  mat.uniforms.harness={value:false}
  near.uniforms.harness=mat.uniforms.harness
+ near.uniforms.cliffBounce=mat.uniforms.cliffBounce={value:0}
  if(guide)mat.defines.GUIDE=1
  // The shared shadow map is redrawn in steps, too slowly for someone at racing
  // speed. This skier is flattened onto the snow instead. Taking the darker of
@@ -415,6 +420,17 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
  own('head',once('head',()=>head(false)));own('headW',once('headW',()=>head(true)));own('hood',once('hood',()=>hood()));own('gopro',once('gopro',()=>gopro()));own('headlamp',once('headlamp',()=>headlamp()));own('hips',once(guide?'guideHips':'hips',()=>hips(guide)));own('pack',once(guide?'guidePack':'pack',()=>pack(guide)));cover('braid',4,44,12);cover('coat',1,34,40)
  own('rack',once('rack',rack))
  for(const k of signs)own('web'+k,once('web',()=>{const m=kit();m.soft(0x363c42,CLOTH,0,0,0,.032,1,.012,.005);return m.done()}))
+ // Contact occlusion survives in the shade, where a sun shadow vanishes.
+ // Bend a small patch to the snow instead of projecting onto a level plane.
+ const patches={}
+ for(const k of signs){
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,
+   uniforms:{strength:{value:0}},polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+   vertexShader:`varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 p;uniform float strength;void main(){gl_FragColor=vec4(.08,.14,.26,strength*(1.-smoothstep(.0,1.,dot(p,p))));}`})
+  const patch=new T.Mesh(new T.PlaneGeometry(1,1,2,4),mat)
+  patch.renderOrder=23;patch.frustumCulled=false;group.add(patch);patches[k]=patch
+ }
  group.visible=false;scene.add(group)
  // Snow thrown up by the edges.
  const N=2600,dust=new T.BufferGeometry(),at=new Float32Array(N*3).fill(-1e5),age=new Float32Array(N).fill(1),speed=new Float32Array(N*3),span=new Float32Array(N).fill(.85),bulk=new Float32Array(N).fill(1)
@@ -471,9 +487,19 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   for(const k in wear)wear[k].value.setRGB(...rgb(outfit[k]))
   lamp.value=light;const model=print.show(r.skis)
   const tuck=r.tuck||0
-  const X=Math.sin(r.yaw),Z=Math.cos(r.yaw),F=v(X,0,Z),L=v(Z,0,-X),lean=r.lean
   // A tour crosses hidden crevasses on the level of the snow around them.
   const snowAt=r.deck==null?(x,z)=>snow(x,z,eye):(x,z)=>Math.max(r.deck,snow(x,z,eye))
+  // At a rock step the toes meet the wall. Face into it even when the
+  // track traverses, leaving room below the pack for the ski tails.
+  let wall=0,yaw=r.yaw,slope=0
+  if(tour?.kind==='boot'){
+   const dx=snowAt(r.x+.5,r.z)-snowAt(r.x-.5,r.z),dz=snowAt(r.x,r.z+.5)-snowAt(r.x,r.z-.5)
+   slope=Math.hypot(dx,dz)
+   wall=S(slope,1.15,2.2)
+   yaw+=wall*turn(Math.atan2(dx,dz)-yaw)
+  }
+  mat.uniforms.cliffBounce.value=wall
+  const X=Math.sin(yaw),Z=Math.cos(yaw),F=v(X,0,Z),L=v(Z,0,-X),lean=r.lean
   const ground=snowAt(r.x,r.z),root=v(r.x,ground,r.z);group.position.copy(root)
   {
    // The plane that best carries the shadow, from here to where it falls.
@@ -498,6 +524,8 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
    rate+=(clamp((lean-last.lean)/dt,-2,2)-rate)*(1-Math.exp(-dt*9))
    for(const k of signs){const want=S(-k*rate,.15,.5)*(1-tuck)*(1-S(Math.abs(lean),.12,.36));plant[k]+=(want-plant[k])*(1-Math.exp(-dt*8))}
   }
+  const piste=r.flex!=null,flex=r.flex??0
+  const loaded=piste?S(Math.abs(lean),.02,.34)*(1-tuck):0
   const bent=S(Math.abs(lean),0,.55),fall=(snowAt(r.x-X,r.z-Z)-snowAt(r.x+X,r.z+Z))/2
   const tilt=a=>sum([U,Math.cos(a)],[L,-Math.sin(a)]),across=a=>sum([L,Math.cos(a)],[U,Math.sin(a)])
   const down=sum([U],[F,clamp(fall,-.5,.9)*.72]).normalize()
@@ -506,28 +534,60 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   const {skin,change,stand}=ways,march=ways.boot,W=1-ways.ski,stride=Math.asin(.94*Math.sin(tour?.phase||0))/1.223*(tour?.stride??1),beat=Math.cos(tour?.phase||0),go=tour?.go||0
   const blend=(ski,...rest)=>ski*ways.ski+rest[0]*skin+rest[1]*march+rest[2]*stand+rest[3]*change
   // Upper body: quiet, upright and turned towards the valley.
-  const face=r.yaw+clamp(turn(r.gaze-r.yaw),-1,1)*.68*(1-.8*W),D=v(Math.sin(face),0,Math.cos(face)),E=v(Math.cos(face),0,-Math.sin(face))
-  const upright=sum([tilt(lean)],[down,1-W],[U,W-1]).normalize(),height=blend(lerp(lerp(.86,.81,bent),.6,tuck)+.012*Math.sin(now*7.3)*S(Math.abs(fall),.05,.3),.93+.016*Math.cos(2*(tour?.phase||0)),.89+.02*Math.cos(2*(tour?.phase||0)),.95,.7)
-  const hip=sum([upright,height],[F,blend(-.13-.11*tuck,-.01,.02,-.01,-.26)],[U,.03*(1-W)],[L,W*.014*stride]),twist=sum([L,.55],[E,.45]).normalize(),swing=stride*(skin+march),pelvis=sum([twist,Math.cos(lean*.5)],[U,Math.sin(lean*.5)],[F,.13*swing]).normalize()
+  const face=yaw+clamp(turn(r.gaze-yaw),-1,1)*.68*(1-.8*W),D=v(Math.sin(face),0,Math.cos(face)),E=v(Math.cos(face),0,-Math.sin(face))
+  const upright=sum([tilt(lean)],[down,1-W],[U,W-1]).normalize(),height=blend(lerp(lerp(.86,.81,bent),.6,tuck)+(piste?-.062*loaded-.055*flex:.012*Math.sin(now*7.3)*S(Math.abs(fall),.05,.3)),.93+.016*Math.cos(2*(tour?.phase||0)),.89+.02*Math.cos(2*(tour?.phase||0)),.95,.7)
+  const hip=sum([upright,height],[F,blend(-.13-.11*tuck-.04*loaded,-.01,.02,-.01,-.26)],[U,.03*(1-W)],[L,W*.014*stride]),twist=sum([L,.55],[E,.45]).normalize(),swing=stride*(skin+march),pelvis=sum([twist,Math.cos(lean*.5)],[U,Math.sin(lean*.5)],[F,.13*swing]).normalize()
+  if(wall){hip.addScaledVector(F,-.36*wall);hip.y-=.12*wall}
   // Climbers bend into the slope. Hands on the bindings take the back right down.
-  const bow=Math.max(0,-fall),spine=sum([sum([U,Math.cos(lean*.42)],[L,-Math.sin(lean*.42)]),.84],[D,blend(.62+1.5*tuck,.16+.3*bow,.24+.35*bow,.03,1.75)],[down,.25*(1-W)],[U,-.25*(1-W)]).normalize()
+  const bow=lerp(Math.max(0,-fall),.32,wall),spine=sum([sum([U,Math.cos(lean*.42)],[L,-Math.sin(lean*.42)]),.84],[D,blend(.62+1.5*tuck+.16*loaded+.12*flex,.16+.3*bow,.24+.35*bow,.03,1.75)],[down,.25*(1-W)],[U,-.25*(1-W)]).normalize()
   const neck=sum([hip],[spine,.5],[D,-.02]),chest=sum([E,Math.cos(lean*.3)],[U,Math.sin(lean*.3)],[D,-.24*swing]).normalize()
   const lap=v(),stance={}
   for(const k of signs){
    // The inside ski runs a little ahead. Each ski rests on its own snow.
    const step=tour?.kick?.feet[k],on=1-S(march+stand,.3,.9)
-   const lead=lerp(.13*-k*Math.sin(lean),.25*k*stride*(skin+march),W),side=k*lerp(.125+.045*bent,.115+.03*(stand+change),W)
-   const foot=step?v(step.at[0],0,step.at[1]):sum([L,side],[F,lead]),toes=step?.yaw??r.yaw,X=Math.sin(toes),Z=Math.cos(toes),F1=v(X,0,Z),wx=r.x+foot.x,wz=r.z+foot.z
-   const front=snowAt(wx+X*.75,wz+Z*.75),back=snowAt(wx-X*.75,wz-Z*.75),along=sum([F1],[U,(front-back)/1.5+Math.tan(step?.tip||0)]).normalize(),edge=clamp(lean*1.1,-.95,.95)
-   foot.y=Math.max(snowAt(wx,wz),(front+back)/2)-ground+.054*Math.abs(Math.sin(edge))*.8+(step?.lift||0)+march*go*.16*Math.max(0,k*beat)-.034*(1-on)
+   const lead=lerp((.13+.14*loaded)*-k*Math.sin(lean),.25*k*stride*(skin+march),W),side=k*lerp(.125+.045*bent+.036*loaded,.115+.03*(stand+change),W)
+   const foot=step?v(step.at[0],0,step.at[1]):sum([L,side],[F,lead]),toes=step?.yaw??yaw,X=Math.sin(toes),Z=Math.cos(toes),F1=v(X,0,Z),wx=r.x+foot.x,wz=r.z+foot.z
+   let along,edge
+   if(piste){
+    const contact=skiContact(snowAt,wx,wz,toes,clamp(lean*1.35,-.95,.95),model.waist/2000)
+    along=sum([F1,Math.cos(contact.pitch)],[U,-Math.sin(contact.pitch)])
+    edge=contact.roll
+    foot.y=contact.y-ground
+   }else{
+    const span=lerp(.14,.75,on),front=snowAt(wx+X*span,wz+Z*span),back=snowAt(wx-X*span,wz-Z*span)
+    along=sum([F1],[U,(front-back)/(2*span)+Math.tan(step?.tip||0)]).normalize()
+    edge=clamp(lean*1.1,-.95,.95)
+    foot.y=Math.max(snowAt(wx,wz),(front+back)/2)-ground+.054*Math.abs(Math.sin(edge))*.8+(step?.lift||0)+march*go*.16*Math.max(0,k*beat)-.034*(1-on)
+   }
+   if(wall){
+    // Short, alternating toe placements. Keep the sole nearly level
+    // and draw the free foot away from the face between footholds.
+    const toe=.16*k*stride/slope,air=go*Math.max(0,k*beat)
+    // A small vertical difference between a bilinear sample and the
+    // near mesh matters when only the front lug touches the rock.
+    const hold=planeHeight(r.x+L.x*side+F.x*toe,r.z+L.z*side+F.z*toe,25/64,snowAt)
+    foot.lerp(sum([L,side],[F,toe-.157-.07*air],[U,hold-ground-.05+.1*air]),wall)
+    along.lerp(sum([F],[U,.26]).normalize(),wall).normalize()
+   }
    const lat=v().crossVectors(U,along).normalize(),up=v().crossVectors(along,lat),roll=sum([up,Math.cos(edge)],[lat,-Math.sin(edge)])
+   const patch=patches[k],{position,uv}=patch.geometry.attributes
+   patch.visible=Math.hypot(eye.x-wx,eye.z-wz)<40
+   if(patch.visible){
+    patch.material.uniforms.strength.value=.34*(1-S(foot.y+ground-snowAt(wx,wz),.04,.22))
+    for(let j=0;j<position.count;j++){
+     const a=(uv.getX(j)-.5)*.39,b=(uv.getY(j)-.5)*lerp(.58,1.86,on)
+     const x=foot.x+Z*a+X*b,z=foot.z-X*a+Z*b
+     position.setXYZ(j,x,snowAt(r.x+x,r.z+z)-ground+.013,z)
+    }
+    position.needsUpdate=true
+   }
    put('ski'+k,foot,roll,along);put('skiPlank'+k,foot,roll,along,v(model.waist/108,1,model.length/184))
    // On skins the heel lifts off the ski as that leg trails behind, and a ski
    // hanging from the toes leaves the boot nearly level.
    const heel=step?(step.heel??step.tip*.85):.5*S(-k*stride,.05,1)*(skin+march)*(tour?1:0),hinge=sum([foot],[along,.15],[roll,.04])
    const sole=sum([along,Math.cos(heel)],[roll,-Math.sin(heel)]),shaft=sum([roll,Math.cos(heel)],[along,Math.sin(heel)]),boot=sum([hinge],[sole,-.15],[shaft,-.04])
    put('boot'+k,boot,shaft,sole);stance[k]={foot,along,up,X,Z,lat}
-   const ankle=sum([boot],[shaft,.125],[sole,-.045]),socket=sum([hip],[pelvis,k*.095]),knee=joint(ankle,socket,.43,.45,sum([sole],[L,-Math.sin(lean)*.5+k*.08],[U,.1],[lat,k*(step?.lift||0)*3]))
+   const ankle=sum([boot],[shaft,.125],[sole,-.045]),socket=sum([hip],[pelvis,k*.095]),knee=joint(ankle,socket,.43,.45,sum([sole],[L,-Math.sin(lean)*(.5+.32*loaded)+k*.08],[U,.1],[lat,k*((step?.lift||0)*3+wall*1.35)]))
    lap.addScaledVector(knee,.5).addScaledVector(socket,-.5)
    const shin=knee.clone().sub(ankle).normalize();put('cuff'+k,ankle,shin,sole)
    limb('leg'+k,sum([socket],[spine,.05]),knee,sum([ankle],[shin,.085]),along,thigh)
@@ -583,6 +643,8 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
    const ahead=sum([A,Math.cos(dip)],[U,-Math.sin(dip)]),upward=sum([U,Math.cos(dip)],[A,Math.sin(dip)])
    const p=S(plant[k],0,1),shoulder=q?mix(sum([q],[upward,-.3],[B,k*.2],[ahead,-.08]),sum([q],[U,-.3],[B,k*.23],[A,-.2]),W):sum([neck],[spine,-.075],[chest,k*(r.woman?.16:.178)])
    let grip=q?sum([q],[ahead,.76+.07*p],[upward,lerp(-.55-.02*p,-.47,tuck)+spread*(.05+.07*k*Math.sign(lean))],[B,k*(lerp(.36-.03*p,.17,tuck)+.1*spread)]):sum([shoulder],[A,lerp(.42+.1*p,.44,tuck)],[U,lerp(-.27-.05*p,-.1,tuck)],[B,k*lerp(.17-.05*p,-.08,tuck)])
+   // Carry the downhill hand forward through the pressure change.
+   if(piste&&!q)grip.addScaledVector(A,k*lean*.21*(1-tuck)).addScaledVector(U,-k*lean*.16*(1-tuck))
    let pole=sum([U,lerp(lerp(.66,.96,p),.2,tuck)],[A,lerp(lerp(.75,-.3,p),.95,tuck)],[B,-k*lerp(lerp(.16,.05,p),.3,tuck)]).normalize(),fore=sum([A],[B,-k*.3]).normalize()
    if(W>.01){
     // Opposite arm and leg. The pole is planted beside the front boot and stays
@@ -598,6 +660,10 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
     if(q){walk.copy(sum([hip],[U,.29+.07*sw+.05*t],[P,.57+.22*sw],[R,k*(.29+.12*t)]));tip.addScaledVector(P,.27)}
     const work=sum([stance[k].foot],[U,.27+.02*Math.sin(now*5+k)],[F,.1+.04*Math.sin(now*2.3+k*1.4)],[L,k*.02])
     const easy=sum([hip],[U,(q?.1:-.03)+.012*Math.sin(now*1.3)],[F,.1+near*1.3],[L,k*.25])
+    if(wall){
+     walk.lerp(sum([F,-.075+.05*sw],[R,k*.32],[U,1.12+.12*sw]),wall)
+     tip.lerp(sum([F,-.06+.04*sw],[R,k*.35],[U,.05]),wall)
+    }
     grip=sum([grip,1-W],[walk,skin+march],[easy,stand],[work,change])
     pole=sum([pole,1-W],[walk.clone().sub(tip).normalize(),skin+march],[U,(stand+change)*.6]).normalize()
    }
@@ -632,11 +698,12 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   // Spray leaves the outside edge, more of it the harder the turn.
   const skid=r.skid||0
   if(!still&&(!r.own||skid>.02||spray.visible)){
-   const go=Math.hypot(r.x-last.x,r.z-last.z)/dt,k=-Math.sign(lean)||1
+   const go=Math.hypot(r.x-last.x,r.z-last.z)/dt,k=Math.sign(lean)||1
    debt=r.own?0:Math.min(24,debt+dt*420*S(Math.abs(lean),.12,.5)*S(go,3,11)*(1-skid))
    while(debt>=1){
     debt--;const i=next++%N,z=-.75+1.1*Math.random(),w=.6+Math.random()
-    at.set([r.x+L.x*k*.24+X*z,ground+.04-fall*z,r.z+L.z*k*.24+Z*z],i*3);age[i]=0;span[i]=.85;bulk[i]=1
+    const {foot,along}=stance[k]
+    at.set([r.x+foot.x+along.x*z,ground+foot.y+.025+along.y*z,r.z+foot.z+along.z*z],i*3);age[i]=0;span[i]=.85;bulk[i]=1
     speed.set([L.x*k*2.1*w+X*go*.42,(.5+1.5*Math.random())*w,L.z*k*2.1*w+Z*go*.42],i*3)
    }
    // A stop turn ploughs up a wall of snow along the whole ski, thrown the way

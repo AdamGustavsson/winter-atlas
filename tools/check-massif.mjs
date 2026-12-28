@@ -1,0 +1,136 @@
+import {execFileSync} from 'node:child_process'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {tourers,puiseux} from '../tourers.js'
+import {planeHeight} from '../terrain.js'
+import {skier} from '../skier.js'
+import {outing} from '../outing.js'
+import {planStation,planApron} from '../station.js'
+import {approach,detailFrame} from '../close.js'
+const read=f=>JSON.parse(readFileSync(new URL('../dist/'+f+'.json',import.meta.url)))
+const source=execFileSync('python3',['-c',`import check,sys,numpy as np
+from PIL import Image
+for key in ['line','hut','midi','summit','micro','ice','face','alps']:
+ a=check.height(key)
+ sys.stdout.buffer.write(np.array([len(a)],dtype='<f4').tobytes()+a.astype('<f4').tobytes())
+sys.stdout.buffer.write(np.asarray(Image.open(check.dist/'survey.jpg'),dtype='uint8').tobytes())`],{cwd:new URL('.',import.meta.url),maxBuffer:180e6})
+let start=0
+const grids=[['line',470,-1670,840/1536],['hut',-660,2924,.5],['midi',1111,1299,.5],['summit',-586,6250,.5],['micro',4300,776,.5],['ice',3900,100,1],['face',300,-830,1.5],['alps',-11000,-11600,8]].map(([key,x,z,s])=>{
+ const n=source.readFloatLE(start),a=new Float32Array(source.buffer,source.byteOffset+start+4,n*n)
+ if(key==='line'){
+  const bytes=new Uint8Array(n*n*4)
+  for(let i=0;i<a.length;i++){
+   const h=Math.round(a[i]*10)
+   bytes[4*i]=h>>8;bytes[4*i+1]=h&255
+  }
+  planApron(bytes,n)
+  for(let i=0;i<a.length;i++)a[i]=(256*bytes[i*4]+bytes[i*4+1])*.1
+ }
+ start+=4+4*n*n
+ return {key,x,z,s,n,a}
+})
+function sample(a,n,x,z){
+ const k=n*Math.floor(z)+Math.floor(x),u=x%1,v=z%1
+ return (a[k]*(1-u)+a[k+1]*u)*(1-v)+(a[k+n]*(1-u)+a[k+n+1]*u)*v
+}
+const residual=source.subarray(start)
+function height(x,z){
+ let inset,alpha=0
+ for(const g of grids){
+  const u=(x-g.x)/g.s,v=(z-g.z)/g.s,d=Math.min(u,v,g.n-1-u,g.n-1-v)
+  if(d<0)continue
+  let y=sample(g.a,g.n,u,v)
+  if(g.s===8&&x>=-2048&&x<6142&&z>=-5376&&z<6910)y+=(sample(residual,4096,(x+2048)/2,(z+5376)/2)-128)/13
+  if(g.s<2&&!['micro','ice'].includes(g.key)&&d<g.n*.0664){
+   inset=y;alpha=T.MathUtils.smoothstep(d,0,g.n*(g.key==='face'?.03:.0664));continue
+  }
+  return alpha?T.MathUtils.lerp(y,inset,alpha):y
+ }
+ return 1000
+}
+const mulets=read('mulets-track'),classic=read('lines')['Vallée Blanche classique'],periades=read('periades')
+const back=p=>({points:p.points.slice().reverse(),kind:'foot'})
+const mountain=[...mulets.flatMap((p,i)=>i<mulets.length-1&&p.mode==='foot'?[{points:p.points,kind:'foot'},{...back(p),night:[-563,3021]}]:[{points:p.points,kind:p.mode==='link'?undefined:p.mode}]),back(mulets.at(-1)),{points:read('mulets-down')}]
+const pieces=[{points:classic.slice(0,26),kind:'foot',step:.5},{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...puiseux(periades.crossing),{points:periades.descent},{points:classic.slice(periades.rejoin)}]
+const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
+globalThis.document={createElement:()=>any}
+const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null},reach:{value:1},time:{value:0}}
+const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[3],pieces:mountain},{ids:[6],pieces}],draw(){}})
+const startView=[2460,2870,1000,11300,-.18,.388],endView=detailFrame(11,1.54)
+const travel=approach(startView,endView,height)
+for(let i=0;i<=2000;i++){
+ const [x,y,z,d,a,e]=travel(i/2000)
+ const floor=height(x+Math.sin(a)*Math.cos(e)*d,z-Math.cos(a)*Math.cos(e)*d)
+ assert.ok(y+Math.sin(e)*d-floor>2.4,'Corniches eye below surface at '+i/2000)
+}
+const solid=planStation(()=>-Infinity)
+// A clear eye alone can still leave the whole frame facing rock. At
+// the Grands Mulets step, sample the valley beside the climber in the
+// follow shot and the central field in the climber's own view.
+function checkVista([x,y,z,X,Y,Z],angles,time){
+ const yaw=Math.atan2(X-x,Z-z),slope=(Y-y)/Math.hypot(X-x,Z-z)
+ for(const a of angles)for(let d=1;d<=24;d++){
+  const gap=y+slope*d-height(x+d*Math.sin(yaw+a),z+d*Math.cos(yaw+a))
+  assert.ok(gap>.5,'Rock filling the view at '+time+' (angle '+a+', distance '+d+')')
+ }
+}
+// Include the actual articulated body and pack. A clear camera can
+// otherwise hide a hand, a knee or a ski embedded in the steep face.
+const actors=[false,true].map(woman=>({woman,actor:skier({scene:new T.Scene(),u,extra:{},air:'',snow:height})}))
+let lowest=Infinity,highest=0
+function checkClimber({shot,rider},time,{actor,woman}){
+ actor.update({...rider,woman,harness:true},new T.Vector3(...shot),1,time)
+ actor.group.updateMatrixWorld(true)
+ const point=new T.Vector3()
+ let contact=Infinity
+ for(const [name,part] of Object.entries(actor.parts)){
+  if(!part.visible)continue
+  const attr=part.geometry.attributes.position
+  let gap=Infinity,mesh=Infinity
+  for(let i=0;i<attr.count;i++){
+   point.fromBufferAttribute(attr,i).applyMatrix4(part.matrixWorld)
+   gap=Math.min(gap,point.y-height(point.x,point.z))
+   mesh=Math.min(mesh,point.y-planeHeight(point.x,point.z,25/64,height))
+  }
+  const contactPart=/^(boot|pole)/.test(name)
+  if(!contactPart)assert.ok(gap>0,name+' entered the wall by '+(-gap)+' m vertically at '+time)
+  assert.ok(mesh>(contactPart?-.04:0),name+' entered a rock triangle by '+(-mesh)+' m vertically at '+time)
+  if(name.startsWith('boot'))contact=Math.min(contact,mesh)
+ }
+ lowest=Math.min(lowest,contact);highest=Math.max(highest,contact)
+ assert.ok(contact<.09,'Both feet off rock at '+time)
+}
+for(const id of [3,6]){
+ const trip=crowd.depart(id,12345,false)
+ const hutStep=id===3&&trip.chapters.find(([,k])=>k==='boot')[0]
+ for(const [t,k,activity] of trip.chapters){
+  if(t===0&&id===6)assert.equal(activity,'downhill')
+  if(t>0&&k!=='boot'&&k!=='rope'&&!(id===6&&t>22000&&t<23100))continue
+  const follow=outing(trip,{view:'follow',height,solid}),pov=outing(trip,{view:'ski',height,solid})
+  let floorGap=Infinity,partyGap=Infinity
+  if(t===hutStep)for(const lens of [follow,pov])lens.frame(trip.chapters.findLast(([at,kind])=>at<t&&kind==='kick')[0])
+  for(let j=0;j<=140;j++){
+   const time=t+j/10,o=trip.at(time),frame=follow.frame(time),chase=frame.shot,own=pov.frame(time).shot
+   const [x,y,z]=chase,[u,v,w]=own
+   if(t===hutStep){
+    if(j%5===0)for(const model of actors)checkClimber(frame,time,model)
+    checkVista(chase,[.2,.35,.5],time)
+    checkVista(own,[-.5,0,.5],time)
+   }
+   assert.ok([x,y,z,u,v,w].every(Number.isFinite))
+   if(id===3&&t===0)assert.ok(solid(x,z,.35)<y,'Plan de l’Aiguille station intrusion at '+time)
+   floorGap=Math.min(floorGap,y-height(x,z),v-height(u,w))
+   for(let member=0;member<2;member++){
+    const friend=trip.at(time,{},member)
+    partyGap=Math.min(partyGap,Math.hypot(friend.x-o.x,friend.z-o.z))
+   }
+  }
+  console.log(id,k,Math.floor(t),'eye clearance',floorGap.toFixed(2),'party gap',partyGap.toFixed(2))
+  assert.ok(floorGap>.5,'Terrain clearance at '+t)
+  if(t>1000&&k==='boot'&&t<17100&&id===6)assert.ok(partyGap>3)
+  if(k==='rope')assert.ok(partyGap>10)
+ }
+ crowd.arrive()
+}
+console.log('Hut boot contact on both climbers, vertical metres',lowest,highest)

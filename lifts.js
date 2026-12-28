@@ -7,6 +7,7 @@ import {LineMaterial} from 'three/addons/lines/LineMaterial.js'
 import {localLight,movingShadowLayer} from './shadows.js'
 import {buttonLine} from './buttons.js'
 import {buttonTraffic} from './buttonTraffic.js'
+import {passingPose} from './pisteModels.js'
 import {skiers} from './traffic.js'
 export {skiers}
 import {facadeKit,wallStride} from './facades.js'
@@ -80,18 +81,7 @@ function skiMaterial(u,extra,air,clear=false,home=false){
     if(surface.z>.5&&abs(pitch)>.001){
      mat2 R=mat2(cos(pitch),-sin(pitch),sin(pitch),cos(pitch));
      local.yz=R*local.yz;N.yz=R*N.yz;
-    #ifdef SKIER
-    }else if(surface.z< -1.5){
-     // Reach for the button with the free forearm, then lower the
-     // glove beside the body after the skier releases the pole.
-     vec3 elbow=vec3(-.261,1.088,.138);
-     float a=(1.-instanceColor.b)*1.46;
-     mat2 R=mat2(cos(a),-sin(a),sin(a),cos(a));
-     local.xy=elbow.xy+R*(local.xy-elbow.xy);N.xy=R*N.xy;
-     a*=.46;
-     R=mat2(cos(a),sin(a),-sin(a),cos(a));
-     local.yz=elbow.yz+R*(local.yz-elbow.yz);N.yz=R*N.yz;
-    #else
+    #ifndef SKIER
     }else if(surface.z<-.5){
      float lift=instanceColor.g-1.;
      vec2 pivot=vec2(${barY},${barZ});
@@ -742,18 +732,24 @@ export function equipment(data,raw,paths,u,extra,air,height){
  const crowd=skiers(raw.runs,height,u.reach,terminals(paths))
  const skierMat=crowd.length||paths.some(l=>l.button)?skiMaterial(u,extra,air):null
  if(skierMat)skierMat.defines={SKIER:1}
- const people=crowd.length?[0,1,2,3,4,5].map(k=>{
-  const mesh=make(k===5?'skier::0:far':'skier::'+k,k===5?crowd.length:Math.ceil(crowd.length/5),movingShadowLayer)
-  mesh.material=skierMat
-  mesh.instanceColor.setUsage(T.DynamicDrawUsage)
-  return mesh
- }):[]
- const updateButtons=buttonTraffic(paths,height,(key,n)=>{
+ const skierMesh=(key,n)=>{
   const mesh=make(key,n,movingShadowLayer)
   mesh.material=skierMat
   mesh.instanceColor.setUsage(T.DynamicDrawUsage)
   return mesh
- })
+ }
+ const colors=crowd.length?[0,1,2,3,4]:[],capacity=Math.ceil(crowd.length/5)
+ const people=colors.map(k=>skierMesh('skier::'+k,capacity))
+ if(crowd.length)people.push(skierMesh('skier::0:far',crowd.length))
+ const close=colors.map(k=>({
+  body:skierMesh('skier::'+k+':body',capacity),
+  leg:skierMesh('skier::'+k+':leg',capacity*4),
+  boot:skierMesh('skier::'+k+':boot',capacity*2)
+ }))
+ // Only one transform per skier should contribute to the soundscape.
+ people.push(...close.map(set=>set.body))
+ const figures=[...people,...close.flatMap(set=>[set.leg,set.boot])]
+ const updateButtons=buttonTraffic(paths,height,skierMesh)
  const poses=crowd.map((_,i)=>({i,shift:[0,0]})),near=[],shown=[]
  const p={},sc=new V(1,1,1)
  const cone=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere(),rotation=new T.Quaternion()
@@ -831,7 +827,7 @@ export function equipment(data,raw,paths,u,extra,air,height){
     mesh.setMatrixAt(mesh.count++,m)
    }
   }
-  for(const mesh of people)mesh.count=0
+  for(const mesh of figures)mesh.count=0
   near.length=shown.length=0
   for(let i=0;i<crowd.length;i++){
    const s=crowd[i]
@@ -860,11 +856,15 @@ export function equipment(data,raw,paths,u,extra,air,height){
    crowd[o.i].pose(o,pos)
    const [dx,dz]=o.shift
    if(dx||dz){o.x+=dx;o.z+=dz;o.y=crowd[o.i].snow(o.x,o.z,pos)+.025}
+   if((o.x-pos.x)**2+(o.y-pos.y)**2+(o.z-pos.z)**2<32**2){
+    passingPose(o,height,close[o.i%5])
+    continue
+   }
    q.setFromEuler(turn.set(o.pitch,o.yaw,o.lean,'YXZ'))
    mesh.setColorAt(mesh.count,c.setRGB(o.cover,o.far?1+o.i%5:0,1))
    mesh.setMatrixAt(mesh.count++,m.compose(w.set(o.x,o.y,o.z),q,sc))
   }
-  for(const mesh of people){
+  for(const mesh of figures){
    mesh.visible=mesh.count>0
    if(mesh.visible)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
   }

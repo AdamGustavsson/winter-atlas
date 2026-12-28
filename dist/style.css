@@ -561,3 +561,21 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
  #skiControls button{min-height:36px;padding:0 6px}
  #skiControls output{padding:0 3px}
 }
+
+/* Two rows keep the translated view and playback actions legible
+   without dropping a station stop or shortening either camera label. */
+@media(max-width:390px) and (orientation:portrait){
+ #skiTools #context{
+  display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;height:auto
+ }
+ #skiTools #context button{
+  grid-column:span 4;width:auto;min-width:0;height:44px;margin:0;
+  padding:0 2px;font-size:13px;line-height:1.13;white-space:normal;text-wrap:balance
+ }
+ #skiTools #context :is(#skiReset,#skiLines){grid-column:span 2}
+ #skiTools #context :is(#followPiste,#skiPiste){grid-column:span 6}
+ #skiTools #context:has(#liftPylon:not([hidden])) :is(#liftBase,#liftPylon,#liftTop,#rideLift){grid-column:span 3}
+ #skiTools #context:has(#stationRow[hidden]) #rideLift{grid-column:span 12}
+ #skiTools #context #rideLift span{display:inline}
+ #skiTools #context #rideLift i{display:none}
+}

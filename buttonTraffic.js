@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {buttonHand,buttonTip} from './buttonModels.js'
 import {buttonGrip,buttonRider,queueTime} from './buttons.js'
 
 // Body, skis, rigid lower pole, sliding stem and grip are instanced
@@ -11,6 +12,8 @@ export function buttonTraffic(paths,height,make){
  const capacity=lines.reduce((n,l)=>n+Math.ceil((l.button.end+queueTime)/l.button.step)+1,0)
  const parts=['rider','ski','disk','stem','grip']
  const sets=[0,1].map(level=>Object.fromEntries(parts.map(k=>[k,make('button:'+k+'::'+level,capacity)])))
+ sets[1].sleeve=make('button:sleeve::1',2*capacity)
+ sets[1].glove=make('button:glove::1',capacity)
  const meshes=sets.flatMap(s=>Object.values(s))
  const grip={},rider={},next={},prev={}
  const c=new T.Color(),m=new T.Matrix4(),e=new T.Euler(),q=new T.Quaternion()
@@ -21,6 +24,13 @@ export function buttonTraffic(paths,height,make){
  function put(mesh,origin,rot,size=one){
   mesh.setColorAt(mesh.count,c)
   mesh.setMatrixAt(mesh.count++,m.compose(origin,rot,size))
+ }
+ const hand=new T.Vector3(),elbow=new T.Vector3(),shoulder=new T.Vector3(),disc=new T.Vector3()
+ const body=new T.Quaternion(),bend=new T.Quaternion(),lower=new T.Quaternion()
+ function sleeve(set,a,b){
+  direction.subVectors(b,a)
+  scale.set(1,1,direction.length())
+  put(set.sleeve,a,q.setFromUnitVectors(up,direction.normalize()),scale)
  }
  function draw(l,n,age,eye,visible,reach){
   buttonGrip(l,age,grip)
@@ -34,33 +44,46 @@ export function buttonTraffic(paths,height,make){
   // Slide out from the last parked pole. Settle into the opposite end
   // of the stack on return, rather than recirculating an empty pole.
   const pole=cover*smoothstep(age,-2.36,-1.92)*(1-smoothstep(age,b.rack,b.end))
-  let load=0,turn=yaw,dx=0,dy=0,dz=0
+  const sway=after>0?.34*Math.sin(5.5*after)*Math.exp(-1.07*after)+.045*Math.sin(age*2.9):0
+  const tail=.33+2.35*sway
+  disc.set(x+.216*cz-tail*sx,y-2.64+.5*sway*sway,z-.216*sx-tail*cz)
+  lower.copy(rotate(yaw,-.77+sway))
   if(after<4.2){
    buttonRider(l,age,height,rider,next,prev)
-   const {x:px,y:py,z:pz,yaw:a,pitch}=rider
+   const {x:px,y:py,z:pz,yaw:a,pitch,load}=rider
    c.setRGB(cover*rider.cover,1+((l.id+3*n)%5+5)%5,1)
    pos.set(px,py,pz)
    put(set.ski,pos,rotate(a,pitch))
-   // A small weight shift with the initial pull and with the slope.
    const lean=.035*Math.exp(-2*Math.abs(age-.35))+.013*Math.sin(age*3.1+n)
-   c.b=smoothstep(age,-1.7,-.65)*(1-smoothstep(after,.025,.78))
-   put(set.rider,pos,rotate(a,lean))
-   load=rider.load
-   turn+=Math.atan2(Math.sin(a-yaw),Math.cos(a-yaw))*load
-   dx=px-.14*Math.sin(a);dy=py+.76;dz=pz-.14*Math.cos(a)
+   body.copy(rotate(a,lean))
+   put(set.rider,pos,body)
+   // Reach out first, then guide the disc back below the seat. On
+   // release it clears the knees before the stem retracts overhead.
+   const catchUp=smoothstep(load,0,.41),seat=smoothstep(load,.41,1)
+   const reaching=smoothstep(age,-1.62,-.91)*(1-smoothstep(after,.63,1.17))
+   hand.set(-.285*(1-reaching),lerp(.89,1.194,reaching)-.028*seat,lerp(.152,.584,reaching)-.224*seat)
+   hand.applyQuaternion(body).add(pos)
+   if(set.glove){
+    shoulder.set(-.198,1.332,.042).applyQuaternion(body).add(pos)
+    direction.subVectors(hand,shoulder)
+    const length=direction.length()
+    direction.normalize()
+    elbow.set(-.75,-1,-.28).applyQuaternion(body).projectOnPlane(direction).normalize()
+    elbow.multiplyScalar(Math.sqrt(Math.max(.003,.306**2-length**2*.25))).add(shoulder).addScaledVector(direction,length*.5)
+    sleeve(set,shoulder,elbow);sleeve(set,elbow,hand)
+    put(set.glove,hand,body)
+   }
+   if(catchUp>0){
+    q.copy(body).multiply(bend.setFromAxisAngle(direction.set(1,0,0),-.43*(1-seat)))
+    lower.slerp(q,catchUp)
+    disc.lerp(tip.fromArray(buttonHand).applyQuaternion(lower).negate().add(hand),catchUp)
+   }
   }
   if(pole<=0)return
   c.setRGB(pole,0,1)
   put(set.grip,pos.set(x,y,z),rotate(yaw))
-  const sway=after>0?.34*Math.sin(5.5*after)*Math.exp(-1.07*after)+.045*Math.sin(age*2.9):0
-  const tail=.33+2.35*sway
-  // Draw the disc round the hip as it lowers into the skier's hand
-  // and lift it out to the side when they let go.
-  const around=(after>0?-.48:.45)*Math.sin(Math.PI*load)
-  pos.set(lerp(x+.216*cz-tail*sx,dx,load)+cz*around,lerp(y-2.64+.5*sway*sway,dy,load),
-   lerp(z-.216*sx-tail*cz,dz,load)-sx*around)
-  put(set.disk,pos,rotate(turn,(-.694+sway)*(1-load)))
-  tip.set(0,.756,.831).applyQuaternion(q).add(pos)
+  put(set.disk,disc,lower)
+  tip.fromArray(buttonTip).applyQuaternion(lower).add(disc)
   direction.set(x+.216*cz,y-.189,z-.216*sx).sub(tip)
   scale.set(1,1,direction.length())
   put(set.stem,tip,q.setFromUnitVectors(up,direction.normalize()),scale)

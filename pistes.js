@@ -439,14 +439,24 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0){
  const tuck=ease(dist.map((s,i)=>(1-S(i,skids-22,skids-10))*S(at(speed,s),13,18)*(1-S(Math.abs(lean[i]),.24,.5))),9)
  // Both cameras use the exact same turns, traffic decisions and clock.
  // Only compute the second camera if the skier switches perspective.
+ // The hips cross the skis on gentle bends even when the head stays
+ // nearly level. Keep the camera bank and the mapped trajectory unchanged.
+ const bank=lean.map((a,i)=>a+.15*Math.tanh(9*a)*(1-S(Math.abs(a),.18,.55))*(1-skid[i])*S(pace[i],2,10))
+ const feet=ease(sx.map((x,i)=>h(x,sz[i])),2)
+ // Absorb a hollow, extend over a crest. Sample in film time so scrubbing,
+ // replay speed and both cameras all give the same leg compression.
+ const compression=ease(feet.map((y,i)=>{
+  const change=feet[Math.max(0,i-4)]+feet[Math.min(N-1,i+4)]-2*y
+  return Math.tanh(change*2)*S(pace[i],3,10)*(1-skid[i])
+ }),3)
+ const flex=(i,f)=>lerp(compression[i],compression[Math.min(N-1,i+1)],f)
  const cameras={}
  function cameraFor(mode){
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
- const finish=film=>Object.assign(film,{cameraFor,view,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{cameraFor,view,flex,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
   next:(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
- const feet=ease(sx.map((x,i)=>h(x,sz[i])),2)
  return finish(cameraFor(view))
  function helmet(){
   // Eyes on the way ahead: mostly down the piste, partly into the turn.
@@ -469,7 +479,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0){
    const g=gaze[i]+across*round[i],e=dip[i]-.1-.4*brace[i]
    // The eyes are a little behind the middle of the skis.
    const ex=x-.25*Math.sin(yaw[i]),ez=sz[i]-.25*Math.cos(yaw[i])
-   return [ex,eye[i],ez,ex+25*Math.sin(g)*Math.cos(e),eye[i]+25*Math.sin(e),ez+25*Math.cos(g)*Math.cos(e),-lean[i]*lerp(.36,.3,skid[i]),x,sz[i],yaw[i],lean[i],tuck[i],skid[i]*S(pace[i],1,4)]
+   return [ex,eye[i],ez,ex+25*Math.sin(g)*Math.cos(e),eye[i]+25*Math.sin(e),ez+25*Math.cos(g)*Math.cos(e),-lean[i]*lerp(.36,.3,skid[i]),x,sz[i],yaw[i],bank[i],tuck[i],skid[i]*S(pace[i],1,4)]
   })
  }
  function chase(){
@@ -494,6 +504,6 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0){
    return Math.max(Math.min(up,26),above(cx[i],cz[i],1.2)+1.2-v)
   })
   const reach=16,raise=ease(need.map((_,i)=>Math.max(...need.slice(Math.max(0,i-reach),i+reach+1))),reach)
-  return sx.map((x,i)=>[cx[i],base[i]+raise[i],cz[i],tx[i],ty[i],tz[i],0,x,sz[i],yaw[i],lean[i],tuck[i],skid[i]*S(pace[i],1,4)])
+  return sx.map((x,i)=>[cx[i],base[i]+raise[i],cz[i],tx[i],ty[i],tz[i],0,x,sz[i],yaw[i],bank[i],tuck[i],skid[i]*S(pace[i],1,4)])
  }
 }

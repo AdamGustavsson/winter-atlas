@@ -229,3 +229,22 @@ export async function station(scene,uniforms,glsl,extra,onCables){
  }
  }
 }
+
+// The Plan de l’Aiguille model is separate from the ski area obstacles.
+// Include the platform and the upper terminal in the outing camera check.
+export function planStation(solid){
+ return (x,z,r)=>x>1064-r&&x<1091.5+r&&z>-960-r&&z< -932+r?2322:solid(x,z,r)
+}
+
+// Clip isolated survey spikes on the level snow apron just east of the
+// platform. Both the rendered grid and the foot sampler read these bytes.
+export function planApron(bytes,n){
+ const s=840/n
+ for(let j=Math.floor(722/s);j<=733/s;j++)for(let i=Math.floor(625/s);i<=637/s;i++){
+  const r=Math.hypot((470+i*s-1101)/5,(-1670+j*s+943)/4.2)
+  if(r>=1)continue
+  const p=4*(i+n*j),h=bytes[p]*256+bytes[p+1]
+  const y=Math.round(h-Math.max(0,h-23065)*(1-T.MathUtils.smoothstep(r,.5,1)))
+  bytes[p]=y>>8;bytes[p+1]=y&255
+ }
+}

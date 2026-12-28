@@ -456,6 +456,19 @@ function journey(pieces,height,solid){
   clock+=s.time+34+(CROWD-1)*s.gap
   groups+=s.L/{skin:270,boot:110,ski:430,rope:1e9}[s.kind]
  }
+ // Both Floria itineraries have their map pin on the padded return post.
+ // Stage the party on the open side of each outgoing track, away from
+ // the tow lane. Ease back onto the line without moving chapter times.
+ const first=list[0]
+ if(Math.hypot(first.xs[0]+76.2,first.zs[0]+8944.3)<1){
+  const {xs,zs,step}=first,down=first.kind==='ski'
+  const dx=xs[1]-xs[0],dz=zs[1]-zs[0],length=Math.hypot(dx,dz)||1
+  const clear=down?18:6
+  for(let i=0;i<xs.length&&i*step<clear+21;i++){
+   const shift=(down?-4.2:3)*(1-S(i*step,clear,clear+21))/length
+   xs[i]-=dz*shift;zs[i]+=dx*shift
+  }
+ }
  const every=list.some(s=>s.kind==='rope')?310:clamp(clock/groups,75,240)
  return {list,night:list.findIndex(s=>s.night),length:clock,groups:Math.max(2,Math.round(clock/every))}
 }
@@ -526,8 +539,10 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
  function shade(one,x,y,z,now){
   // A new light at the press of a button, or the sun moving on slowly.
   const {x:X,y:Y}=u.mode.value,key=one.light&&Math.abs(one.light[0]-X)+Math.abs(one.light[1]-Y)<.2?one.light:[X,Y]
-  if(one.shade===null||one.light!==key||now>one.next){
-   const v=sunlit(x,y,z);one.aim=v;if(one.shade===null||one.light!==key)one.shade=v
+  const jump=one.shade===null||one.light!==key||Math.abs(x-one.lightX)+Math.abs(z-one.lightZ)>30
+  if(jump||now>one.next){
+   one.lightX=x;one.lightZ=z
+   const v=sunlit(x,y,z);one.aim=v;if(jump)one.shade=v
    one.light=[X,Y];one.next=now+1.2+rnd()
   }
   return one.shade+=(one.aim-one.shade)*.08
@@ -554,7 +569,20 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   if(i<1||i>=list.length&&one.lead===undefined){o.u=o.w=0;return o}
   const s=list[i-1],view=list[i]?.view
   // Side by side, facing the view.
-  if(view!==undefined){o.u=one.spot*Math.cos(view);o.w=-one.spot*Math.sin(view);return o}
+  if(list[i]?.kind==='boot'&&one.lead!==undefined){
+   // Stand along the contour at a rock step. Lateral offsets perpendicular
+   // to the approach can put a climber several metres down a cliff.
+   const x=s.xs.at(-1),z=s.zs.at(-1)
+   const dx=height(x+.8,z)-height(x-.8,z),dz=height(x,z+.8)-height(x,z-.8)
+   const g=Math.hypot(dx,dz)
+   if(g>1.5){o.u=one.spot*dz/g;o.w=-one.spot*dx/g;return o}
+  }
+  if(view!==undefined){
+   // Leave room between the resting party, their parked skis and the
+   // first-person lens. Keep the followed skier's position unchanged.
+   const spot=one.lead===false?(one.k===0?-.8:-3.2):one.spot
+   o.u=spot*Math.cos(view);o.w=-spot*Math.sin(view);return o
+  }
   if(list[i]?.kind==='rope'){ // Queue in the track above the abseil.
    at(s,s.L-1.4*one.k,a);at(s,s.L,b);o.u=a.x-b.x;o.w=a.z-b.z;return o
   }
@@ -570,14 +598,31 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   if(!sides[i]){const d=Math.max(5,s.stop-8);ski(one,s,d-5,c1);ski(one,s,d+5,c2);const p={...ski(one,s,d,{})};sides[i]=wrap(Math.atan2(c2.x-p.x,c2.z-p.z)-Math.atan2(p.x-c1.x,p.z-c1.z))<0?-1:1}
   return sides[i]
  }
+ // Leave the changeover in single file on a slow boot track. Keep the
+ // followed skier's clock (and every chapter boundary) unchanged.
+ function startOf(one,s){
+  const early=one.lead===false&&s.kind==='boot'&&s.from>0&&s.time>120?(2-one.k)*14:0
+  return s.from+one.k*s.gap-early
+ }
  function place(one,time,o){
   const {list,length}=one.trip,t=((one.start+time)%length+length)%length
   o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
   // Chapter seeks can be a few ulps before the computed start after
   // wrapping the trip clock. Compare and subtract the same boundary.
   let i=0
-  while(i<list.length-1&&t+1e-8>=list[i+1].from+one.k*list[i+1].gap)i++
-  const s=list[i],now=Math.max(0,t-(s.from+one.k*s.gap)),wait=now-s.time
+  while(i<list.length-1&&t+1e-8>=startOf(one,list[i+1]))i++
+  const s=list[i],elapsed=Math.max(0,t-startOf(one,s)),wait=elapsed-s.time
+  // Space the leaders beyond the return leg of a tight switchback.
+  // Ease back into their own slots for the stop at the top.
+  const advance=one.lead===false&&s.kind==='skin'&&s.turns.length>3&&s.time>360?
+    (2-one.k)*25*S(elapsed,0,150)*(1-S(elapsed,s.time-150,s.time)):0
+  // A fixed delay alone can give less than a metre on steep rock.
+  // Aim for roughly four metres per climber, increasing the lead as
+  // they step out of the changeover, then regroup on the upper apron.
+  const extra=one.lead===false&&s.kind==='boot'&&s.from>0&&s.time>120?
+   Math.min(s.time*.12,Math.max(0,4/s.legs[0].v-23))*(2-one.k)*
+   S(elapsed,0,23*(2-one.k))*(1-S(elapsed,.5*s.time,s.time)):0
+  const now=elapsed+advance+extra
   o.stretch=null
   if(t+1e-8<one.k*list[0].gap||wait>0&&i===list.length-1)return o
   o.stretch=s
@@ -628,13 +673,15 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    }
    if(near>0){aside(one,i,step);o.x+=step.u*near;o.z+=step.w*near}
    if(far>0){aside(one,i+1,step);o.x+=step.u*far;o.z+=step.w*far}
-   if(i&&now<SWAP){o.last=onSkis[s.kind]?'change':'stand';o.mix=now/SWAP}
+   // The rope pose already carries the skis. Drawing a second stance
+   // here also draws a loose pair through the climber at the anchor.
+   if(i&&now<SWAP&&s.kind!=='rope'){o.last=onSkis[s.kind]?'change':'stand';o.mix=now/SWAP}
    const j=clamp(d/s.step,0,s.open.length-1.001),k=j|0
    o.cover=1-clamp(1.4*lerp(s.open[k],s.open[k+1],j-k),0,1)
    if(i===0)o.cover*=clamp(now/2,0,1)
    if(i===list.length-1)o.cover*=clamp((s.time-now)/2,0,1)
   }else{
-   const next=list[i+1],all=next.from+one.k*next.gap-s.from-one.k*s.gap-s.time,part=Math.min(11,all*.36)
+   const next=list[i+1],all=startOf(one,next)-startOf(one,s)-s.time,part=Math.min(11,all*.36)
    at(s,s.L,o);aside(one,i+1,step);o.x+=step.u;o.z+=step.w;o.d=s.L;o.left=all-wait;o.until=all-wait
    const from=heading(one,s,s.L),to=heading(one,next,0)
    if(next.view===undefined)o.yaw=from+wrap(to-from)*S(wait/all,.4,.6)
@@ -694,6 +741,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   if(p.rev!==revision){settle(p);p.rev=revision}
   const [X,Z]=p.at,D=Math.hypot(X-eye.x,Z-eye.z)
   if(D>RANGE||!inRange(X,Z,eye))return false
+  if(party&&(D<11||rider&&Math.hypot(X-rider.x,Z-rider.z)<12))return false
   const lit=shade(p.lamp??={shade:null},X,snow(X,Z,eye),Z,now)
   for(let k=0;k<p.seats;k++){
    const A=p.turn+k/p.seats*Math.PI*1.5,sit=k<p.seats-1,r=sit?1.25:1.5
@@ -714,6 +762,8 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   const o=place(one,Math.min(time,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
   if(!figure||!o.stretch||o.kind==='rope'||D>(one.near?170:150)||one.start+time<0){one.near=false;return false}
   one.near=true
+  // Don't put the lens inside a companion when the track doubles back.
+  if(D<2||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
   const y=height(o.x,o.z),lamp=shade(one,o.x,y,o.z,now);one.next=Math.min(one.next,now+.3)
   const kind=one.start+time>end+.5?'stand':o.kind,face=o.yaw+(kind==='stand'?.8*Math.sin(sceneTime/7+one.k*2):.25*Math.sin(sceneTime/9+one.k*2))
   if(sunk>.3)torch(o.x,y,o.z,face)
@@ -773,11 +823,27 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    if(!one.group.ids.some(shown)||one.away||one.lead&&rider)continue
    if(one.lead===false){if(join(one,time,sceneTime,now)){moving=true;continue}friends[one.k]?.update(null)}
    const o=place(one,time,out)
+   // Keep independent groups out of the filmed party and chase camera.
+   if(party&&one.lead===undefined&&o.cover>0){
+    const fromEye=Math.hypot(o.x-eye.x,o.z-eye.z)
+    const fromSkier=rider?Math.hypot(o.x-rider.x,o.z-rider.z):Infinity
+    o.cover*=S(Math.min(fromEye,fromSkier),10,23)
+   }
    // Nobody skis down in the dark.
    if(night&&o.kind==='ski')continue
    if(night&&o.cover>.5)torch(o.x,height(o.x,o.z),o.z,o.yaw+.2*Math.sin(time/5+one.seed))
    if((o.x-eye.x)**2+(o.z-eye.z)**2>RANGE*RANGE||o.cover<=0||!inRange(o.x,o.z,eye))continue
    const D=Math.hypot(o.x-eye.x,o.z-eye.z)
+   // A diagonal rappel still faces the local wall. Keep the toes on
+   // the surveyed line and the hips, pack and brake hand out in space.
+   let toe=0
+   if(o.kind==='rope'&&D<190){
+    const dx=height(o.x+.75,o.z)-height(o.x-.75,o.z)
+    const dz=height(o.x,o.z+.75)-height(o.x,o.z-.75)
+    const slope=Math.hypot(dx,dz)/1.5
+    o.yaw+=wrap(Math.atan2(dx,dz)-o.yaw)*S(slope,.36,.95)
+    toe=.18*S(slope,.25,1)
+   }
    const X=Math.sin(o.yaw),Z=Math.cos(o.yaw),r=o.kind==='ski'?.8:.5,cover=o.cover*(1-S(D,RANGE-90,RANGE))
    if(cover<=0)continue
    // A figure a few pixels tall needs its height, not the exact tilt of its skis.
@@ -787,7 +853,13 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    const lit=shade(one,o.x,mid,o.z,now),y=Math.max(mid,(front+back)/2)+.01
    const right=far?0:snow(o.x+Z*.2,o.z-X*.2,eye),leftSide=far?0:snow(o.x-Z*.2,o.z+X*.2,eye)
    const up=clamp(fore,-1.1,1.1),across=clamp((right-leftSide)/.4,-.8,.8)
-   if(o.kind==='rope'&&D<190)rope(o,y,eye)
+   if(o.kind==='rope'&&D<190){
+    o.x-=X*toe;o.z-=Z*toe
+    rope(o,y,eye)
+    // Keep the rope in view but never render the camera wearer's head
+    // or the outgoing standing pose around the first-person lens.
+    if(one.lead&&D<2)continue
+   }
    const draw=(kind,cover)=>{
     if(kind==='kick'){
      if(far){show(one.group.harness,'skin',o.x,y,o.z,o.yaw,0,0,0,one.outfit,lit,up,across,cover);return}
@@ -848,7 +920,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    p.look=looks[name];p.outfit=outfitFor(name);p.woman=/^her/.test(who[k])
    if(k<2){p.skis=drawSkis(p.woman);friends[k]??=skier({scene,u,extra,air,snow,fine:.66,guide})}
   })
-  const hero=party[2]
+  const team=party,hero=team[2]
   // Nobody else sets out at nearly the same time: they would share the track
   // and the places to rest.
   for(const p of people){const d=Math.abs(((p.start-hero.start)%trip.length+1.5*trip.length)%trip.length-trip.length/2);p.away=p.group.ids.includes(route)&&d<240}
@@ -856,7 +928,8 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   trip.list.forEach((s,i)=>{
    const t=Math.max(0,s.from+2*s.gap-lag)
    if(s.rest){const p=trip.list[i-1];chapters.push([p.from+2*p.gap+p.time-lag+11.5,s.night?'night':'rest'])}
-   chapters.push([t,s.kind])
+   if(s.kind==='boot'&&height(s.xs[0],s.zs[0])-height(s.xs.at(-1),s.zs.at(-1))>5)s.activity='downhill'
+   chapters.push([t,s.kind,s.activity])
    // A long row of kick turns gets an entry of its own, just before the first.
    const first=s.turns.findIndex((_,j)=>s.legs[j].from+s.legs[j].time>30)
    if(first>=0&&s.turns.length-first>3)chapters.push([t+s.legs[first].from+s.legs[first].time-9,'kick'])
@@ -872,7 +945,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    const c=o.stretch.base+o.d/3,p=clamp(Math.round(c-reach/3),0,xs.length-1),q=clamp(Math.round(c+reach/3),0,xs.length-1)
    return [xs[q]-xs[p],zs[q]-zs[p]]
   }
-  return {chapters,duration:last.from+2*last.gap+last.time-lag-.1,at:(t,o={})=>place(hero,t+epoch,o),way}
+  return {chapters,duration:last.from+2*last.gap+last.time-lag-.1,at:(t,o={},member=2)=>place(team[member],t+epoch,o),way}
  }
  function arrive(){party=null;rider=null;for(const p of people)p.away=false}
  // Step through the ways of travelling, changeovers included, each time to the nearest group.

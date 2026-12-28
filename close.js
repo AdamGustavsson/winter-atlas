@@ -10,7 +10,7 @@ export const closeViews=[
  ['Chamonix station',-153,1038,-2732,62,2.41,.2],
  ['Lower pylon',642,1963,-1583,123,-1.47,.19],
  ['Upper cabin',1339.056,3579.84,1314.996,15.2,1.072,.104],
- ['Wind lips',5004,2339.1,1073,10.5,-1.93,.246],
+ ['Wind lips',5004,2341.5,1073,10.5,-1.93,.246],
  ['West face',839,3140,2020,1640,-1.35,.405],
  ['Couloir des Cosmiques',976,3264,2201,498,-1.32,.428],
  ['Glacier Rond',1037,3327,1856,567,-1.96,.48],
@@ -76,4 +76,46 @@ export function detailFrame(index,aspect=innerWidth/innerHeight){
  if((index===26||index===28)&&aspect<.85)return [...closeViews[index].slice(1,4),closeViews[index][4]*1.3,...closeViews[index].slice(5)]
  if(index===20&&aspect<.85)return [-680,2900,2840,855,.35,.67]
  return closeViews[index].slice(1)
+}
+
+// A straight interpolation of two clear views can still cross a spur.
+// Survey the curved approach once, then ease the arc up ahead of each
+// obstruction. Leave the endpoints untouched, even on very short moves.
+export function approach(start,end,height){
+ const from=start.slice(),span=Math.hypot(end[0]-from[0],end[2]-from[2])
+ const arc=Math.min(1450,span*.27)
+ from[4]+=Math.round((end[4]-from[4])/(2*Math.PI))*Math.PI*2
+ function pose(f){
+  const p=from.map((v,i)=>v+(end[i]-v)*f)
+  const lift=Math.sin(f*Math.PI)**2*arc
+  p[1]+=lift;p[3]+=lift*.76
+  return p
+ }
+ const bumps=[]
+ if(span>300||Math.abs(end[3]-from[3])>500)for(let i=1;i<128;i++){
+  const f=i/128,[x,y,z,d,a,e]=pose(f)
+  let need=0
+  for(const t of [.2,.4,.6,.75,.9,1]){
+   const r=t*d*Math.cos(e),ground=height(x+r*Math.sin(a),z-r*Math.cos(a))
+   need=Math.max(need,ground+Math.min(85,d*.09)*t-y-t*d*Math.sin(e))
+  }
+  if(need>0)bumps.push([f,need])
+ }
+ return f=>{
+  const p=pose(f)
+  let rise=0
+  for(const [at,need] of bumps){
+   const t=Math.min(1,Math.abs(f-at)/Math.min(.22,f<at?at:1-at))
+   rise=Math.max(rise,need*(1-t*t*(3-2*t)))
+  }
+  p[1]+=rise
+  return p
+ }
+}
+
+// Keep the descent beyond Pierre à Bérard visible over the snow roll.
+// The ink stays on the terrain, with the original depth test.
+export function berardEye(seconds){
+ const t=Math.min(1,Math.abs(seconds-79)/11)
+ return 155*(1-t*t*(3-2*t))
 }

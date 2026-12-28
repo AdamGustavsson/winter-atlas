@@ -1,0 +1,145 @@
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {decode} from '../dist/ski/decode.js'
+import {localHeight,obstacles} from '../valley.js'
+import {buildings} from '../village.js'
+import {liftPath,pisteFixtures,skiers} from '../lifts.js'
+import {prepareChairSnow} from '../chairSpecs.js'
+import {descents,descend,terminals,fenced,aside} from '../pistes.js'
+import {shape} from '../liftModels.js'
+import {passingPose} from '../pisteModels.js'
+import {skier} from '../skier.js'
+import {landscape} from '../acoustics.js'
+
+const read=f=>readFileSync(new URL('../dist/'+f,import.meta.url))
+const town=gunzipSync(read('village.dat'))
+const shells=buildings(new Int16Array(town.buffer,town.byteOffset,town.byteLength/2))
+const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
+globalThis.document={createElement:()=>any}
+const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null}}
+
+function check(key,name,from,to,pass){
+ const buf=gunzipSync(read('ski/'+key+'.dat'))
+ const data=decode(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength))
+ const s={...data,data},h=(x,z)=>localHeight(s,x,z)
+ const raw=JSON.parse(read('ski/'+key+'.json')),paths=raw.lifts.map(liftPath)
+ prepareChairSnow(data,paths)
+ const solid=fenced(obstacles(data,shells,paths),pisteFixtures(raw.runs,paths,h),h),stations=terminals(paths)
+ const run=descents(raw.runs,h,stations).find(r=>r.name===name)
+ const film=descend(run,h,solid,'follow',stations)
+ if(key==='montets')checkPasses(raw.runs,h,stations,run,solid,film)
+ const guest=skier({scene:new T.Scene(),u,extra:{},air:'',snow:h})
+ const banks=[],shifts=[],heights=[],flexes=[],edges=[]
+ const range=a=>Math.max(...a)-Math.min(...a)
+ const gap=p=>p.y-h(p.x,p.z)
+ const helmet=film.cameraFor('ski')
+ assert.equal(film.length,helmet.length)
+ for(const [i,p] of film.entries())assert.deepEqual(p.slice(7),helmet[i].slice(7),'same route and stance in both views')
+
+ // Sample the two running edges on the actual cambered piste. The lower
+ // edge should stay on the snow, even when the binding rolls above it.
+ function contact(m,width){
+  let min=Infinity
+  for(const sign of [-1,1])for(const z of [-.5,-.3,0,.3,.5]){
+   min=Math.min(min,gap(new T.Vector3(sign*width,0,z).applyMatrix4(m)))
+  }
+  return min
+ }
+ const clearances=[],rolls=[]
+ for(const own of [false,true])for(let i=from*10;i<=Math.max(to,pass)*10;i++){
+  const frames=own?helmet:film
+  const [cx,cy,cz,tx,ty,tz,roll,x,z,yaw,lean,tuck,skid]=frames[i]
+  const speed=10*Math.hypot(x-frames[i+1][7],z-frames[i+1][8]),flex=film.flex(i,0)
+  const eye=new T.Vector3(cx,cy,cz),gaze=Math.atan2(tx-cx,tz-cz),dip=Math.atan2(cy-ty,Math.hypot(tx-cx,tz-cz))
+  const rider={x,z,yaw,lean,tuck,skid,flex,own,speed,gaze,dip,roll:-roll}
+  guest.update(rider,eye,1,i/10)
+  guest.group.updateMatrixWorld(true)
+  for(const [name,part] of Object.entries(guest.parts))assert.ok(part.matrixWorld.elements.every(Number.isFinite),name)
+  for(const k of [-1,1]){
+   const m=guest.parts['skiPlank'+k].matrixWorld
+   clearances.push(contact(m,.054))
+   const left=gap(new T.Vector3(-.054,0,0).applyMatrix4(m))
+   const right=gap(new T.Vector3(.054,0,0).applyMatrix4(m))
+   if(i<=to*10)rolls.push(right-left)
+  }
+  if(i>to*10)continue
+  const hip=new T.Vector3().setFromMatrixPosition(guest.parts.hips.matrix)
+  banks.push(lean);flexes.push(flex);heights.push(hip.y)
+  shifts.push(hip.x*Math.cos(yaw)-hip.z*Math.sin(yaw))
+  // Offline gain calculation only. Check a turn against straight skis at
+  // this exact speed and position so slope exposure cannot skew the result.
+  const mix=pose=>landscape({eye,rx:Math.cos(gaze),rz:-Math.sin(gaze),ground:h(cx,cz),height:h,rider:pose})
+  const current=mix(rider),straight=mix({...rider,lean:0}),stopped=mix({...rider,speed:0})
+  assert.ok(current.wind.gain>stopped.wind.gain&&current.wind.gain<=1)
+  assert.equal(current.wind.gain,straight.wind.gain)
+  assert.ok(current.edges.gain>=straight.edges.gain&&current.edges.gain<1)
+  edges.push(current.edges.gain-straight.edges.gain)
+ }
+ console.log({name,bank:range(banks),flex:range(flexes),shift:range(shifts),vertical:range(heights),edge:Math.max(...edges),min:Math.min(...clearances),max:Math.max(...clearances)})
+ assert.ok(Math.min(...clearances)>-.005&&Math.max(...clearances)<.02,'ski edge lost contact')
+ assert.ok(Math.min(...rolls)<-.01&&Math.max(...rolls)>.025,'skis must change edges')
+ assert.ok(Math.min(...banks)<-.08&&Math.max(...banks)>.2)
+ assert.ok(range(shifts)>.2&&range(heights)>.04&&range(flexes)>.15)
+ assert.ok(Math.max(...edges)>.08)
+
+ // The close-passing model consists of one body, two independent boots
+ // and four articulated leg sections. Reconstruct the joints from instances.
+ const meshes={}
+ for(const [part,n] of Object.entries({body:1,boot:2,leg:4})){
+  const geometry=shape('skier::4:'+part)
+  assert.ok(geometry.attributes.position.count>0)
+  for(const a of Object.values(geometry.attributes))assert.ok(a.array.every(Number.isFinite),part)
+  meshes[part]=new T.InstancedMesh(geometry,undefined,n)
+ }
+ function matrix(part,i){
+  const m=new T.Matrix4()
+  meshes[part].getMatrixAt(i,m)
+  assert.ok(m.elements.every(Number.isFinite)&&m.determinant()>0)
+  return m
+ }
+ const [,,,,,,,x,z,yaw]=film[pass*10]
+ for(const lean of [-.42,0,.42]){
+  for(const mesh of Object.values(meshes))mesh.count=0
+  passingPose({x,z,yaw,lean,pitch:.1,cover:1},h,meshes)
+  assert.deepEqual([meshes.body.count,meshes.boot.count,meshes.leg.count],[1,2,4])
+  const hips=new T.Vector3().setFromMatrixPosition(matrix('body',0))
+  for(let i=0;i<2;i++){
+   const boot=matrix('boot',i),shin=matrix('leg',i*2),thigh=matrix('leg',i*2+1)
+   const ankle=new T.Vector3(0,.176,-.04).applyMatrix4(boot)
+   assert.ok(ankle.distanceTo(new T.Vector3().setFromMatrixPosition(shin))<.002)
+   assert.ok(new T.Vector3(0,1,0).applyMatrix4(thigh).distanceTo(new T.Vector3(0,1,0).applyMatrix4(shin))<.002)
+   assert.ok(Math.abs(hips.distanceTo(new T.Vector3().setFromMatrixPosition(thigh))-.097)<.002)
+   assert.ok(Math.abs(contact(boot,.047))<.005,'passing skier lost contact')
+  }
+ }
+}
+
+// These departure clocks put different skiers across the line near 18 s.
+// Sample planned clearance before any extra spacing between background skiers.
+function checkPasses(runs,h,stations,run,solid,clear){
+ const crowd=skiers(runs,h,{value:1},stations)
+ for(const clock of [77.6,123,167.2,326.8,365.4]){
+  const film=descend(run,h,solid,'follow',stations,crowd,clock),helmet=film.cameraFor('ski')
+  let closest=Infinity,lens=Infinity,unadjusted=Infinity
+  for(let i=160;i<=200;i++){
+   const [cx,cy,cz,,,,,x,z]=film[i],[ex,,ez]=helmet[i],time=clock+i/10
+   assert.deepEqual(film[i].slice(7),clear[i].slice(7),'a pass must preserve the filmed line')
+   for(const [j,s] of crowd.entries()){
+    if(Math.hypot(s.x-x,s.z-z)>s.size+30)continue
+    const o=s.at(time,{})
+    if(!o.cover)continue
+    if(i===180)unadjusted=Math.min(unadjusted,Math.hypot(o.x-x,o.z-z))
+    const [dx,dz]=aside(film,j,time),X=o.x+dx,Z=o.z+dz
+    closest=Math.min(closest,Math.hypot(X-x,Z-z))
+    lens=Math.min(lens,Math.hypot(X-ex,Z-ez),Math.hypot(X-cx,Z-cz,Math.max(0,cy-h(X,Z)-1.9)))
+   }
+  }
+  assert.ok(unadjusted<1.5,'must exercise an actual yield at 18s')
+  assert.ok(closest>=2&&lens>=1.6,'Chamois rider or camera intrusion at clock '+clock)
+  console.log({clock,unadjusted,closest,lens})
+ }
+}
+check('brevent','Accès Flégère',37,45,46)
+check('montets','Chamois',5,20,18)

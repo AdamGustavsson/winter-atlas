@@ -1,3 +1,4 @@
+import {hotelHeight} from './hotelRock.js'
 import {onTrail} from './mottets.js'
 import {draw as drawSkis} from './skis.js'
 import * as T from 'three'
@@ -71,7 +72,8 @@ export function localHeight(s,x,z){
  const {field,n}=s.data,i=clamp((x-s.x)*.5,0,n-1.0001),j=clamp((z-s.z)*.5,0,n-1.0001)
  const q=((j|0)*n+(i|0))*4
  const h=k=>field[k]*256+field[k+1]
- return lerp(lerp(h(q),h(q+4),i%1),lerp(h(q+4*n),h(q+4*n+4),i%1),j%1)*.1
+ const base=lerp(lerp(h(q),h(q+4),i%1),lerp(h(q+4*n),h(q+4*n+4),i%1),j%1)*.1
+ return hotelHeight(x,z,base)
 }
 function load(key){
  const worker=new Worker('ski/decode.js?v=arg2',{type:'module'})
@@ -145,13 +147,24 @@ export function flight(lift,h,above){
  // Follow alongside the rope. Everything is eased, so towers, bends and
  // single trees never kick the camera.
  const L=lift.length,frames=Math.round(clamp(8+L/39,13,70)*10),route=[]
- const pad=lift.big||lift.tri?22:lift.gondola?16:lift.seat?13:9
+ // Bellevue crosses a dense forest. Slow alongside the uphill car and
+ // start the rope at the phase that puts it in shot, including on seeks.
+ const bellevue=lift.skin==='bellevue',mid=.605
+ const distance=t=>L*(.055+.89*(.58*t+.42*t*t*(3-2*t)))
+ const phase=bellevue?Math.acos((.5-(distance(mid)+21)/lift.route)/.4994)/Math.PI:0
+ const pad=bellevue?11:lift.big||lift.tri?22:lift.gondola?16:lift.seat?13:9
  for(let j=0;j<=frames;j++){
-  const t=j/frames,d=L*(.055+.89*(.58*t+.42*t*t*(3-2*t)))
-  const a=lift.point(d),b=lift.point(lift.rail?L*(inclinePosition(t)+.017):Math.min(L,d+Math.min(.091*L,63)))
-  const side=pad+4*Math.sin(t*3.14)
+  const t=j/frames,dt=(t-mid)*frames/10
+  let d=distance(t)
+  if(bellevue){
+   // Track the actual car through the forest before easing ahead again.
+   const car=lift.route*(.5-.4994*Math.cos(Math.PI*(phase+dt*lift.speed/lift.route)))
+   d=lerp(d,car-21,Math.exp(-.5*(dt/11)**4))
+  }
+  const a=lift.point(d),b=lift.point(lift.rail?L*(inclinePosition(t)+.017):Math.min(L,d+(bellevue?21:Math.min(.091*L,63))))
+  const side=pad+(bellevue?0:4*Math.sin(t*3.14))
   const x=a.x+Math.cos(a.yaw)*side-Math.sin(a.yaw)*pad*.72,z=a.z-Math.sin(a.yaw)*side-Math.cos(a.yaw)*pad*.72
-  route.push([x,a.y+pad*.35+4,z,b.x,b.y+(lift.rail?1.32:-1),b.z])
+  route.push([x,a.y+pad*.35+4,z,b.x,b.y+(lift.rail?1.32:bellevue?-3:-1),b.z])
  }
  const [x,y,z,...target]=[0,1,2,3,4,5].map(k=>ease(route.map(p=>p[k]),24))
  // Lift the eased path over ground, trees and roofs. Each frame takes the
@@ -159,7 +172,11 @@ export function flight(lift,h,above){
  // result is smooth and never below what any frame needs.
  const reach=30,need=y.map((v,i)=>Math.max(0,h(x[i],z[i])+11-v,above(x[i],z[i],9)+6-v))
  const raise=ease(need.map((_,i)=>Math.max(...need.slice(Math.max(0,i-reach),i+reach+1))),reach)
- return x.map((v,i)=>[v,y[i]+raise[i],z[i],...target.map(k=>k[i])])
+ const path=x.map((v,i)=>[v,y[i]+raise[i],z[i],...target.map(k=>k[i])])
+ if(bellevue){
+  path.epoch=(2+phase-lift.id%963/963)*lift.route/lift.speed-mid*frames/10
+ }
+ return path
 }
 // Look across the uphill lane. Fit the rider and the overhead gear,
 // with the wheel train above the skier even on a steep apron.
@@ -320,6 +337,21 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  const solid=(x,z,r)=>sectors.find(s=>s.data&&inside(s,x,z)>4)?.above?.(x,z,r)??-Infinity
  // Changes whenever a survey square has arrived or left.
  const revision=()=>sectors.map(s=>s.amount===1?1:0).join('')
+ // An outing may stream a different survey and evict this one. Restore
+ // the exact UI selection with the saved camera, reloading only if needed.
+ function suspend(){
+  if(!active||!selected){clear();return null}
+  const area=active,scene=active.scene,i=index,item=selected,view=mode
+  clear()
+  const token=generation
+  return hash=>{
+   if(token!==generation)return
+   if(!scene||scene!==area.scene)return init(hash)
+   active=area;selected=item;index=i;mode=view
+   ui.classList.add('inArea');panel.hidden=false
+   selectUI()
+  }
+ }
  function clear(){
   generation++;index=-1;active=selected=null;mode='map';put(label,'Ski areas')
   status.hidden=true;panel.hidden=true
@@ -653,5 +685,5 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  $('closeArea').onclick=()=>{clear();focus(null,'');draw()}
  list.onchange=()=>selected.parts?selectPiste(list.value):selectLift(+list.value)
  show.onclick=()=>overlay(!highlight)
- return {sectors,height,lane,solid,revision,init,update,clear,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
+ return {sectors,height,lane,solid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
 }
