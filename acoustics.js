@@ -1,3 +1,4 @@
+import {nearestArve} from './arve.js'
 import {cueLead,frameLength} from './buttons.js'
 import {passage,leadTime} from './sheaves.js'
 
@@ -33,7 +34,7 @@ export function midiLines(cables){
 
 // Average canopy samples across the clearing instead of reacting to each
 // individual tree under a moving cable. The red survey channel is cover.
-function treeCover(x,z,canopy,sectors){
+function treeCover(x,z,canopy,sectors,perches){
  let total=0
  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
   const X=x+i*22,Z=z+j*22
@@ -49,9 +50,40 @@ function treeCover(x,z,canopy,sectors){
    value+=w*(sample-value)
    break
   }
+  if(value>.08&&(i||j))perches.push({x:X,z:Z})
   total+=value
  }
  return smooth(.018,.28,total/25)
+}
+
+function river(eye,rx,rz,height){
+ const p=eye.y<1250&&nearestArve(eye.x,eye.z,145)
+ if(!p)return {gain:0}
+ const d=dist(eye,p.x,height(p.x,p.z),p.z)
+ if(!(d<145))return {gain:0}
+ // The channel is broad at the bridge. Blend across its centre and
+ // lose the small, bright splashes before the underlying rush.
+ return {gain:.78*fade(145,d)/(1+(d/64)**2),pan:.79*pan(eye,rx,rz,p.x,p.z)*smooth(0,24,d),
+  cutoff:900+12400/(1+(d/43)**2)}
+}
+
+// An illustrative return from the steepest nearby face. Sample only
+// when the ice cracks. Open ground has no distinct delayed sound.
+export function iceReturn(eye,height){
+ let best=0,wall
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI/6
+  for(const r of [62,115,192,290,415]){
+   const x=eye.x+r*Math.cos(a),z=eye.z+r*Math.sin(a)
+   const slope=(height(x,z)-eye.y)/r
+   const strength=smooth(.15,.83,slope)/(1+r/340)
+   if(strength>best){
+    best=strength
+    wall={x,z,delay:2*r/338,gain:.39*strength,cutoff:4200/(1+r/280)}
+   }
+  }
+ }
+ return wall
 }
 
 // Test a broad upwind arc and the nearer slope to give the lee side
@@ -202,10 +234,11 @@ function skiers(eye,rx,rz,people,sectors){
  return {edge,step}
 }
 
-export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],people,flight=false,still=false,rider,rate=1,rail=[]}){
+export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],people,flight=false,still=false,rider,rate=1,rail=[],night=0}){
  const {x,y,z}=eye,clear=Math.max(0,y-ground)
  const near=fade(410,clear),alpine=smooth(1300,3570,y)
- const trees=y<2410&&clear<410?treeCover(x,z,canopy,sectors)*near*(1-smooth(1910,2390,y)):0
+ const perches=[]
+ const trees=y<2410&&clear<410?treeCover(x,z,canopy,sectors,perches)*near*(1-smooth(1910,2390,y)):0
  const open=clear>400?1:exposure(eye,height)
  let valley=0,bearing=0,ice=0,icePan=0
  for(const [a,b,c,r] of towns){
@@ -229,14 +262,26 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
  // Leave the sound of the latch clear of skis passing the base.
  // Keep the first-person skier's own edges at full level.
  edge.gain*=1-.62*smooth(.06,.3,bullwheel.gain)
- const brake={gain:0}
+ const brake={gain:0},contacts={gain:0}
  let rush=0
  if(rider){
   // The rider is separate from instanced traffic. Use speed along the
   // ski track, independent of orbit velocity, frame time and replay rate.
   const {own,x,z}=rider,walking=rider.tour&&rider.tour.kind!=='ski',speed=walking?0:rider.speed,turn=limit(Math.abs(rider.lean)*1.75),slide=limit(rider.skid)
   const direction=own?0:pan(eye,rx,rz,x,z)
-  if(walking&&!still){
+  const kind=rider.tour?.kind
+  if(!still&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
+   const reach=own?1:.76*fade(40,Math.hypot(x-eye.x,z-eye.z))
+   // A walking boot lands at π/2 and every half-cycle thereafter.
+   // In free skiing both tips touch at 19% of the push animation.
+   if(walking)Object.assign(contacts,{kind,phase:rider.tour.phase/Math.PI+.5,
+    elapsed:rider.tour.elapsed,gain:reach*rider.tour.go*(kind==='boot'?.54:.38)})
+   else Object.assign(contacts,{kind:'push',phase:rider.stroke,
+    gain:.52*reach*(1-slide)*(1-smooth(.13,.45,Math.abs(rider.lean)))})
+   contacts.pan=direction
+   contacts.width=own?.27:.08
+  }
+  if(kind==='skin'&&!still){
    // Skins sliding forward, once a step.
    const pulse=.35+.65*Math.abs(Math.cos(rider.tour.phase||0)),gain=(own?.62:.5)*rider.tour.go*pulse
    if(gain>step.gain){step.gain=gain;step.pan=direction;step.speed=.86;step.cutoff=8200}
@@ -253,10 +298,15 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
  const airflow=(.27+.38*alpine+.06*(flight?1:0))*open*(1-.63*trees)*(1-.55*smooth(620,3200,clear))
  // Leave room for the ridge wind while making speed audible in sheltered runs.
  const windGain=airflow+(.68-.56*airflow)*rush
+ const arve=river(eye,rx,rz,height)
+ const bearingTo=p=>pan(eye,rx,rz,p.x,p.z)
+ const finch={gain:perches.length?.23*trees*fade(95,clear)*(1-night)*(1-.75*rush):0,perches,
+  locate:p=>({pan:bearingTo(p),gain:fade(93,Math.hypot(x-p.x,z-p.z))})}
  return {
+  arve,finch,contacts,
   wind:{gain:windGain,cutoff:1800+10000*open*(1-.72*trees)+3600*rush,speed:.9+.14*alpine+.26*rush},
-  spruce:{gain:.45*trees},valley:{gain:.43*valley,pan:bearing*.35,cutoff:2900},
-  bell:{gain:.35*valley,pan:bearing},ice:{gain:.62*ice,pan:icePan*.74},
+  spruce:{gain:.45*trees},valley:{gain:.43*valley*(1-.65*arve.gain),pan:bearing*.35,cutoff:2900},
+  bell:{gain:.35*valley,pan:bearing},ice:{gain:.62*ice,pan:icePan*.74,reflect:()=>iceReturn(eye,height),bearingTo},
   drive:motor,rollers:roller,wire,haul,bullwheel,rack,edges:edge,steps:step,brake
  }
 }

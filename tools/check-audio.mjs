@@ -3,8 +3,8 @@ import {readFileSync,statSync,readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import {trafficMix,treadNoise} from '../trafficAudio.js'
-import {landscape,midiLines} from '../acoustics.js'
-import {joinLoop,loops,passPlayer} from '../soundscape.js'
+import {landscape,midiLines,iceReturn} from '../acoustics.js'
+import {joinLoop,loops,passPlayer,contactSide} from '../soundscape.js'
 import {passage,leadTime,wheelTrain,wheelOffset,wheelCount} from '../sheaves.js'
 import {liftPath} from '../lifts.js'
 import {regions} from '../valley.js'
@@ -100,6 +100,48 @@ for(const own of [false,true]){
  assert.equal(walking.edges.gain,0)
  validate(walking)
 }
+// Across the surveyed bridge just upstream of the Arve preset.
+const river=x=>listen([x,1041,-3811],{height:()=>1036}).arve
+assert.ok(river(-73).gain>.7&&river(-118).pan>.4&&river(-31).pan<-.4)
+assert.ok(river(-118).cutoff<river(-73).cutoff)
+assert.equal(listen([-73,1255,-3811],{height:()=>1036}).arve.gain,0)
+assert.equal(listen(ridge).arve.gain,0)
+const canopy={width:1,height:1,data:[200,0,0,0]}
+assert.ok(trees.finch.gain>.2)
+const perch=trees.finch.perches[0]
+assert.ok(trees.finch.locate(perch).pan<0)
+assert.ok(listen(low,{canopy,rx:-1}).finch.locate(perch).pan>0)
+assert.equal(listen(low,{canopy,night:1}).finch.gain,0)
+assert.equal(listen(low,{canopy,ground:1290}).finch.gain,0)
+assert.equal(open.finch.gain,0)
+const eye={x:0,y:3700,z:0}
+assert.equal(iceReturn(eye,()=>3620),undefined)
+const wall=iceReturn(eye,x=>x>=110?3850:3650)
+assert.ok(wall.x>0&&wall.delay===230/338&&wall.gain>0&&wall.gain<.4)
+const stride=(phase,kind='boot',elapsed=phase/2,still=false)=>listen(low,{still,rider:{
+ own:true,speed:1,skid:0,lean:0,x:0,z:0,tour:{phase:phase*Math.PI,kind,elapsed,go:1}}})
+assert.equal(stride(.5).steps.gain,0)
+assert.equal(stride(.5,'boot',.25,true).contacts.gain,0)
+assert.equal(stride(.5,'stand').contacts.gain,0)
+for(const kind of ['boot','skin'])for(const rate of [1,1.5,2]){
+ let prev,events=[]
+ for(let i=0;i<120;i++){
+  const t=i*.05*rate
+  const next=stride(t,kind,t).contacts
+  const side=contactSide(prev,next)
+  if(side)events.push(side)
+  prev=next
+ }
+ assert.equal(events.length,6*rate)
+ assert.ok(events.every((v,i)=>v===(i%2?1:-1)*(kind==='boot'?1:-1)))
+}
+const last=stride(.4).contacts
+assert.equal(contactSide(last,stride(.65,'boot',8).contacts),0)
+assert.equal(contactSide(last,stride(.65,'boot',.1).contacts),0)
+assert.equal(contactSide(last,stride(.65,'skin').contacts),0)
+const push=phase=>({kind:'push',phase,gain:.45})
+assert.deepEqual([1,.07,.2,.29,.8,1,.22].map((p,i,a)=>contactSide(i&&push(a[i-1]),push(p))),[0,0,1,0,0,0,1])
+console.log('Arve, daylight perches, ice reflections, boot and pole contacts passed')
 let lifts=0,chairs=0,towers=0
 function checkWheels(l,x,z,w){
  const sector={x,z,w,amount:1,scene:{paths:[l]}}
@@ -174,7 +216,7 @@ for(const key of ['drive','rollers','wire'])assert.ok(flight.some(m=>m[key].gain
 
 // Check the shipped files after MP3 decoding and resampling. At the wrap
 // the very first loop sample should follow the last sample, per channel.
-const tracks=[...Object.keys(loops),'grip','ice','bell','brake','sheaves','buttons']
+const tracks=[...Object.keys(loops),'grip','ice','bell','brake','sheaves','buttons','finch','contacts']
 assert.deepEqual(readdirSync(asset('sound')).filter(s=>!s.startsWith('.')).sort(),tracks.map(s=>s+'.mp3').sort())
 let bytes=0
 for(const name of tracks){
@@ -186,6 +228,16 @@ for(const name of tracks){
  let sum=0,peak=0
  for(const x of pcm){sum+=x*x;peak=Math.max(peak,Math.abs(x))}
  assert.ok(peak<1&&Math.sqrt(sum/pcm.length)>.023,name+' levels')
+ if(name==='contacts'||name==='finch'){
+  const n=name==='contacts'?hz:2*hz
+  assert.equal(pcm.length,n*(name==='contacts'?7:4))
+  for(let i=0;i<pcm.length;i+=n){
+   const clip=pcm.subarray(i,i+n)
+   assert.ok(clip.some(x=>Math.abs(x)>.1))
+   assert.ok(clip.subarray(0,32).every(x=>Math.abs(x)<.005))
+   assert.ok(clip.subarray(-32).every(x=>Math.abs(x)<.005))
+  }
+ }
  if(name==='sheaves')checkSheet(Float32Array.from({length:pcm.length/2},(_,i)=>pcm[2*i]),hz)
  if(!loops[name])continue
  const channels=[0,1].map(j=>Float32Array.from({length:pcm.length/2},(_,i)=>pcm[i*2+j]))
@@ -238,6 +290,7 @@ function checkSheet(samples,hz){
 }
 const towBytes=['bullwheel','buttons'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
 const roadBytes=['car','truck'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
-assert.ok(bytes-towBytes-roadBytes<1300000&&towBytes<170000&&roadBytes<160000)
+const mountainBytes=['arve','finch','contacts'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
+assert.ok(bytes-towBytes-roadBytes-mountainBytes<1300000&&towBytes<170000&&roadBytes<160000&&mountainBytes<145000)
 console.log(lifts*2+' lift stations, three Midi towers, '+flight.length+' flight frames, wind shelter, canopy, ice, villages and ski turns passed')
 console.log(tracks.length+' decoded tracks, '+Object.keys(loops).length+' continuous loop joins, '+bytes+' bytes')

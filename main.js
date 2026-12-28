@@ -1443,7 +1443,7 @@ if(debug)document.body.insertAdjacentHTML('beforeend','<output id="metrics" styl
 // A trackpad can send several events before the display presents one image.
 let highLines=[]
 const sound=soundControl(draw,()=>({
- height,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
+ height,night:sky24.night,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
  traffic:vehicles.traffic,enclosure:touring&&filmKind===roadFilm.kind?T.MathUtils.smoothstep(progress,392,395):0,
  high:highLines,rail:trains.rail,still:still.matches,compact:profile.compact,rider:crowd.rider
 }))

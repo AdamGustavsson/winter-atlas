@@ -26,7 +26,12 @@ https://creativecommons.org/publicdomain/zero/1.0/
 Edited, filtered and rearranged for haul.mp3 and sheaves.mp3.
 
 The field recordings are references for the mechanisms. The sounds do not
-document individual installations. Other effects were generated with OpenAI Sound.
+document individual installations. The rack railway sound
+is synthesized in the viewer. Other effects were generated with OpenAI Sound.
+
+The Arve, finch calls, boots and pole plants are illustrative effects.
+The generated clips were filtered, mixed down to mono and adjusted in level.
+Individual calls and impacts were cut and faded for playback in the scene.
 
 Route Blanche
 The petrol car and diesel truck engine effects were generated with OpenAI
