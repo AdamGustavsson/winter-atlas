@@ -13,4 +13,4 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 Open http://127.0.0.1:8000/ in a WebGL2 browser. Include the affected view links and test results in your pull request. Commit the rebuilt dist/app.js with changes to the viewer. For terrain or route changes also run `python3 tools/check.py` with NumPy, Pillow and SciPy installed.
 
-Everything in dist is intended for public access. Keep credentials and private files out of it. Include source credits for new assets. Publishing to Cloudflare Pages is a separate maintainer step after merging.
+Everything in dist is intended for public access. Keep credentials and private files out of it. Include source credits for new assets. Only the owner can trigger publication by merging a PR into main. Contributors need no Cloudflare access.

@@ -1,0 +1,111 @@
+name: Publish Winter Atlas
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  authorize:
+    if: >-
+      github.repository_id == '1515056052' &&
+      github.actor_id == '6417982' &&
+      github.triggering_actor == 'AdamGustavsson' &&
+      !github.event.forced
+    runs-on: ubuntu-latest
+    outputs:
+      approved: ${{ steps.merge.outputs.approved }}
+    steps:
+      - name: Confirm the owner merged this exact commit into main
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          number=$(gh api "$repo/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg sha "$GITHUB_SHA" 'map(select(.base.ref == "main" and .merged_at and .merge_commit_sha == $sha))[0].number // empty')
+          if [[ -z "$number" ]]; then
+            echo "No matching merged PR. Skipping publication."
+            exit 0
+          fi
+          gh api "$repo/pulls/$number" | jq -e --arg sha "$GITHUB_SHA" '
+            .merged and .merged_by.id == 6417982 and
+            .base.repo.id == 1515056052 and .base.ref == "main" and
+            .merge_commit_sha == $sha'
+          echo 'approved=true' >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: authorize
+    if: needs.authorize.outputs.approved == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build
+      - run: git diff --exit-code -- dist
+      - run: npm test
+
+  publish:
+    needs: verify
+    if: github.triggering_actor == 'AdamGustavsson'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://mont-blanc-winter-atlas.pages.dev/
+    concurrency:
+      group: cloudflare-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: /dist/
+          sparse-checkout-cone-mode: false
+      - name: Stage static files only
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          test -f dist/app.js
+          test -z "$(find dist -type l -print -quit)"
+          test ! -e dist/_worker.js
+          mv dist "$RUNNER_TEMP/atlas-site"
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --prefix ./publisher wrangler@4.177.0
+      - name: Check that the release is still current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+      - name: Upload to Cloudflare Pages
+        working-directory: ${{ runner.temp }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production account ID}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing production Pages token}"
+          ./publisher/node_modules/.bin/wrangler pages deploy atlas-site \
+            --project-name mont-blanc-winter-atlas --branch main --commit-hash "$GITHUB_SHA"
+      - name: Check the public build
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          for file in index.html app.js; do
+            for attempt in {1..12}; do
+              if curl -fsSL --max-time 30 "https://mont-blanc-winter-atlas.pages.dev/${file%index.html}?rev=$GITHUB_SHA" | cmp -s "atlas-site/$file" -; then
+                break
+              fi
+              if [[ "$attempt" == 12 ]]; then exit 1; fi
+              sleep 5
+            done
+          done

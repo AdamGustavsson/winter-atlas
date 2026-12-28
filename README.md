@@ -28,6 +28,14 @@ The build bundles `main.js` into `dist/app.js`. It reuses the checked-in terrain
 
 Fork [Winter Atlas](https://github.com/AdamGustavsson/winter-atlas), create a branch in your fork and open a pull request against `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the build and review process. Only the maintainer publishes the public site.
 
+## Production releases
+
+[Publish Winter Atlas](https://github.com/AdamGustavsson/winter-atlas/actions/workflows/pages.yml) checks each update to `main` against GitHub’s merged PR record. Only a merge by [Adam Gustavsson](https://github.com/AdamGustavsson) can publish. Direct pushes, open PRs and forks cannot deploy through this workflow.
+
+The workflow rebuilds the viewer, checks that the committed bundle matches and runs the tour tests. A separate runner uploads only the committed `dist/` directory to Cloudflare Pages and compares the live HTML and JavaScript with that commit. The `production` environment is limited to `main` and holds `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Never commit these credentials.
+
+Before merging, review all changes to workflows, dependencies and public files. To retry a failed deployment, the owner can rerun **all jobs** for the latest merged commit. Older commits cannot replace a newer release.
+
 ## License and credits
 
 Copyright © 2026 Adam Gustavsson. The original viewer code and build scripts are licensed under the [GNU General Public License version 3 only](LICENSE) (GPL-3.0-only), without warranty. The bundled viewer includes [Three.js under MIT](dist/three-license.txt).
