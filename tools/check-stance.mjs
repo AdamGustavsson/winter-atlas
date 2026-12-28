@@ -143,3 +143,66 @@ function checkPasses(runs,h,stations,run,solid,clear){
 }
 check('brevent','Accès Flégère',37,45,46)
 check('montets','Chamois',5,20,18)
+
+// Exercise the close skier independently of camera, route and random spray.
+// Recover both hip sockets from the top rings of the two trouser legs.
+{
+ let grade=0,cross=0
+ const snow=(x,z)=>-grade*z-cross*x
+ const model=skier({scene:new T.Scene(),u,extra:{},air:'',snow})
+ const at=(name,y=0)=>new T.Vector3(0,y,0).applyMatrix4(model.parts[name].matrix)
+ const hip=k=>{
+  const p=model.parts['leg'+k].geometry.attributes.position
+  return new T.Vector3().fromBufferAttribute(p,0).lerp(new T.Vector3().fromBufferAttribute(p,12),.5)
+ }
+ const pose=(t,lean,speed,extra={})=>model.update({x:0,z:speed*t,yaw:0,gaze:0,dip:.35,stroke:1,
+  own:false,lean,speed,...extra},new T.Vector3(0,3,-4),1,t)
+ let minExtension=1,minClearance=1
+ for(grade of [0,.32,.6,.9])for(cross of [-.6,-.3,0,.3,.6]){
+  for(const sign of [-1,1])for(const flex of [-.8,0,.8]){
+   model.update(null)
+   pose(0,sign*.65,12,{flex,woman:sign<0})
+   const centre=hip(1).lerp(hip(-1),.5),legs={}
+   for(const k of [-1,1]){
+    const socket=hip(k).sub(centre).add(at('hips'))
+    const ankle=at('cuff'+k),knee=at('cuff'+k,.43)
+    assert(Math.abs(knee.distanceTo(socket)-.45)<.0001,'stretched thigh')
+    legs[k]=ankle.distanceTo(socket)
+    const tip=at('pole'+k,-1.1),hand=at('hand'+k)
+    assert(hand.distanceTo(at('pole'+k))<.0001&&Math.abs(tip.distanceTo(hand)-1.1)<.0001)
+    assert(tip.y>=snow(tip.x,tip.z),'trailing pole buried')
+    const shaft=new T.Line3(hand,tip)
+    for(let i=0;i<=10;i++){
+     const p=ankle.clone().lerp(knee,i/10)
+     minClearance=Math.min(minClearance,shaft.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p))
+    }
+   }
+   minExtension=Math.min(minExtension,legs[sign]-legs[-sign])
+   if(!cross){
+    assert(at('hips').x*sign<-.35,'hips must move inside the arc')
+    assert(at('hand'+sign).z>at('hand'+(-sign)).z,'outside hand drives forward')
+   }
+  }
+ }
+ assert(minExtension>.04&&minClearance>.13,'leg loading or pole clearance')
+ grade=.32;cross=0
+ // Link two turns. The new inside pole catches briefly at the release,
+ // then lifts. At speed both baskets should stay clear throughout.
+ for(const speed of [8,20]){
+  model.update(null)
+  const touches=[],last={}
+  for(let i=0;i<=144;i++){
+   const t=i/60
+   pose(t,.64*Math.sin(t*Math.PI),speed,{tuck:speed>15?1:0})
+   for(const k of [-1,1]){
+    const tip=at('pole'+k,-1.1).add(model.group.position)
+    const gap=tip.y-snow(tip.x,tip.z)
+    if(speed>15)assert(gap>.06,'fast skier stabbing the snow')
+    if(gap<.01&&last[k]?.distanceTo(tip)<.001&&touches.at(-1)!==k)touches.push(k)
+    last[k]=tip
+   }
+  }
+  assert.deepEqual(touches,speed===8?[1,-1]:[])
+ }
+ console.log({minExtension,minClearance})
+}
