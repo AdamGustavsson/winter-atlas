@@ -546,7 +546,13 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   }
   // Sink back between the heels, transfer weight onto the snow, extend the
   // boots. Coming up, rock the shoulders over the knees before straightening.
-  hip.addScaledVector(U,-.772*sit).addScaledVector(F,-.27*sit-.14*brace)
+  if(sit||brace){
+   // The seat is uphill of the boots. Follow the snow under the hips
+   // and shorten the reach on steep slopes to keep both knees bent.
+   const back=lerp(.27,.115,S(fall,.15,.8))
+   hip.addScaledVector(F,-back*sit-.14*brace*(1-sit))
+   hip.y+=sit*(snowAt(r.x+hip.x,r.z+hip.z)-ground-.772)
+  }
   const twist=sum([L,.55],[E,.45]).normalize(),pelvis=sum([twist,Math.cos(lean*.5)],[U,Math.sin(lean*.5)],[F,.13*swing]).normalize()
   const bow=lerp(Math.max(0,-fall),.32,wall)
   const bend=blend(.62+1.5*tuck+.16*loaded+.12*flex,.16+.3*bow,.24+.35*bow,.03,1.75)

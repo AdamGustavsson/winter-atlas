@@ -157,8 +157,11 @@ function pose(kind){
   const p=torso(m,.44,-.06,.17)
   m.soft(PACK,0,.16,-.1,.5,.3,.34,.09)
   for(const s of signs){
-   m.thigh([s*.1,.43,-.02],[s*.16,.5,.4],.105,.082);m.limb(LEGS,[s*.16,.5,.4],[s*.17,.22,.5],.08,.07)
-   m.limb(dark,[s*.17,.3,.47],[s*.17,.12,.53],.07,.068);m.soft(dark,s*.17,.08,.58,.115,.14,.31,.045)
+   const knee=[0,0,.4,0],foot=[0,0,1,0]
+   m.thigh([s*.1,.43,-.02],[s*.16,.5,.4],.105,.082,rest0,knee)
+   m.limb(LEGS,[s*.16,.5,.4],[s*.17,.22,.5],.08,.07,knee,foot)
+   m.limb(dark,[s*.17,.3,.47],[s*.17,.12,.53],.07,.068,foot)
+   m.soft(dark,s*.17,.08,.58,.115,.14,.31,.045,[0,0,0],foot)
    const eat=s>0?[0,0,0,1]:rest0,half=s>0?[0,0,0,.35]:rest0,hand=[s*.13,.67,.34],[Y,Z]=p(.46,.02)
    m.limb(COAT,[s*.2,Y,Z],[s*.29,.66,.1],.068,.056,rest0,half);m.limb(COAT,[s*.29,.66,.1],hand,.055,.046,half,eat)
    m.ball(skin,...hand,.045,.045,.05,eat)
@@ -530,6 +533,23 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   const t=S(D/(w*boost),1.62,3.04),near=w<=50?surface(x,z,wind):lattice(w/64)
   return t>0&&w>25?lerp(near,lattice(w/32),t):near
  }
+ // The distant skyline can be uphill at the exact spot where someone
+ // stops. Use the close snow surface, independent of camera distance.
+ function seatAt(x,z,view){
+  const h=(dx,dz)=>surface(x+dx,z+dz,1)
+  const dx=h(-.5,0)-h(.5,0),dz=h(0,-.5)-h(0,.5)
+  const yaw=Math.hypot(dx,dz)>.025?Math.atan2(dx,dz):view
+  const X=Math.sin(yaw),Z=Math.cos(yaw),bed=(d,k=0)=>h(X*d+Z*k,Z*d-X*k)
+  // At a crest the fall line can be ambiguous. Check the actual seat,
+  // both boots and the ground beyond them. Stand on a ledge or steep lip.
+  const level=bed(0),drop=level-bed(1)
+  if(!(drop>.015&&drop<1&&bed(-.2)>=level-.01))return null
+  for(const k of signs){
+   const foot=bed(.42+k*.066,k*.203)
+   if(!(foot<level&&level-foot<.5))return null
+  }
+  return {yaw,drop}
+ }
  const d=new V()
  // Is the mountain between this person and the sun?
  function sunlit(x,y,z){
@@ -696,11 +716,17 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    // takes a few steps. Keep the same phase for the torso and boots.
    const half=Math.min(2.25,all*.1)
    let base=from,delta=wrap(to-from),turning=S(wait,all*.5-half,all*.5+half)
+   let seat=null
    if(next.view!==undefined){
+    if(one.k!==0&&!next.night){
+     if(one.stop?.next!==next||one.stop.rev!==revision)one.stop={next,rev:revision,seat:seatAt(o.x,o.z,next.view)}
+     seat=one.stop.seat
+    }
+    const facing=seat?.yaw??next.view
     if(wait<all*.5){
-     delta=wrap(next.view-from);turning=S(wait,part,part+4.5)
+     delta=wrap(facing-from);turning=S(wait,part,part+4.5)
     }else{
-     base=next.view;delta=wrap(to-base);turning=1-S(all-part-wait,.5,5)
+     base=facing;delta=wrap(to-base);turning=1-S(all-part-wait,.5,5)
     }
     if(wait<all-part){o.view=next.view;o.side=next.side}
     o.rest=wait>=part&&wait<all-part
@@ -713,7 +739,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    // Give each person their own timing. Keep the parked kit in a fixed
    // compass direction while they turn to face the view.
    o.pause={wait,remaining:all-wait,part,from:s.kind,to:next.kind,seed:one.k,gathered:wait-(2-one.k)*s.gap,
-    rack:next.view??(from+.5*wrap(to-from)),seat:o.rest&&!o.night&&one.k!==0}
+    rack:seat?.yaw??next.view??(from+.5*wrap(to-from)),seat:o.rest&&!!seat}
    if(turning>0&&turning<1&&Math.abs(delta)>.14)o.pause.pivot={base,delta,turning}
    if(next.kind==='rope'&&all-wait<1.6)o.pause.line={stretch:next,d:0}
    if(s.kind==='rope'&&wait<1.6)o.pause.line={stretch:s,d:s.L}
@@ -742,7 +768,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
  // The flattest patch near a hut, a lake or a pass.
  function settle(p){
   let best=Infinity
-  p.at=[p.x,p.z]
+  p.at=[p.x,p.z];p.places=[]
   for(let r=p.clear;r<p.clear+90;r+=5)for(let k=0;k<14;k++){
    const A=k/14*Math.PI*2,x=p.x+Math.sin(A)*r,z=p.z+Math.cos(A)*r,h=height(x,z);let rough=0
    for(let j=0;j<8;j++)for(const R of [1.6,3.2])rough=Math.max(rough,Math.abs(height(x+Math.sin(j*.785)*R,z+Math.cos(j*.785)*R)-h)/(R*.6+1))
@@ -769,7 +795,10 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   for(let k=0;k<p.seats;k++){
    const A=p.turn+k/p.seats*Math.PI*1.5,sit=k<p.seats-1,r=sit?1.25:1.5
    const x=X+Math.sin(A)*r,z=Z+Math.cos(A)*r,outfit=k===p.seats-1?guideOutfit:(p.seed+k*(p.seed%2?1:casual-1))%casual
-   show(p.harness,sit?'sit':'stand',x,snow(x,z,eye),z,A+Math.PI+.25*Math.sin(k*4+p.turn),0,0,time*1.7+k*2.6+p.turn,outfit,lit)
+   const view=A+Math.PI+.25*Math.sin(k*4+p.turn)
+   if(!(k in p.places))p.places[k]=sit?seatAt(x,z,view):null
+   const seat=p.places[k]
+   show(p.harness,seat?'sit':'stand',x,snow(x,z,eye),z,seat?.yaw??view,0,0,time*1.7+k*2.6+p.turn,outfit,lit,-(seat?.drop??0))
    const B=A+.12,s=x+Math.sin(B)*1.45,t=z+Math.cos(B)*1.45
    show(p.harness,'kit',s,snow(s,t,eye),t,A+k,0,.06*Math.sin(k*5),0,outfit,lit)
   }

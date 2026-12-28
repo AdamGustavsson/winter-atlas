@@ -390,3 +390,21 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
   }
  }
 }
+
+// Picnic guests face down the local slope even on opposite sides of the
+// group. With no downhill foothold they remain standing.
+{
+ const camera=new T.PerspectiveCamera()
+ for(const grade of [.28,0,1.3]){
+  const hill=tourers({scene:new T.Scene(),camera,u,extra:{},air:'',height:(x,z)=>1000-grade*x,
+   lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[0],lunch:[[0,0]]}],draw(){}})
+  camera.position.set(0,1003,10)
+  hill.update(()=>true,10)
+  const {sit}=hill.meshes
+  assert.equal(sit.count,grade===.28?hill.picnics[0].seats-1:0)
+  for(let i=0;i<sit.count;i++){
+   const m=new T.Matrix4();sit.getMatrixAt(i,m)
+   assert.ok(new T.Vector3(0,0,1).transformDirection(m).x>.99)
+  }
+ }
+}
