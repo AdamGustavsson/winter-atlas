@@ -197,7 +197,7 @@ function channel(path){
  const length=curve.getLength()
  return {length,sample(d){
   const u=min(1,max(0,d/length)),p=curve.getPointAt(u),a=curve.getTangentAt(u)
-  return {...p,a:Math.atan2(a.z,a.x),slope:Math.asin(a.y)}
+  return {...p,speed:5,a:Math.atan2(a.z,a.x),slope:Math.asin(a.y)}
  }}
 }
 const fan=channel(inbound),bypass=channel(outbound)
@@ -221,6 +221,7 @@ export function trafficPose(time,returning,outer){
   p.x+=blend*(s-757-p.x)
   p.z+=blend*(-821+side*1.82-p.z)
   p.a*=1-blend
+  p.depth=s;p.speed=18
   if(returning){p.a+=PI;p.slope*=-1}
   return p
  }
@@ -237,10 +238,12 @@ export function trafficPose(time,returning,outer){
    m.z+=f*(start.z+23*t*sin(start.a)-m.z)
    m.a+=f*Math.atan2(side*sin(start.a-m.a),side*cos(start.a-m.a))
   }
+  m.speed=23
   return m
  }
  if(t>=entry)return returning?bypass.sample((last-t)*5):fan.sample((t-entry)*5)
  const d=t*12,p=climb.sample(d,side*1.95)
+ p.speed=12
  const f=T.MathUtils.smoothstep(d,D-48,D),target=returning?bypass.sample(bypass.length):fan.sample(0)
  const end=climb.sample(D,side*1.95)
  for(const key of ['x','y','z'])p[key]+=f*(target[key]-end[key])
@@ -295,7 +298,9 @@ export function motorway(scene,camera,u,extra){
   m.position.set(x,plazaHeight(x)+.021*max(0,x+757),z);m.rotation.set(0,-a,x<-806?.073*cos(a):0,'YXZ')
   cars.push({m,k,parked:true})
  }
- return (time,still,underground)=>{
+ const traffic=[]
+ function update(time,still,underground){
+  traffic.length=0
   inside(underground)
   let awake=false
   for(const {mesh,center,geometry:g} of pieces){
@@ -305,11 +310,16 @@ export function motorway(scene,camera,u,extra){
   }
   const eye=camera.position
   const nearby=underground||eye.y<2430&&eye.x<450&&eye.z>-4950&&eye.z<1540
-  for(const {m,k,offset,returning,outer,parked} of cars){
+  for(const car of cars){
+   const {m,k,offset,returning,outer,parked}=car
    if(!nearby){m.visible=false;continue}
    if(!parked){
     const p=trafficPose((still?0:time)+offset,returning,outer)
     orientVehicle(m,p)
+    if(!still&&m.position.distanceToSquared(eye)<360**2){
+     car.pose=p
+     traffic.push(car)
+    }
    }
    const d=m.position.distanceTo(camera.position)
    m.visible=d<(underground?420:1020)
@@ -318,4 +328,5 @@ export function motorway(scene,camera,u,extra){
   }
   return awake
  }
+ return {update,traffic}
 }

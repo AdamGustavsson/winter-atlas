@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,statSync,readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
+import {trafficMix,treadNoise} from '../trafficAudio.js'
 import {landscape,midiLines} from '../acoustics.js'
 import {joinLoop,loops,passPlayer} from '../soundscape.js'
 import {passage,leadTime,wheelTrain,wheelOffset,wheelCount} from '../sheaves.js'
@@ -19,6 +20,35 @@ function validate(mix){
   assert.ok((v.speed??1)>0&&(v.speed??1)<2,name+' pitch')
   assert.ok((v.cutoff??1)>0,name+' filter')
  }
+}
+// Pass by the listener in both directions. Engine pitch and tyre noise
+// follow different curves and the listener can be moving too.
+const source=(x,k=0,speed=23,a=0,depth=0)=>({k,pose:{x,y:1000,z:2,a,slope:0,speed,depth}})
+const traffic=(cars,enclosure=0,vx=0,rx=1)=>trafficMix(cars,{x:0,y:1002,z:0},rx,0,enclosure,{x:vx,y:0,z:0})
+const [arrive,leave]=[-18,18].map(x=>traffic([source(x)]).passes[0])
+assert.ok(arrive.pan<0&&leave.pan>0&&arrive.speed>leave.speed&&arrive.roll>leave.roll)
+assert.equal(traffic([source(-18)],0,0,-1).passes[0].pan,-arrive.pan)
+assert.ok(traffic([source(-18,0,23,Math.PI)]).passes[0].speed<arrive.speed)
+assert.equal(traffic([source(-18)],0,23).passes[0].speed,traffic([source(18)],0,23).passes[0].speed)
+const toll=traffic([source(-18,0,5)]).passes[0]
+assert.ok(toll.tread<arrive.tread*.2&&toll.speed<arrive.speed)
+const lorry=traffic([source(-18,8)]).passes[0]
+assert.ok(lorry.engine==='truck'&&arrive.engine==='car'&&lorry.gain>arrive.gain)
+assert.ok(traffic([source(-150)]).gain<arrive.gain*.25)
+assert.equal(traffic([source(400)]).gain,0)
+const bore=source(-18,7,18,0,420)
+assert.equal(traffic([bore]).gain,0)
+assert.ok(traffic([bore],1).gain>.5)
+assert.equal(traffic([]).passes.length,0)
+const crowd=Array.from({length:18},(_,k)=>source(90-5*k,k%10))
+const busy=traffic(crowd)
+assert.equal(busy.passes.length,6)
+assert.equal(busy.passes[0].id,crowd.at(-1))
+assert.ok(busy.passes.reduce((s,p)=>s+p.gain**2+.46*p.tread**2,0)<1.07)
+for(const hz of [44100,48000]){
+ const tread=treadNoise(hz)
+ assert.ok(tread.every(x=>Number.isFinite(x)&&Math.abs(x)<.75))
+ assert.ok(Math.sqrt(tread.reduce((s,x)=>s+x*x,0)/tread.length)>.03)
 }
 const ridge=[0,3700,0],low=[0,1400,0]
 const open=listen(ridge),lee=listen(ridge,{height:()=>4050})
@@ -207,6 +237,7 @@ function checkSheet(samples,hz){
  }
 }
 const towBytes=['bullwheel','buttons'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
-assert.ok(bytes-towBytes<1300000&&towBytes<170000)
+const roadBytes=['car','truck'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
+assert.ok(bytes-towBytes-roadBytes<1300000&&towBytes<170000&&roadBytes<160000)
 console.log(lifts*2+' lift stations, three Midi towers, '+flight.length+' flight frames, wind shelter, canopy, ice, villages and ski turns passed')
 console.log(tracks.length+' decoded tracks, '+Object.keys(loops).length+' continuous loop joins, '+bytes+' bytes')

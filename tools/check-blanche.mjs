@@ -44,7 +44,7 @@ for(const reverse of [false,true])for(const outer of [false,true]){
  let last,wraps=0,worst=1
  for(let i=0;i<29000;i++){
   const p=trafficPose(i/20,reverse,outer)
-  assert.ok([p.x,p.y,p.z,p.a,p.slope].every(Number.isFinite))
+  assert.ok([p.x,p.y,p.z,p.a,p.slope,p.speed].every(Number.isFinite))
   if(last){
    const motion=xyz(p).sub(xyz(last)),step=motion.length()
    if(step>12000)wraps++

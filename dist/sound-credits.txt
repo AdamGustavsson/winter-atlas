@@ -27,3 +27,8 @@ Edited, filtered and rearranged for haul.mp3 and sheaves.mp3.
 
 The field recordings are references for the mechanisms. The sounds do not
 document individual installations. Other effects were generated with OpenAI Sound.
+
+Route Blanche
+The petrol car and diesel truck engine effects were generated with OpenAI
+Sound. The edited mono loops are filtered, levelled and crossfaded by the
+player. Tyre noise and tunnel reflections are synthesized in the atlas.

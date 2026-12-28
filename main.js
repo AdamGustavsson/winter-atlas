@@ -1444,6 +1444,7 @@ if(debug)document.body.insertAdjacentHTML('beforeend','<output id="metrics" styl
 let highLines=[]
 const sound=soundControl(draw,()=>({
  height,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
+ traffic:vehicles.traffic,enclosure:touring&&filmKind===roadFilm.kind?T.MathUtils.smoothstep(progress,392,395):0,
  high:highLines,rail:trains.rail,still:still.matches,compact:profile.compact,rider:crowd.rider
 }))
 const still=matchMedia('(prefers-reduced-motion: reduce)')
@@ -1547,7 +1548,7 @@ function paint(now){
  const filmed=touring?tourRoute[filmKind]:undefined
  const ridgeView=location.hash==="#midi-z"&&!routeInputs.some(input=>input.checked)
  const walking=crowd.update(id=>filmed!==undefined?id===filmed:!resorts.active&&(ridgeView?id<3:routeInputs[id].checked),sceneTime)
- const movingCars=vehicles(sceneTime,still.matches,touring&&filmKind===roadFilm.kind&&progress>=394.6)
+ const movingCars=vehicles.update(sceneTime,still.matches,touring&&filmKind===roadFilm.kind&&progress>=394.6)
  const trainMotion=trains.update(sceneTime,touring?filmKind:'',progress,location.hash.slice(1),still.matches)
  const refresh=wasStreaming||streaming
  lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting||movingCars||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
