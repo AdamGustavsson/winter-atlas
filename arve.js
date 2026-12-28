@@ -45,3 +45,23 @@ vec3 current(vec3 base,vec2 p,float t,float pixel,float graze,float light){
  return mix(base,water,channel*(1.-smoothstep(.55,2.1,pixel)));
 }
 `
+
+// Project onto the drawn channel in the same rotated coordinates as the
+// shader. Each squared metre here represents half a square metre on the map.
+export function nearestArve(x,z,reach){
+ const s=z-x,t=z+x,span=reach*Math.SQRT2
+ if(s<centre[0][0]-span||s>centre.at(-1)[0]+span||t< -4800-span||t> -3200+span)return
+ let best=span*span,point
+ for(let i=1;i<centre.length;i++){
+  const [a,b]=centre[i-1],[c,d]=centre[i]
+  if(c<s-span)continue
+  if(a>s+span)break
+  const u=c-a,v=d-b,k=Math.max(0,Math.min(1,((s-a)*u+(t-b)*v)/(u*u+v*v)))
+  const along=a+k*u,across=b+k*v,r=(along-s)**2+(across-t)**2
+  if(r<best){
+   best=r
+   point={x:(across-along)/2,z:(across+along)/2}
+  }
+ }
+ return point
+}
