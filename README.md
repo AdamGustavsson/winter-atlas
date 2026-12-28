@@ -36,6 +36,10 @@ Anyone can [report a problem or suggest an improvement](https://github.com/AdamG
 
 See the [contribution guide](CONTRIBUTING.md) for commands, terrain checks and asset credits. Contributors need no Cloudflare access. Opening a PR does not run the release workflow or publish a preview.
 
+## Review a PR before merging
+
+Start with **Files changed** on GitHub. For a visual check, the committed `dist/` usually lets you skip installing packages. The viewer still runs contributor JavaScript. Follow the [isolated preview instructions](CONTRIBUTING.md#preview-an-external-pr) for code you do not trust.
+
 ## Production releases
 
 **Merging starts the checks. Publishing requires a separate approval from [Adam Gustavsson](https://github.com/AdamGustavsson).** This applies to every merge, including documentation changes.

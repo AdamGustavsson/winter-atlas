@@ -40,3 +40,29 @@ Review the diff, commit the intended files and push your branch with `git push -
 Describe the change, list the checks you ran and link any related issue. For visual changes, include an affected view such as [Midi Z](https://mont-blanc-winter-atlas.pages.dev/#midi-z) and before-and-after screenshots when useful. Push follow-up commits to the same branch to update the PR.
 
 No deployment credentials are needed. The [release workflow](README.md#production-releases) starts after the owner merges the PR. The owner then reviews and approves production separately.
+
+## Preview an external PR
+
+Review **Files changed** on GitHub first. Look at source changes, the bundled viewer, dependencies, install scripts and workflow edits. A documentation-only PR usually needs just a Markdown preview.
+
+For unfamiliar code, use a disposable VM with a clean browser inside it. Keep personal accounts, tokens, SSH agents and shared host folders out of the VM. Use a public clone without signing in. Replace `123` with the PR number and run these commands inside the VM.
+
+```sh
+PR=123
+git clone --depth 1 https://github.com/AdamGustavsson/winter-atlas.git
+cd winter-atlas
+git fetch --depth 1 origin "refs/pull/$PR/head"
+git switch --detach FETCH_HEAD
+git rev-parse HEAD
+git ls-files -s dist | grep '^120000 ' || true
+```
+
+Compare the commit ID with the latest commit on the PR. If the last command lists symbolic links, stop and inspect their targets before serving files. Disconnect the VM from the network for an offline preview. From the repository root, run
+
+```sh
+python3 -I -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+Open [the viewer](http://127.0.0.1:8000/) in the VM’s browser. Check the affected view with WebGL2 enabled. This previews the submitted bundle only. If the contributor changed source without rebuilding, the preview may be stale.
+
+For a source check, run the [build and tests](#check-the-viewer) in an isolated environment with package access. Installation and tests can execute contributor code. Run `git diff --exit-code -- dist` after rebuilding to check for differences. Recheck the commit ID before merging and review new commits if it changed. Discard the VM after testing.
