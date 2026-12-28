@@ -1,0 +1,2005 @@
+import {freeRun} from './freeride.js'
+import {winterRidge} from './winterRidge.js'
+import {bridges,underpasses} from './bridges.js'
+import {arveLight,packArve} from './arve.js'
+import {adaptive,deviceProfile} from './performance.js'
+import {skiValley,areaUniforms} from './valley.js'
+import {fieldOfView} from './liftView.js'
+import {station} from './station.js'
+import {soundControl} from './soundscape.js'
+import {midiLines} from './acoustics.js'
+import {sunlight,localLight} from './shadows.js'
+import {atlas} from './atlas.js'
+import {closeViews,detailFrame,tourForView} from './close.js'
+import * as T from 'three'
+import {Line2} from 'three/addons/lines/Line2.js'
+import {LineGeometry} from 'three/addons/lines/LineGeometry.js'
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js'
+import {clipmap, vertex} from './terrain.js'
+import {plant} from './trees.js'
+import {snowLight,flurry} from './snow.js'
+import {structures,buildings} from './village.js'
+import {tourers,puiseux} from './tourers.js'
+import {outing,labels as doings} from './outing.js'
+import {draw as drawSkis} from './skis.js'
+import {sunAim,sunTint,sunUp,sunWay,daylight,nightlight} from './daylight.js'
+import {initLanguage,put,pair,option,joinLabels,chapterLabel} from './i18n.js'
+
+initLanguage()
+const $=s=>document.querySelector(s), V=T.Vector3, clamp=T.MathUtils.clamp
+import {installMottets,trailHeight,trailShader} from './mottets.js'
+let grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layers=[],lines=[],loaded=0
+const debug=location.hostname==='127.0.0.1'&&['?stats','?stats=compact'].includes(location.search)
+const simulateSmall=debug&&location.search==='?stats=compact'
+const hints=simulateSmall?{cores:4,memory:4,coarse:true}:{cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData}
+let profile=deviceProfile(hints),quality
+async function start(){
+renderer=new T.WebGLRenderer({antialias:profile.msaa,canvas:$('#world'),alpha:false})
+const gl=renderer.getContext()
+const maxTexture=simulateSmall?4096:gl.getParameter(gl.MAX_TEXTURE_SIZE)
+profile=deviceProfile({...hints,maxTexture})
+quality=adaptive(profile)
+// Three.js checks vertex + fragment samplers against the per-stage limit; each stage stays within 16 here
+renderer.capabilities.maxTextures=renderer.getContext().getParameter(renderer.getContext().MAX_COMBINED_TEXTURE_IMAGE_UNITS)
+const loader=new T.TextureLoader()
+const files=['far.png','far.jpg','alps.png','alps.jpg','ice.png','ice.jpg','fissures.jpg','grain.jpg','survey.jpg','canopy.jpg','granite.jpg','aerial.jpg','micro.png','mn.jpg','sun.jpg','iceSun.jpg','powder.jpg','schist.jpg','blueice.jpg','streets.png','midi.png','midiN.jpg','midiC.jpg','alpine.jpg','line.png','lineN.jpg','lineC.jpg','val.png','valN.jpg','valC.jpg','folds.jpg','iceCast.jpg','drifts.jpg','glaze.jpg']
+files.push('west.png','westN.jpg','westSun.jpg','westC.jpg','dent.png','dentN.jpg','dentC.jpg','face.png','faceS.jpg','hut.png','hutN.jpg','summit.png','summitN.jpg','summitC.jpg','farSun.jpg','ensaN.jpg','traverseN.jpg','hotelN.jpg','ensa-nor_gl.jpg','ensa-ao.jpg','ensa-disp.jpg','passonN.jpg','rognonN.jpg','tourglacierN.jpg','argentiereN.jpg','argentiereUpperN.jpg','argentiereDepth.jpg')
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
+function pixels(t,scale=1){
+ const w=t.image.width/scale,h=t.image.height/scale
+ canvas.width=w;canvas.height=h
+ ctx.drawImage(t.image,0,0,w,h)
+ const data=ctx.getImageData(0,0,w,h).data
+ canvas.width=1;canvas.height=1
+ return data
+}
+// Extract large single-channel rasters a strip at a time. Avoid holding
+// two additional 100 MB RGBA surfaces just to retain one 25 MB channel.
+function channel(t,scale=1){
+ const w=t.image.width/scale,h=t.image.height/scale
+ const data=new Uint8Array(w*h)
+ canvas.width=w;canvas.height=512
+ for(let y=0;y<h;y+=512){
+  const n=Math.min(512,h-y)
+  ctx.drawImage(t.image,0,y*scale,w*scale,n*scale,0,0,w,n)
+  const strip=ctx.getImageData(0,0,w,n).data
+  for(let i=0;i<strip.length;i+=4)data[y*w+(i>>2)]=strip[i]
+ }
+ canvas.width=1;canvas.height=1
+ return data
+}
+async function texture(f){
+ let t
+ const path=/^(micro|mn|folds|iceCast|fissures)\./.test(f)?f+'?v=winter-ice':/^(midi|west)[CN]?(Sun)?\.(png|jpg)$|^survey\.jpg$/.test(f)?f+'?v=winterZ':/^(dent|ice|far)\.png$/.test(f)?f+'?v=wall2':f
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   t=await loader.loadAsync(attempt?path+(path.includes('?')?'&':'?')+'retry='+attempt:path)
+   break
+  }catch{
+   if(attempt===2)throw Error('Could not read '+f+'. Reload to try again.')
+   await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)))
+  }
+ }
+ t.flipY=false
+ const {width:w,height:h}=t.image
+ if(f.endsWith('.png') && f!=='streets.png'){
+  const dat=pixels(t)
+  t.h=new Uint16Array(w*h)
+  for(let i=0;i<t.h.length;i++)t.h[i]=dat[i*4]*256+dat[i*4+1]+(f==='dent.png'?dat[i*4+2]*5:0)
+  t.generateMipmaps=false;t.minFilter=T.LinearFilter
+ }
+ if(f==='survey.jpg'||f==='aerial.jpg'){
+  const scale=f==='aerial.jpg'&&profile.compact?2:1
+  const data=channel(t,scale)
+  t.dispose()
+  if(f==='survey.jpg')corrections=data
+  if(f==='survey.jpg'&&h>maxTexture){
+   // Pair adjacent rows in RG on hardware limited to 4096. Keep every
+   // elevation correction, including the ones used by CPU height tests.
+   const pairs=new Uint8Array(w*h)
+   for(let y=0;y<h;y+=2)for(let x=0;x<w;x++){
+    pairs[y*w+2*x]=data[y*w+x];pairs[y*w+2*x+1]=data[y*w+w+x]
+   }
+   t=new T.DataTexture(pairs,w,h/2,T.RGFormat)
+  }else t=new T.DataTexture(data,w/scale,h/scale,T.RedFormat)
+  t.magFilter=T.LinearFilter
+  t.generateMipmaps=f==='aerial.jpg'
+  t.minFilter=t.generateMipmaps?T.LinearMipmapLinearFilter:T.LinearFilter
+  t.needsUpdate=true
+ }
+ $('#bar').style.width=++loaded*100/files.length+'%'
+ return t
+}
+const fetchBinary=async f=>{
+ const response=await fetch(f)
+ if(!response.ok)throw Error('Missing '+f)
+ if(f.endsWith('.dat'))return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ return response.arrayBuffer()
+}
+// Limit concurrent large image decodes to avoid exhausting image memory.
+async function loadTerrain(){
+ const result=[]
+ let index=0
+ async function worker(){
+  while(index<files.length){
+   const k=index++
+   result[k]=await texture(files[k])
+  }
+ }
+ await Promise.all(Array.from({length:profile.decoding},worker))
+ return result
+}
+const [[far,fn,alps,an,ice,ic,fract,grain,survey,canopy,granite,aerial,micro,mn,sunMap,iceSun,powder,schist,blueice,streets,midi,midiN,midiC,alpine,line,lineN,lineC,val,valN,valC,folds,iceCast,drifts,glaze,west,westN,westSun,westC,dent,dentN,dentC,wallMap,wallSun,hut,hutN,crown,crownN,crownC,farSun,ensaN,traverseN,hotelN,wallNormal,wallAO,wallHeight,passonN,rognonN,tourglacierN,argN,argUpperN,argDepth],routes,trees,village,cells,descents,tower,ridges,periades,mulets,tours,down,breventLines,passon,exitLegs,exitSheet]=await Promise.all([
+ loadTerrain(),fetch('lines.json?v=classic-bend1').then(r=>r.json()),fetchBinary('trees.bin'),fetchBinary('village.dat'),fetch('village.json').then(r=>r.json()),fetch('west.json?v=winterZ').then(r=>r.json()),fetchBinary('dent.bin'),fetchBinary('lod.bin'),fetch('periades.json?v=notch').then(r=>r.json()),fetch('mulets-track.json?v=snow-bends').then(r=>r.json()),fetch('tours.json?v=pass1').then(r=>r.json()),fetch('mulets-down.json').then(r=>r.json()),fetch('brevent-lines.json?v=apron1').then(r=>r.json()),fetch('passon.json?v=bank1').then(r=>r.json()),fetch('mottets.json').then(r=>r.json()),fetchBinary('mottets.dat')
+])
+// Blend each survey tile's measured error into its neighbours. This keeps
+// the same displacement on vertices shared by several levels of detail.
+const errorField=new T.DataTexture(new Uint8Array(ridges,341),32,32,T.RedFormat)
+errorField.magFilter=errorField.minFilter=T.LinearFilter
+errorField.needsUpdate=true
+u.ridgeError={value:errorField}
+// On constrained devices shrink only broad colour and land-cover sheets.
+const divisor=profile.compact?2:1
+const raw=pixels(canopy,divisor),roads=channel(streets,divisor)
+underpasses(roads,divisor)
+for(let i=0;i<roads.length;i++)raw[4*i+3]=roads[i]
+const valley=new T.DataTexture(new Uint8Array(raw.buffer),4096/divisor,3000/divisor)
+valley.generateMipmaps=true;valley.magFilter=T.LinearFilter
+valley.minFilter=T.LinearMipmapLinearFilter;valley.needsUpdate=true
+// Pack the local orthophoto and relief detail into an unused alpha channel.
+const pack=pixels(granite,divisor),luma=channel(alpine,divisor)
+for(let i=0;i<luma.length;i++)pack[4*i+3]=luma[i]
+const crags=new T.DataTexture(new Uint8Array(pack.buffer),4096/divisor,4096/divisor)
+crags.generateMipmaps=true;crags.magFilter=T.LinearFilter
+crags.minFilter=T.LinearMipmapLinearFilter;crags.anisotropy=profile.filtering;crags.needsUpdate=true
+const sheets=[grain,powder,schist,blueice,fn,drifts,glaze,westN,westSun,farSun,ensaN,traverseN,hotelN,wallNormal,passonN,rognonN,tourglacierN,argN,argUpperN]
+const maps=new Uint8Array(4*1024*1024*(sheets.length+1))
+maps.set(new Uint8Array(exitSheet),4*1024*1024*19)
+installMottets(maps.subarray(4*1024*1024*19))
+canvas.width=canvas.height=1024
+ctx.drawImage(fn.image,0,0,1024,1024)
+maps.set(ctx.getImageData(0,0,1024,1024).data,4*1024*1024*4)
+sheets.forEach((t,i)=>i!==4&&maps.set(pixels(t),4*1024*1024*i))
+// Rock Face 03, layer 13. Keep normal XY, pack cavity and relief into BA.
+{
+ const cavity=channel(wallAO), relief=channel(wallHeight)
+ for(let i=0,j=13*1024*1024*4;i<cavity.length;i++,j+=4){
+  maps[j+2]=cavity[i]
+  maps[j+3]=relief[i]
+ }
+}
+// Cache the spindrift noise lattice in the unused alpha of the drift sheet.
+// Both the snow plume and its shadow can share these samples.
+let seed=0x65ef851
+for(let i=5*1024*1024*4+3;i<6*1024*1024*4;i+=4){
+ seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5
+ maps[i]=seed>>>24
+}
+packArve(maps)
+// Argentière sheets 17 and 18 store normal, ice coverage and depth below the rim.
+const rimDepth=channel(argDepth)
+for(let i=0,j=17*1024*1024*4+3;i<rimDepth.length;i++,j+=4)maps[j]=rimDepth[i]
+const westPhoto=pixels(westC)
+for(let i=3;i<westPhoto.length;i+=4)maps[i+7*westPhoto.length]=westPhoto[i-3]
+const materials=new T.DataArrayTexture(maps,1024,1024,sheets.length+1)
+materials.wrapS=materials.wrapT=T.RepeatWrapping
+materials.generateMipmaps=true
+materials.magFilter=T.LinearFilter
+materials.minFilter=T.LinearMipmapLinearFilter
+materials.anisotropy=profile.filtering
+materials.needsUpdate=true
+grain.wrapS=grain.wrapT=T.RepeatWrapping
+layers=[[midi,1111,1299,.5],[line,470,-1670,840/1536],[val,-405,-2981,.5],[dent,6236,2936,.5],[hut,-660,2924,.5],[crown,-586,6250,.5],[micro,4300,776,.5],[ice,3900,100,1],[alps,-11000,-11600,8],[far,-36600,-37200,50]]
+for(let [k,v] of Object.entries({farTex:far,fn,alps,an,ice,ic,fracture:fract,grain,survey,canopy:valley,granite:crags,aerial,micro,mn,sunMap,iceSun,materials,midi,midiN,midiC,folds,iceCast}))u[k]={value:v}
+u.reach={value:profile.terrain};u.altitude={value:0}
+u.wallMap={value:wallMap}
+u.wallSun={value:wallSun}
+u.west={value:west}
+westLayer=west.h
+u.mode={value:new V(1,0,0)}
+lighting=sunlight(renderer,scene,camera,u,profile.shadow)
+const sky=new T.Mesh(new T.SphereGeometry(68000,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:u,vertexShader:`
+varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}
+`,fragmentShader:`
+varying vec3 dir;uniform sampler2D grain;uniform vec3 mode;
+void main(){
+ vec3 d=normalize(dir);float y=max(.001,d.y);
+ vec3 c=mix(vec3(.89,.936,.985),vec3(.11,.35,.59),1.-exp(-y*6.8));
+ float sunset=mode.z;
+ c=mix(c,mix(vec3(1.,.749,.617),vec3(.136,.205,.415),1.-exp(-y*5.4)),sunset);
+ vec2 p=d.xz/(y+.067);float clouds=texture2D(grain,p*vec2(.014,.032)).b;
+ vec3 sun=${sunAim};
+ float s=max(0.,dot(d,sun));
+ c+=${sunUp}*vec3(1.,.74,.53)*(.29*pow(s,9.)+.52*pow(s,180.)+.65*pow(s,1600.)+smoothstep(.99993,.99999,s));
+
+ clouds=mix(clouds,texture2D(grain,p*vec2(.026,.05)+.37).b,.48);
+ c+=.16*smoothstep(.55,.88,clouds)*exp(-2.*y)*smoothstep(.006,.1,y);
+ gl_FragColor=vec4(c,1.);}
+`}))
+sky.frustumCulled=false;sky.renderOrder=100;scene.add(sky)
+// lighting and haze shared by terrain and structures
+const air=`
+vec3 sunDir(){return ${sunAim};}
+vec3 skyLight(){return mix(vec3(.497,.659,.854),vec3(.344,.415,.619),mode.z);}
+vec3 sunLight(){return ${sunTint};}
+vec3 atmosphere(vec3 c,vec3 ray,float dist,vec3 v,vec3 sun){
+ // integrate height-dependent extinction through broken valley haze
+ float fog=0.;
+ // Two samples are plenty for the thin air over nearby ground.
+ int airSteps=dist<1200.?2:6;
+ for(int j=0;j<airSteps;j++){
+ vec3 q=cameraPosition+ray*((float(j)+.5)/float(airSteps));
+ float f=texture2D(grain,q.xz/13000.+q.y*.00008).b;
+ fog+=exp(-max(0.,q.y-1150.)*.00145)*(.23+smoothstep(.41,.78,f)*1.47)*6./float(airSteps);
+ }
+ float haze=1.-exp(-dist*(.000011+fog*.000006)-pow(dist/34000.,3.));
+ vec3 mist=mix(vec3(.67,.8,.94),vec3(.885,.93,.975),smoothstep(10000.,33000.,dist));
+ mist=mix(mist,mix(vec3(.655,.56,.675),vec3(1.,.749,.617),smoothstep(4500.,32000.,dist)),mode.z);
+ c=mix(c,mist,haze);
+ c+=${sunUp}*pow(max(dot(-v,sun),0.),10.)*vec3(.24,.16,.12)*smoothstep(0.,9000.,dist);
+ return c;
+}
+`
+const joints=`
+vec2 rnd2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
+// granite slabs: x distance to nearest joint, y tone of the slab
+vec2 slabs(vec2 p){
+ vec2 c=floor(p),f=p-c;float a=9.,b=9.,id=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+ vec2 g=vec2(float(i),float(j)),o=rnd2(c+g);vec2 r=g+o-f;float d=dot(r,r);
+ if(d<a){b=a;a=d;id=o.x;}else if(d<b)b=d;
+ }return vec2(sqrt(b)-sqrt(a),id);
+}
+`
+const shared=`
+uniform highp sampler2DArray materials;
+${trailShader}
+uniform sampler2D folds,iceCast;
+varying vec2 sheetPos;
+vec2 windUV(vec2 p){return mat2(.825,.565,-.565,.825)*p/96.;}
+uniform sampler2D farTex,fn,alps,an,ice,ic,fracture,survey,canopy,granite,aerial,micro,mn,sunMap,iceSun,midi,midiN,midiC;
+uniform vec3 mode;uniform vec4 place;
+varying vec3 world;
+// The same point measured from the camera. Differences between neighbouring
+// pixels a metre away are lost in coordinates counted from the map's origin.
+varying vec3 offset;
+vec2 localUV(vec2 p){return (p+vec2(11000.,11600.))/25600.;}
+vec2 iceUV(vec2 p){return (p-vec2(3900.,100.))/2048.;}
+vec2 macroUV(vec2 p){return (p-vec2(4300.,776.))/1024.;}
+vec2 wallUV(vec2 p){return (p-vec2(300.,-830.))/3072.;}
+float wallAmount(vec2 uv){return smoothstep(0.,.03,.5-max(abs(uv.x-.5),abs(uv.y-.5)));}
+vec2 westUV(vec2 p){return (p-vec2(352.,1472.))/1024.;}
+float westAmount(vec2 p){
+ vec2 e=min(p,1.-p);
+ return smoothstep(.001,.043,min(e.x,e.y));
+}
+vec2 midiUV(vec2 p){return (p-place.xy)/place.z;}
+vec2 surveyUV(vec2 p){return (p+vec2(2048.,5376.))/vec2(8192.,12288.);}
+vec2 farUV(vec2 p){return (p+vec2(36600.,37200.))/76800.;}
+bool inside(vec2 p){return max(abs(p.x-.5),abs(p.y-.5))<.5;}
+// Drift lobes aligned with the lip of the bench at the icefall. Height
+// and its slopes come from the same analytic profiles in both stages.
+vec3 lip(vec2 q,float skew,float width,float lengthScale,float amplitude){
+ float t=q.y/lengthScale;
+ float x=q.x+skew*q.y+.7*t*t+.09*sin(2.4*q.y);
+ float w=width*(x<0.?1.:.22);
+ float h=amplitude*exp(-x*x/(w*w)-t*t);
+ float dx=-2.*x*h/(w*w);
+ return vec3(dx,dx*(skew+1.4*t/lengthScale+.216*cos(2.4*q.y))-2.*t*h/lengthScale,h);
+}
+vec3 cornice(vec2 p){
+ vec2 q=p-vec2(5002.,1073.);
+ if(dot(q,q)>750.)return vec3(0.);
+ return lip(q,.53,1.73,5.1,.49)+lip(q-vec2(4.5,2.4),.62,2.26,6.7,.34)
+       +lip(q-vec2(-5.4,-1.7),.33,1.49,3.8,.29)+lip(q-vec2(8.7,-2.5),.44,2.83,6.5,.57);
+}
+`
+Object.assign(u,areaUniforms())
+u.pinnacle={value:0};u.time={value:0};u.riverTime={value:0}
+// survey insets share three texture slots: every tile and structure uses the one it stands on.
+// place: x, z, size in metres, 1 for the granite summit, 1.25 for the snow dome of Mont Blanc and 0 for ordinary ground
+const sites=[[midi,midiN,midiC,1111,1299,512,1],[line,lineN,lineC,470,-1670,840,0],[val,valN,valC,-405,-2981,512,0],[dent,dentN,dentC,6236,2936,512,2],[hut,hutN,alpine,-660,2924,192,-1],[crown,crownN,crownC,-586,6250,1024,1.25]].map(([a,b,c,...p])=>({x:p[0],z:p[1],s:p[2],uniforms:{...u,midi:{value:a},midiN:{value:b},midiC:{value:c},place:{value:new T.Vector4(...p)}}}))
+const solidVertex=`
+ attribute vec4 lit;
+ varying vec3 rockNormal;varying vec4 lit4;
+ void main(){
+   world=(modelMatrix*vec4(position,1.)).xyz;
+   sheetPos=world.xz;rockNormal=normal;lit4=lit;
+   offset=world-cameraPosition;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+ }`
+const material=(uniforms,solid=false)=>new T.ShaderMaterial({uniforms,defines:solid?{TOWER:1}:{},side:T.DoubleSide,vertexShader:shared+(solid?solidVertex:vertex),fragmentShader:shared+joints+localLight+`
+
+uniform vec4 sector;
+#ifdef TOWER
+ varying vec3 rockNormal;varying vec4 lit4;
+#else
+ varying float skirt;
+ varying vec3 skiInfo;
+ varying vec3 wallSlope;
+ varying vec4 wallLight;
+#endif
+vec3 mapDetail(vec2 p,float sheet){return texture(materials,vec3(p,sheet)).rgb;}
+`+snowLight+arveLight+`
+uniform float riverTime;
+// Eight swaths along the routes plus contiguous 50 cm sheets for the two high passes.
+float surveyDetail(vec2 p){
+ vec2 uv=vec2(0.);
+ if(all(lessThan(abs(p-vec2(1392.,1568.)),vec2(512.))))uv=(p-vec2(880.,1056.))/2048.;
+ else if(all(lessThan(abs(p-vec2(-560.,3024.)),vec2(512.))))uv=(p-vec2(-1072.,2512.))/2048.+vec2(.5,0.);
+ else if(all(lessThan(abs(p-vec2(1024.,-912.)),vec2(512.))))uv=(p-vec2(512.,-1424.))/4096.+vec2(0.,.5);
+ else if(all(lessThan(abs(p-vec2(3584.,-4672.)),vec2(512.))))uv=(p-vec2(3072.,-5184.))/4096.+vec2(.25,.5);
+ else if(all(lessThan(abs(p-vec2(5120.,-4032.)),vec2(1024.))))uv=(p-vec2(4096.,-5056.))/8192.+vec2(.5,.5);
+ else if(all(lessThan(abs(p-vec2(5120.,-1984.)),vec2(1024.))))uv=(p-vec2(4096.,-3008.))/8192.+vec2(.75,.5);
+ else if(all(lessThan(abs(p-vec2(-1120.,4768.)),vec2(1024.))))uv=(p-vec2(-2144.,3744.))/8192.+vec2(0.,.75);
+ else if(all(lessThan(abs(p-vec2(928.,4768.)),vec2(1024.))))uv=(p-vec2(-96.,3744.))/8192.+vec2(.25,.75);
+ else if(all(lessThan(abs(p-vec2(-128.,6816.)),vec2(1024.))))uv=(p-vec2(-1152.,5792.))/8192.+vec2(.5,.75);
+ else if(all(lessThan(abs(p-vec2(3008.,1024.)),vec2(1024.))))uv=(p-vec2(1984.,0.))/8192.+vec2(.75,.75);
+ else return 0.;
+ return texture2D(granite,uv,-.25).a-.502;
+}
+// Anchor fissures in metres on each wall. Blend the evaluated materials,
+// never the coordinates: a tiny change of normal must not slide a joint
+// by a fraction of the distance from the origin. Fixed mips for the bend
+// keep the crack centreline stable across changes of screen resolution.
+vec3 jointsAt(vec2 wall,float px,float spread,float large){
+ vec2 bend=(textureLod(materials,vec3(wall/vec2(21.,37.),0.),4.).rg-.5)*5.+vec2(wall.y*.2,0.);
+ vec2 s1=slabs((wall+bend)/vec2(5.2,27.)),s2=slabs((wall+bend*.7+31.)/vec2(1.7,7.5));
+ float joint=mix(1.,smoothstep(0.,.13+px*.06,s1.x),spread)*mix(1.,smoothstep(0.,.13+px*.12,s2.x),.26*(1.-smoothstep(.3,1.3,px)));
+ vec3 outcrop=vec3(joint,s1.y*.65+s2.y*.35,.5);
+ if(large>0.){
+   vec2 mid=textureLod(materials,vec3(wall/vec2(83.,170.)+.31,0.),3.).rg;
+   vec2 s0=slabs((wall+(mid-.5)*26.+vec2(wall.y*.16,0.))/vec2(21.,88.));
+   outcrop.xy*=mix(vec2(1.),vec2(mix(.62,1.,smoothstep(0.,.1+px*.02,s0.x)),.72+.56*s0.y),large);
+   outcrop.z=mix(.5,s0.y,large);
+ }
+ return outcrop;
+}
+vec3 grainAt(vec2 p){return mapDetail(p,0.);}
+vec3 triplanar(vec3 p,vec3 n,float sheet){
+ vec3 blend=pow(abs(n),vec3(3.));
+ blend/=max(.001,dot(blend,vec3(1.)));
+ return mapDetail(p.zy,sheet)*blend.x+mapDetail(p.xz,sheet)*blend.y+mapDetail(p.xy,sheet)*blend.z;
+}
+void main(){
+ vec2 p=world.xz,a=localUV(p),i=iceUV(p);
+ vec3 ray=world-cameraPosition;float dist=length(ray);vec3 v=-ray/dist;
+ float nearMix=1.-smoothstep(180.,1780.,dist);
+ float etch=surveyDetail(p)*(1.-smoothstep(1700.,5400.,dist));
+ vec3 face=normalize(cross(dFdx(offset),dFdy(offset))+vec3(0.,1e-20,0.));
+ vec3 trueFace=face;
+ if(face.y<0.)face*=-1.;
+ float band=0.,depth=0.,argIce=0.;
+ vec3 b=mapDetail(farUV(p),4.);
+ float light=dot(mode,mapDetail(farUV(p),9.));
+ vec3 fr=vec3(0.);
+ vec2 area=(p+vec2(6000.,8000.))/18000.;
+ vec2 forestUV=(p+vec2(6000.,8000.))/vec2(16384.,12000.);
+ vec3 forestShade=texture2D(canopy,forestUV).rgb;
+ forestShade*=1.-smoothstep(.475,.5,max(abs(forestUV.x-.5),abs(forestUV.y-.5)));
+ float coverage=smoothstep(.002,.045,.5-max(abs(area.x-.5),abs(area.y-.5)));
+ float photo=texture2D(aerial,area).r;
+ float contrast=photo-texture2D(aerial,area,2.4).r;
+ float trees=(1.-smoothstep(1750.,2210.,world.y))*coverage;
+
+ if(inside(a)){
+ // The regional map takes over gradually towards the rim of the 8 m map.
+ // Its sky visibility is too dark within 880 m of the rim, so that waits longer.
+ float edge=.5-max(abs(a.x-.5),abs(a.y-.5)),rim=smoothstep(0.,.05,edge);
+ b=mix(b,texture2D(an,a).rgb,vec3(rim,rim,smoothstep(.036,.075,edge)));light=mix(light,dot(mode,texture2D(sunMap,a).rgb),rim);
+ if(inside(area)){
+ vec3 hq=texture2D(granite,area).rgb;
+ b=mix(b,vec3(hq.rg,clamp(b.b+(hq.b-.83)*.63,.18,1.)),coverage);
+ }
+ if(inside(i)){
+ float edge=smoothstep(.0,.04,.5-max(abs(i.x-.5),abs(i.y-.5)));
+ b=mix(b,texture2D(ic,i).rgb,edge);light=mix(light,min(light+.17,dot(mode,texture2D(iceSun,i).rgb)),edge);
+ fr=texture2D(fracture,i).rgb*edge;
+ fr.r*=smoothstep(.0,.21,i.y)*smoothstep(.0,.14,i.x)*smoothstep(.0,.12,1.-i.y);
+ fr.r*=smoothstep(.09,.35,fr.b);
+ fr.g*=fr.r;
+ photo=mix(photo,fr.b,edge*.65);
+ vec2 m=macroUV(sheetPos);
+ if(inside(m)){
+ float f=smoothstep(.0,.034,.5-max(abs(m.x-.5),abs(m.y-.5)));
+ vec3 nearN=texture2D(mn,m).rgb;
+ band=f*smoothstep(.03,.63,texture2D(fracture,i).r);
+ b=mix(b,nearN,f);
+ depth=texture2D(micro,m+.5/2048.).b*19.615;
+ light=mix(light,dot(mode,texture2D(iceCast,m).rgb),band);
+ fr.g=mix(fr.g,smoothstep(.62,17.,depth),band);
+ fr.r=max(fr.r,band);
+ }
+
+ }}
+ float alpineDetail=0.,shelter=0.;
+ float piste=0.,onHill=0.,grooming=0.,fir=0.,canopyEdge=0.;
+ #ifndef TOWER
+ onHill=skiInfo.z;
+ if(onHill>0.){
+  // Ski materials use the colour inset's texture unit for normals and
+  // canopy masks. Filter at pixel scale even on coarser geometry.
+  vec4 mapped=texture2D(midiC,(p-sector.xy+2.)/sector.z,-.24);
+  float nearGrid=1.-smoothstep(220.,730.,dist);
+  fir=mix(mapped.b,skiInfo.x,nearGrid);
+  grooming=mix(mapped.a,skiInfo.y,nearGrid);
+  // Preserve the shelf on the coarser mip levels. The neighbouring crowns
+  // block skylight on a wooded corner, even in the mountain's shadow.
+  float habitat=textureLod(midiC,(p-sector.xy+2.)/sector.z,2.1).b;
+  canopyEdge=onHill*habitat;
+  float ragged=(mapped.b-habitat)*.052;
+  piste=onHill*smoothstep(.14,.27,grooming-ragged);
+ }
+ // The broader Midi walls sit underneath the 50 cm west and summit surveys.
+ b=mix(b,vec3(wallSlope.xy*.5+.502,wallLight.w),wallSlope.z);
+ light=mix(light,dot(mode,wallLight.xyz),wallSlope.z);
+ if(onHill>0.){
+   vec4 hill=texture2D(midiC,(p-sector.xy+2.)/sector.z,-.24);
+   b.rg=mix(b.rg,hill.rg,onHill*smoothstep(220.,780.,dist));
+   // The two fractured reaches share the Géant wall material below.
+   // Their own relief and snow depth control where it reaches the surface.
+   if(p.x>6660.&&p.x<8708.&&p.y< -7296.&&p.y> -8896.){
+    vec3 origin=p.x<7684.?vec3(6660.,-8896.,17.):vec3(7684.,-8320.,18.);
+    vec2 uv=(p-origin.xy+.5)/1024.;
+    if(inside(uv)){
+     vec4 iceField=texture(materials,vec3(uv,origin.z));
+     argIce=smoothstep(.04,.92,iceField.b)*onHill*(1.-piste);
+     b.rg=mix(b.rg,iceField.rg,argIce);
+     depth=iceField.a*15.9375;
+     fr.r=argIce;
+     fr.g=argIce*smoothstep(.6,9.,depth);
+    }
+   }
+   // One-metre winter normals and shelter in Brévent and Passon close-ups.
+   bool passonArea=p.x>6360.&&p.x<8804.&&p.y< -6096.&&p.y> -11200.;
+   if(passonArea||(p.x< -1400.&&p.x> -3010.&&p.y< -3356.&&p.y> -6324.)){
+    vec3 sheet=passonArea?(p.y< -10176.?vec3(6900.,-11200.,16.):p.y< -8500.?vec3(7780.,-10028.,14.):vec3(6360.,-7120.,15.)):
+     p.y> -4358.?vec3(-2912.,-4380.,10.):p.y> -5330.?vec3(-3008.,-5360.,11.):vec3(-2440.,-6324.,12.);
+    vec2 uv=p-sheet.xy;
+    vec2 edge=min(uv,1024.-uv);
+    alpineDetail=onHill*(1.-piste)*smoothstep(2.,24.,min(edge.x,edge.y))*(1.-smoothstep(2600.,4800.,dist));
+    vec3 surveyN=mapDetail((uv+.5)/1024.,sheet.z);
+    b.rg=mix(b.rg,surveyN.rg,.88*alpineDetail);
+    shelter=(surveyN.b-.502)*alpineDetail;
+    b.b=clamp(b.b-.28*max(shelter,0.),0.,1.);
+   }
+ }
+ #endif
+ vec4 pathSnow=mottets(p);
+ if(pathSnow.b>0.){
+  grooming=max(grooming,pathSnow.a);
+  piste=max(piste,smoothstep(.15,.26,pathSnow.a));
+  // Light the level snow bed independently of the steep hillside.
+  vec2 stepX=vec2(2.,0.),decodeM=vec2(6528.,25.5);
+  vec2 slopeM=vec2(dot(mottets(p-stepX).rg-mottets(p+stepX).rg,decodeM),
+                    dot(mottets(p-stepX.yx).rg-mottets(p+stepX.yx).rg,decodeM));
+  b.rg=mix(b.rg,normalize(vec3(slopeM,4.)).xy*.5+.502,pathSnow.b*(1.-smoothstep(220.,650.,dist)));
+ }
+ float westSide=westAmount(westUV(p));
+ if(westSide>0.){
+  vec2 q=westUV(p);
+  vec4 detail=texture(materials,vec3(q,7.));
+  float luma=detail.a;
+  b=mix(b,detail.rgb,westSide);
+  light=mix(light,min(light+.32,dot(mode,mapDetail(q,8.))),westSide);
+  photo=mix(photo,luma,westSide);
+  contrast=mix(contrast,luma-texture(materials,vec3(q,7.),2.6).a,westSide);
+ }
+ // Aiguille du Midi: 0.5 m relief, sunlight and orthophoto detail
+ vec2 mu=midiUV(p);float inset=0.,peak=0.;vec3 tex=vec3(.5,0.,0.);
+ if(inside(mu)){
+ inset=smoothstep(0.,.07,.5-max(abs(mu.x-.5),abs(mu.y-.5)));peak=inset*clamp(place.w,0.,1.);
+ vec2 q=clamp(mu,.001,.999)*vec2(.5,1.);
+ b=mix(b,texture2D(midiN,q).rgb,inset);
+ light=mix(light,dot(mode,texture2D(midiN,q+vec2(.5,0.)).rgb),inset);
+ if(place.w>=0.&&sector.w<=0.){ // The refuge already uses the local aerial survey in surveyDetail.
+ tex=texture2D(midiC,mu).rgb;
+ float plain=inset-peak;photo=mix(photo,tex.r,plain);contrast=mix(contrast,tex.r-texture2D(midiC,mu,3.5).r,plain);
+ }
+ }
+ vec2 g=(b.rg-.502)*2.;
+ vec3 n=normalize(vec3(g.x,sqrt(max(.002,1.-dot(g,g))),g.y));
+ vec3 even=n; // the surveyed slope, free of triangle edges
+ float up=n.y;
+ vec3 big=grainAt(p/4700.);
+ n=normalize(mix(n,face,nearMix*mix(.24,.09,peak)*(1.-.85*fr.r)));
+ if(band>.01){
+   // The survey normal is free of triangle edges. Only the underside of an
+   // overhanging snow lip needs the direction of the mesh itself.
+   n=normalize(mix(n,trueFace,band*smoothstep(.02,-.25,trueFace.y)*(1.-smoothstep(50.,220.,dist))));
+ }
+ float sheer=0.;
+ #ifdef TOWER
+  n=normalize(rockNormal);
+  b.b=lit4.w;light=dot(mode,lit4.xyz);sheer=1.-smoothstep(.42,.66,n.y);
+ #endif
+ up=n.y;
+ vec3 detail=grainAt(p/530.);
+ vec2 rockUV=vec2(p.x+p.y*.63,world.y*1.35+p.y*.39-p.x*.21);
+ vec3 rock=grainAt(rockUV/vec2(610.,1890.)+big.r*.032);
+ vec3 grit=grainAt(rockUV/vec2(173.,345.));
+ float cliff=1.-smoothstep(.48,.84,up);
+ float rnd=(rock.b-.5)*.8+(big.b-.5)*.7+(detail.b-.5)*.4;
+ float snow=smoothstep(.60,.79,up+.48*rnd+.07*n.z+.07*smoothstep(3100.,4400.,world.y));
+ float forest=(1.-smoothstep(1680.,2180.,world.y+rnd*650.))*smoothstep(.05,.4,1.-up+rnd*.42);
+ float crack=fr.g;
+ float forestMask=mix(1.-smoothstep(.15,.43,photo),forestShade.r,1.-smoothstep(550.,2150.,dist));
+ float urban=trees*(1.-smoothstep(1200.,1440.,world.y));
+ forest=mix(forest,forestMask,trees);
+ snow=smoothstep(.59,.83,up+.27*rnd+.12*etch+.07*n.z+.07*smoothstep(3100.,4400.,world.y)+coverage*(photo-.63)*.55);
+
+ vec2 hutOffset=mat2(.914,-.406,.406,.914)*(p-vec2(-563.,3021.));
+ float refuge=1.-smoothstep(.42,1.36,length(hutOffset/vec2(18.,43.)));
+ float needle=1.-smoothstep(41.,124.,length(p-vec2(1390.,1552.)));
+ float outcrop=max(refuge,needle);
+ float relief=1.-abs(face.y);
+ snow*=1.-outcrop*smoothstep(.02,.37,relief+.63*(grit.b-.51)+.33*rnd);
+ cliff=max(cliff,outcrop*relief);
+ cliff*=1.-fr.r; // walls in the icefall are smooth ice
+ // Fade the alpine rock layer out along the icefall and low forests.
+ float rockPixel=length(fwidth(world))*1.15;
+ float rockNear=(1.-smoothstep(1200.,5000.,dist))*smoothstep(1500.,2100.,world.y)*(1.-fr.r)*(1.-band);
+ float rockWeight=max(peak,smoothstep(.12,.55,cliff)*(1.-fr.r)*(1.-band)*(1.-smoothstep(5000.,12000.,dist))*smoothstep(1500.,2100.,world.y+rnd*300.));
+ float summitFine=max(peak*(1.-smoothstep(500.,2600.,dist)),rockWeight*(1.-smoothstep(900.,4000.,dist)));
+ float lasting=0.;
+ // On Mont Blanc a steep side may just as well be snow or glacier ice. The
+ // photograph tells rock from snow, so slope alone never exposes stone.
+ float dome=place.w>1.1&&place.w<1.5?peak:0.;
+ if(peak<1.)tex.rg=mix(vec2(clamp(.5+contrast*1.3,.2,.85),.55*smoothstep(.45,.7,big.g)),tex.rg,peak);
+ vec3 crag=vec3(.5);vec2 slab=vec2(1.,.5);
+ // Open snow on the dome needs none of the granite below.
+ bool stony=dome*tex.b<.97;
+ if(!stony)snow=1.;
+ if(stony&&(rockWeight>0.||rockNear>0.)){
+ // Blend colours and joint masks on two stationary vertical projections.
+ float side=smoothstep(.35,.65,abs(even.x)/(abs(even.x)+abs(even.z)+.001));
+ vec2 wall=world.xy,otherWall=world.zy;
+ #ifdef TOWER
+  wall=vec2((p.x-p.y)*.8,world.y);
+  side=0.;
+ #endif
+ vec3 coarseRock=mix(grainAt(wall/vec2(21.,37.)),grainAt(otherWall/vec2(21.,37.)),side);
+ vec3 fineRock=mix(grainAt(wall/vec2(7.,12.)),grainAt(otherWall/vec2(7.,12.)),side);
+ crag=mix(mix(grainAt(p/23.),coarseRock,cliff),mix(grainAt(p/7.),fineRock,cliff),.42);
+ float px=rockPixel;
+ float spread=.12+.55*smoothstep(.38,.62,big.b+.5*(crag.g-.5));
+ float large=rockWeight*(1.-peak)*(1.-smoothstep(5.,13.,px));
+ float fineJoints=smoothstep(.25,.7,cliff)*(1.-smoothstep(1.2,4.,px));
+ vec3 seams=vec3(1.,.5,.5);
+ if(fineJoints>0.||large>0.){
+  if(side<1.)seams=jointsAt(wall,px,spread,large);
+  if(side>0.)seams=mix(seams,jointsAt(otherWall,px,spread,large),side);
+ }
+ slab=mix(vec2(1.,.5),seams.xy,max(fineJoints,large));
+ if(peak<1.){
+ vec3 mid=mix(grainAt(wall/vec2(83.,170.)+.31),grainAt(otherWall/vec2(83.,170.)+.31),side);
+ // Transition to finer grain as the camera approaches.
+ rnd=mix(rnd,(crag.b-.5)*.75+(mid.b-.5)*.5+(big.b-.5)*.45,rockWeight*rockNear*(1.-peak));
+ // snow lies in gullies and on ledges with a crisp edge
+ float lies=up+.1*etch+.07*n.z+.05*smoothstep(3100.,4400.,world.y)+(.24*(crag.b-.5)+.2*(mid.b-.5))*(1.-smoothstep(.72,.88,up))+.1*(seams.z-.5);
+ // crevasse walls are ice, not rock: trust white in the photograph and a gentle slope over 70 m
+ vec2 wide=(textureLod(granite,area,4.).rg-.502)*2.;
+ lies+=coverage*(.38*smoothstep(.74,.93,photo)*smoothstep(.34,.6,up)+.4*smoothstep(.80,.91,sqrt(max(0.,1.-dot(wide,wide))))*smoothstep(.55,.72,photo)-.05);
+ snow=mix(snow,smoothstep(.535,.585+min(px,8.)*.012,lies),rockNear*(1.-peak));
+ }
+ // Dent du Géant. Winter photographs show the north side plastered, flecks on small flat
+ // ledges elsewhere, and snow gathered in clefts and between the two summits.
+ float plaster=0.,drift=0.;
+ if(place.w>1.5&&peak>0.){
+ float px=fwidth(world.x)+fwidth(world.y)+fwidth(world.z);
+ float shade=smoothstep(-.1,.9,-n.z);
+ vec2 l=vec2(wall.x,world.y);l+=(grainAt(l/67.).rg-.5)*9.;
+ float patches=grainAt(l/vec2(74.,96.)+.13).b-.5;
+ float ledge=(grainAt(l/vec2(31.,13.)).b-.5)+.8*(grainAt(l/vec2(11.,4.3)+.37).b-.5)*(1.-smoothstep(1.5,5.,px));
+ drift=smoothstep(-.04,.1,patches+.6*(crag.b-.5)+.12*shade);
+ float hold=up*1.35+.31*shade+.55*patches+ledge*mix(.95,.66,shade)+.30*(.72-b.b)+.2*smoothstep(3965.,4008.,world.y)-.13*smoothstep(.2,.8,-n.x)*(1.-shade); // afternoon sun clears the west
+ plaster=smoothstep(.555,.60+min(px,6.)*.015,hold)*mix(.88,.97,shade);
+ }
+ if(sheer>0.){
+ // smooth pale slabs broken by leaning cracks and stains
+ vec2 w=wall+(textureLod(materials,vec3(wall/61.,0.),5.).rg-.5)*14.;w.x+=w.y*.22;
+ vec2 A=slabs(w/vec2(10.,27.)),B=slabs((w+17.)/vec2(3.4,10.));vec3 g1=grainAt(wall/vec2(31.,47.)).rgb,g2=grainAt(wall/vec2(6.3,7.1)).rgb;
+ float px=fwidth(wall.x)+fwidth(wall.y),near=1.-smoothstep(.5,2.2,px);
+ float cut=smoothstep(0.,.035+px*.05,A.x),cut2=mix(1.,smoothstep(0.,.05+px*.1,B.x),near*step(.55,B.y));
+ slab=mix(slab,vec2(mix(.4,1.,cut)*mix(.55,1.,cut2),.4+.22*A.y+.14*B.y+.35*(g1.b-.5)),sheer);
+ // wind packs snow into the joints; the open crack stays dark along one edge
+ float seam=smoothstep(.02,.05,A.x)*(1.-smoothstep(.09+.10*g2.b,.15+.10*g2.b+px*.05,A.x));
+ plaster=max(plaster,.95*seam*drift*(1.-smoothstep(1.5,6.,px)*.5));
+ tex.r=mix(tex.r,.5+.35*(g2.b-.5)*near+.4*(g1.r-.5),sheer);tex.g=mix(tex.g,smoothstep(.3,.8,A.y*.5+g1.g*.7),sheer);
+ }
+ snow=mix(snow,clamp(tex.b*smoothstep(.34,.52,up+.3*(crag.b-.5))+smoothstep(.70,.86,up+.5*(crag.b-.5)+.16*rnd)*.92,0.,1.)*(1.-sheer)+plaster*sheer,peak);
+ snow=mix(snow,smoothstep(.38,.62,tex.b+.42*(crag.b-.5)*smoothstep(.02,.3,1.-tex.b)),dome);
+ lasting=plaster*peak*(1.-sheer)*smoothstep(.12,.5,cliff);
+ }
+ #ifndef TOWER
+ // At a near-vertical drop the photo at the rim stretches down the wall.
+ // Use its real face direction for light and exposure, excluding tile skirts.
+ float steep=(1.-smoothstep(.30,.52,abs(face.y)+.12*(rock.b-.5)))*(1.-fr.r)*(1.-dome*snow)*step(-.00001,skirt);
+ if(steep>0.){
+   n=normalize(mix(n,normalize(trueFace+.25*n),steep*.75));
+   b.b=mix(b.b,max(b.b,.55),steep*.6);
+   cliff=mix(cliff,1.,steep);snow*=1.-steep*(1.-.5*smoothstep(.62,.78,rock.b+.35*(grit.b-.5)));
+   contrast*=1.-steep;photo=mix(photo,.5,steep*.7);
+ }
+ #endif
+ snow=max(snow,lasting); // after the rule above, which works per triangle
+ // Winter snow covers the flatter ice that lies bare in the summer photograph.
+ float blue=fr.r*smoothstep(.24,.80,1.-up+crack*.7)*.7;
+ snow=mix(snow,1.,fr.r);
+ // Crevasse walls and ice cliffs show old blue ice under the fresh snow.
+ float glace=dome*snow*smoothstep(.40,.62,1.-even.y+.24*(grit.b-.5));
+ blue=max(blue,glace*.3);
+ b.b=mix(b.b,.45+.55*b.b,glace);
+ // Vertical texture coordinates remain in metres down the fracture wall.
+ vec3 ribs=vec3(.5);
+ float broken=0.,flute=.5,dust=0.,sheet=0.;
+ // Seen from afar a side needs a clear step in tone where the snow ends.
+ float away=smoothstep(150.,480.,dist);
+ if(fr.r>.001&&even.y<.82){
+   depth=mix(9.*smoothstep(.2,.6,1.-even.y)+4.*crack,depth,max(band,argIce)); // no surveyed depth outside the patch
+   // Clean breaks: pale ice under a thick snow cap and above a snowy foot. On a
+   // sheer side a map seen from above smears downwards, so the pattern follows
+   // the wall's own direction, and the snow lines use the height of each pixel.
+   // The facet direction belongs to the ice, independent of screen mips.
+   vec2 side=argIce>0.?even.xz:textureLod(ic,i,1.6).rg-.502;
+   vec2 patchUV=macroUV(sheetPos);
+   if(inside(patchUV)){
+    float rim=smoothstep(.0,.034,.5-max(abs(patchUV.x-.5),abs(patchUV.y-.5)));
+    side=mix(side,textureLod(mn,patchUV,2.4).rg-.502,rim);
+   }
+   float turn=floor(atan(side.y,side.x)*2.54648+.5)/2.54648;
+   vec2 f=vec2(dot(p-vec2(4800.,1300.),vec2(-sin(turn),cos(turn)))+turn*57.,world.y);
+   float foot=9.;
+   if(band>.99&&dist<1600.){
+    vec2 q=macroUV(sheetPos)*2048.;ivec2 c0=ivec2(clamp(q,vec2(0.),vec2(2046.)));vec2 w=clamp(q-vec2(c0),0.,1.);
+    const vec3 metres=vec3(6528.,25.5,19.615);
+    float crown=mix(mix(dot(texelFetch(micro,c0,0).rgb,metres),dot(texelFetch(micro,c0+ivec2(1,0),0).rgb,metres),w.x),
+                    mix(dot(texelFetch(micro,c0+ivec2(0,1),0).rgb,metres),dot(texelFetch(micro,c0+ivec2(1,1),0).rgb,metres),w.x),w.y);
+    depth=mix(crown-world.y,depth,smoothstep(1000.,1600.,dist));
+    foot=mix(texture2D(fracture,i).g*25.5-depth,9.,smoothstep(1000.,1600.,dist));
+   }
+   ribs=mapDetail(f/vec2(9.,11.),6.);
+   vec3 chips=mapDetail(f/vec2(5.3,6.1)+.3,3.);
+   // Each wall is broken into flat, angular faces that catch the light differently.
+   vec2 plate=slabs((f+vec2(.22*f.y,.3*f.x))/vec2(4.6,6.));
+   flute=.5+.35*(ribs.b-.5)+.35*(chips.b-.5);
+   sheet=mix(.15,.5,away)*(plate.y-.5);
+   float years=world.y+.9*(chips.r-.5)+.05*p.x-.07*p.y;
+   sheet+=(.08*sin(years*2.9)+.06*sin(years*7.1+2.))*(1.-smoothstep(60.,260.,dist));
+   sheet-=.12*(1.-smoothstep(.01,.03+.08*rockPixel,plate.x))*(1.-smoothstep(90.,260.,dist));
+   float rim=.8+.9*(chips.b-.5)+.5*(plate.y-.5);
+   float wall=smoothstep(.29,.38,1.-even.y);
+   float soft=.05+.09*smoothstep(60.,700.,dist)+.4*smoothstep(700.,1600.,dist);
+   broken=wall*smoothstep(rim-soft,rim+soft,depth)*smoothstep(.35-soft,.35+soft,foot-.8*(ribs.g-.5))*smoothstep(1.4+.7*away,2.4+.9*away,foot+depth);
+   dust=broken*(1.-smoothstep(rim+.1,rim+1.3+chips.r,depth));
+   // One steady direction, light and shade for each face, free of vertical streaks.
+   float steady=broken*max(band,argIce)*.8;
+   n=normalize(mix(n,vec3(cos(turn)*.94,.34,sin(turn)*.94),steady));
+   if(band>0.)light=mix(light,dot(mode,textureLod(iceCast,macroUV(sheetPos),2.4).rgb),steady);
+   b.b=mix(b.b,max(.42,.98-.035*depth),steady);
+   n=normalize(n+broken*fr.r*.26*vec3(plate.y-.5,.6*(fract(plate.y*7.3)-.5),fract(plate.y*3.7)-.5));
+   blue=mix(blue,broken*.14,fr.r);
+   // Light travels through the ice, so even a deep slot is not black.
+   b.b=mix(b.b,.36+.64*b.b,fr.r);
+ }
+ crack*=mix(1.,broken,fr.r);
+ forest=mix(forest,fir,onHill)*(1.-piste);
+ forestShade.r=mix(forestShade.r,fir,onHill);
+ urban*=1.-piste;
+ // Deep gullies hold snow while the wind exposes convex ribs.
+ if(alpineDetail>0.){
+  float bed=even.y+.19*shelter+.065*(grit.b-.5)+.055*(rock.b-.5);
+  snow=mix(snow,smoothstep(.50,.66,bed),alpineDetail*.88);
+ }
+ // At rope distance, project into the walls so vertical drops retain full resolution.
+ // The three rappel zones are kilometres apart. Select one local origin
+ // before the distance fade, keeping the same metre scale on each wall.
+ vec3 wallOrigin=p.x>7800.&&p.y< -9000.?vec3(8330.,2940.,-9520.): // Passon
+                 p.y < -8000. ? vec3(-120.,2726.,-10754.) : // Col du Belvédère
+                 p.x > 2000. ? vec3(7069.,3406.,1717.) :   // Brèche Puiseux
+                                vec3(-2780.,2360.,-4096.);  // ENSA
+ vec3 facePos=world-wallOrigin;
+ float wallMix=(1.-smoothstep(74.,185.,length(facePos)))*(1.-smoothstep(45.,160.,dist))*(1.-smoothstep(.72,.91,even.y));
+ vec3 faceNormal=even,faceStone=vec3(0.);
+ if(wallMix>0.){
+  vec2 weights=pow(abs(even.xz),vec2(4.));
+  weights/=max(.0001,weights.x+weights.y);
+  vec2 a=vec2(facePos.z,-facePos.y+.21*facePos.z)/8.7;
+  vec2 d=vec2(facePos.x,-facePos.y-.17*facePos.x)/8.7;
+  vec4 side=texture(materials,vec3(a,13.));
+  vec4 front=texture(materials,vec3(d,13.));
+  vec4 block=weights.x*side+weights.y*front;
+  vec4 chip=weights.x*texture(materials,vec3(a*4.37+.31,13.))+weights.y*texture(materials,vec3(d*4.37+.31,13.));
+  vec3 relief=vec3(weights.y*(front.r-.5),block.g-.5,weights.x*(side.r-.5));
+  relief+=.36*vec3(weights.y*(chip.r-.5),chip.g-.5,weights.x*(chip.r-.5));
+  faceNormal=normalize(even+2.55*(relief-even*dot(even,relief)));
+  float value=clamp(.49+1.15*(block.a-.57)+1.55*(block.b-.91)+.42*(chip.b-.91)+.38*(chip.a-.57)+.38*rnd,.04,.96);
+  faceStone=mix(vec3(.115,.13,.16),vec3(.69,.66,.62),value);
+  faceStone*=clamp(.83+.51*faceNormal.y,.47,1.31);
+  float shelf=even.y+.19*shelter+.27*(faceNormal.y-even.y)+.16*(block.a-.57)+.08*(chip.a-.57);
+  snow=mix(snow,smoothstep(.555,.617,shelf),wallMix);
+ }
+ // In the snowy Belvédère scene the apron fills in below the lip.
+ // Fade by elevation and cross-slope distance to retain the rocky ribs.
+ vec2 chute=p-vec2(-109.9,-10754.1);
+ float pack=(1.-smoothstep(66.,145.,length(chute)))*(1.-smoothstep(2743.,2767.,world.y));
+ if(pack>0.){
+  float bank=abs(dot(chute,vec2(.694,-.72))+5.);
+  float bed=even.y+.10*shelter+.046*(grit.b-.5)+.035*(rock.b-.5);
+  float limit=mix(.285,.55,smoothstep(14.,42.,bank));
+  snow=max(snow,pack*smoothstep(limit-.075,limit+.055,bed));
+ }
+ snow=mix(snow,1.,piste);
+ float wind=0.;
+ vec3 driftN=vec3(.5);
+ if(dist<850.){
+  wind=(1.-smoothstep(320.,845.,dist))*smoothstep(1650.,2500.,world.y)*snow*smoothstep(.39,.92,n.y)*(1.-blue);
+ }
+ // At close range the visible canopy is geometry. Preserve clearings and
+ // allow cold snow under the branches instead of projecting summer trees.
+ wind*=.84*(1.-.96*piste);
+ float local=1.-smoothstep(490.,1670.,dist);
+ forest*=1.-.86*local;
+ snow=mix(snow,max(snow,smoothstep(.56,.82,up)),trees*local);
+ float cabinShade=dot(forestShade.gb,vec2(mode.x,mode.y+mode.z));
+ float visibilitySun=occlusion(world+vec3(0.,.20,0.));
+ float openSun=light;
+ light*=min(1.-.75*cabinShade,visibilitySun);
+ // Soft contact under boughs and eaves is preserved outside the small shadow map.
+ light*=1.-.22*cabinShade*local;
+ vec2 roadUV=(p+vec2(2600.,6200.))/vec2(6553.6,4800.);
+ float markings=inside(roadUV)?texture2D(canopy,roadUV).a-.502:0.;
+ float asphalt=smoothstep(.04,.37,markings);
+ float river=smoothstep(.025,.25,-markings);
+
+ // 1 where the near snow light of snow.js takes over from the painted detail
+ asphalt*=1.-piste;
+ float near=snow*(1.-smoothstep(.3,.75,blue*smoothstep(.06,.30,1.-even.y+crack*1.3)))*(1.-forest)*(1.-asphalt)*(1.-river)*(1.-fr.r*max(broken,smoothstep(.40,.52,1.-even.y)))*smoothstep(.45,.8,even.y)*(1.-smoothstep(400.,700.,dist));
+ #ifdef TOWER
+ near=0.;
+ #endif
+ // The painted detail is only read where it still shows.
+ if(dist<850.&&near<.998)driftN=mapDetail(windUV(p),5.);
+ vec3 powder=vec3(.5),strata=vec3(.5),veins=vec3(.5);
+ float crystals=0.;
+ if(dist<1450.&&near<.998){
+   vec3 surf=world+vec3(big.r*.14,detail.g*.07,big.g*.1);
+   vec2 drift=mat2(.825,.565,-.565,.825)*p;
+   powder=mapDetail(drift/vec2(15.,10.)+detail.rg*.046,1.);
+   powder+=.62*(mapDetail((drift+powder.rg*.135)/vec2(5.8,4.4),1.)-.5);
+   if(dist<260.){
+    vec3 granules=mapDetail(p/1.94,1.);
+    powder+=(granules-.5)*.51*(1.-smoothstep(45.,250.,dist));
+    vec3 frost=mapDetail(drift/vec2(.73,.79),1.);
+    powder+=(frost-.5)*.51*(1.-smoothstep(2.,16.,dist));
+    // Stationary grain, angular glint response and mip filtering keep highlights coherent.
+    vec3 halfVector=normalize(v+${sunAim});
+    float aligned=dot(normalize(n+vec3(granules.r-.5,.0,granules.g-.5)*2.8),halfVector);
+    crystals=smoothstep(.925,.994,aligned)*smoothstep(.52,.67,granules.b)*(1.-smoothstep(4.,26.,dist));
+   }
+   if(snow<.999){
+    strata=triplanar(surf*vec3(.065,.039,.065),n,2.);
+    strata+=.40*(triplanar(surf*.254,n,2.)-.5);
+   }
+   if(blue>.01){
+    veins=triplanar(surf*.103,n,3.);
+    vec2 faceUV=vec2(p.x*.68-p.y*.74,world.y);
+    veins+=.57*(mapDetail(faceUV/vec2(28.,10.)+veins.rg*.035,3.)-.5);
+   }
+ }
+ veins=mix(veins,ribs,.65*fr.r);
+ vec3 fine=mix(strata,powder,snow);
+ fine=mix(fine,veins,blue);
+ vec3 tangent=normalize(cross(n,abs(n.z)<.88?vec3(0.,0.,1.):vec3(1.,0.,0.)));
+ vec2 slopeFine=(fine.rg-.502)*nearMix*mix(.94,.31,snow-.31*blue)*(1.-near);
+ n=normalize(n+tangent*slopeFine.x+cross(tangent,n)*slopeFine.y);
+
+ vec2 scoured=mat2(.825,-.565,.565,.825)*(driftN.rg-.502);
+ vec3 banks=cornice(p);
+ vec2 driftSlope=scoured*1.82-banks.xy*.98;
+ n=normalize(n+wind*vec3(driftSlope.x,0.,driftSlope.y)*(1.-near));
+ // Hollows keep loose powder, open ground is carved by the wind.
+ n=normalize(mix(n,even,near));
+ vec3 calm=n;
+ float carved=smoothstep(.38,.62,big.b*.5+grainAt(p/190.).g*.5),ridgeSun=1.;
+ vec2 drifts=vec2(.75+.45*carved,(.05+.12*carved)*(1.-smoothstep(90.,300.,dist)))*mix(.35,1.,smoothstep(1500.,2300.,world.y))*(1.-.78*fr.r);
+ drifts*=.83*(1.-.965*piste)*(1.+.22*alpineDetail-.45*shelter);
+ float comb=0.;
+ if(near>.01){
+  vec2 s=driftSlopes(p,drifts)+rippleSlopes(p,dist)*(.45+.55*carved)*(1.-.93*piste)-banks.xy*.98*wind;
+  n=normalize(n+vec3(s.x,0.,s.y)*near);
+ }
+ // Piste width is a distance field. The tiller's broad passes and fine
+ // ridges align with the local run, with an analytic subpixel fade.
+ float track=(grooming-.204)*51.;
+ vec2 da=dFdx(offset.xz),db=dFdy(offset.xz);
+ vec2 dr=vec2(dFdx(track),dFdy(track));
+ if(piste>.001&&dist<390.){
+  // At junctions the distance to either edge can be nearly constant.
+  // Fade the comb out there instead of stretching it into broad stripes.
+  float det=da.x*db.y-da.y*db.x;
+  vec2 slopeT=vec2(db.y*dr.x-da.y*dr.y,da.x*dr.y-db.x*dr.x)*sign(det)/max(1e-8,abs(det));
+  float fade=smoothstep(.43,.88,length(slopeT))*(1.-smoothstep(1.6,2.4,length(slopeT)));
+  // The finest grooves disappear first as the viewing angle flattens.
+  // Fade each wavelength according to its footprint in screen pixels.
+  float px=length(dr);
+  float ribs=sin(6.283185*track/.095)*(1.-smoothstep(.17,.36,px/.095))*fade;
+  float streaks=(sin(track*15.7+1.7*sin(track*1.9))*(1.-smoothstep(.17,.36,px/.37))
+                +.9*sin(track*5.1+2.1*sin(track*.83))*(1.-smoothstep(.17,.36,px/1.1)))*smoothstep(.06,.3,px/.095)*fade;
+  float groom=sin(6.283185*track/5.45);
+  // Broken ridges, granules and a shallow seam at the edge of a tiller pass.
+  // Keep the subtle ambient contrast in shadow when the sun is behind a ridge.
+  vec3 grains=mapDetail(p/vec2(4.6,4.1),1.)-.5;
+  float wear=smoothstep(.26,.76,grainAt(p/92.).r+grains.b*.32);
+  float relief=ribs*(1.-.72*wear);
+  comb=piste*(1.-smoothstep(105.,390.,dist))*(.049*relief+.013*streaks+.016*groom*fade-.042*fade*pow(.5+.5*groom,14.)+.102*grains.b);
+  n=normalize(n+vec3(slopeT.x,0.,slopeT.y)*.036*(relief+.22*streaks)*piste);
+ }
+ // A handful of paired, fading ski impressions on the open snow shelf.
+ // They follow independent turns. No live tracks are represented.
+ float tracks=0.;
+ vec2 slopeMark=vec2(0.);
+ vec2 shelf=p-vec2(5004.,1070.);
+ if(dot(shelf,shelf)<2600. && dist<130.){
+  float filterWidth=clamp(fwidth(shelf.y)+.3*fwidth(shelf.x),.0,.38);
+  float mask=(1.-smoothstep(14.,42.,abs(shelf.x)))*(1.-smoothstep(.055,.32,filterWidth))*wind;
+  for(int j=0;j<4;j++){
+   float id=float(j),curve=shelf.x*(.126+.018*id)+id*2.15;
+   float side=shelf.y-2.85*id+4.8+.12*shelf.x+sin(curve)*(2.2+.22*id)+.028*(powder.b-.5);
+   float r=abs(side)-(.17+.027*sin(curve*2.));
+   float w=.053+filterWidth*.54;
+   float trench=exp(-r*r/(w*w))*mask;
+   float edge=exp(-pow(abs(abs(r)-.098)/(.056+.5*filterWidth),2.))*mask;
+   slopeMark+=vec2(.12+cos(curve)*(.126+.018*id)*(2.2+.22*id),1.)*sign(side)*sign(r)*(.24*trench-.10*edge);
+   tracks+=trench*(.83+.41*powder.b)-.23*edge;
+  }
+  n=normalize(n-vec3(slopeMark.x,0.,slopeMark.y));
+ }
+ vec2 slope=(mix(detail.rg-.5,rock.rg-.5,cliff)+.48*(grit.rg-.5))*(1.-.75*rockWeight*rockNear);
+ n=normalize(n+vec3(slope.x,0.,slope.y)*(.096+.86*cliff+.27*blue+.41*forest));
+ vec3 sun=${sunAim};
+ n=normalize(n+vec3(crag.r-.5,(crag.b-.5)*.5,crag.g-.5)*1.7*summitFine*(1.-.88*snow)*(1.-.6*sheer));
+ float bareWall=wallMix*(1.-snow);
+ n=normalize(mix(n,faceNormal,bareWall));
+ float nd=dot(n,sun);
+ float flatSun=dot(calm,sun);
+ if(near>.01&&light>.02&&flatSun>.02&&dist<420.){
+  vec3 along=sun-calm*flatSun;float run=length(along.xz);
+  // The rise is eased, which gives the longer shadows of a low winter sun.
+  ridgeSun=mix(1.,driftSun(p,drifts,along.xz/max(run,.001),.36*flatSun/max(run,.12),fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),dist),near*(1.-smoothstep(150.,420.,dist)));
+ }
+ float ao=clamp(1.16*b.b-.09,.21+.13*rockWeight,1.);
+ float lit=light*smoothstep(-.1,.12,nd);
+ float rough=clamp(.6+.22*rock.b+.15*cliff-.46*blue+nearMix*(fine.b-.5)*.35,.17,.98);
+ float spec=pow(max(0.,dot(n,normalize(sun+v))),mix(160.,9.,rough*rough))*(1.-rough);
+ vec3 stone=mix(vec3(.125,.14,.18),vec3(.69,.66,.64),clamp(.4+rnd*1.5+(grit.b-.5)*.87,0.,1.));
+ // warm protogine granite with darker cracks
+ vec3 granite_=mix(vec3(.37,.375,.40),mix(vec3(.60,.565,.53),vec3(.70,.55,.42),tex.g*.6*smoothstep(.35,.7,big.b+.3*rnd)),clamp(.45+tex.g*.3+rnd*1.1,0.,1.));
+ granite_*=(.66+.76*mix(tex.r,.5,cliff*.45))*mix(1.,smoothstep(.2,.56,crag.b)*.6+.55,(.35+.65*summitFine)*(1.-.75*sheer))*slab.x*(.74+.52*slab.y);
+ granite_=mix(granite_,vec3(dot(granite_,vec3(.33)))*vec3(1.05,1.01,.96)*1.45+.05,sheer*.6);
+ stone=mix(stone,granite_*mix(.86,1.,peak),max(peak,rockWeight*.9));
+ stone*=1.+alpineDetail*(.36*(grit.b-.5)+.24*(crag.b-.5))-.19*shelter;
+ stone=mix(stone,faceStone,bareWall);
+ vec3 albedo=mix(stone,vec3(.97,.989,1.)*(.98+.04*detail.b),snow);
+ albedo=mix(albedo,vec3(.255,.325,.35)*(.55+detail.b),forest);
+ albedo=mix(albedo,vec3(.84,.91,.98)*(.40+.89*photo),urban*(.88-.49*local));
+ albedo*=1.+(1.-peak)*coverage*((photo-.63)*(.42-.32*snow)+contrast*.7)*(1.-.88*fr.r);
+ albedo=mix(albedo,vec3(.60,.80,.87),blue*(1.-fr.r)*.8);
+ if(glace>.001){
+  // Pale firn above, bluer where the wall is sheer, in large uneven patches.
+  float clear=smoothstep(.48,.85,1.-even.y+.35*(grainAt(vec2(p.x+p.y,world.y*1.6)/61.).b-.5));
+  albedo=mix(albedo,mix(vec3(.86,.915,.945),vec3(.66,.785,.855),clear)*(1.+.16*(grit.b-.5)),glace);
+ }
+ if(fr.r>.001){
+  vec3 iceTone=mix(mix(vec3(.75,.825,.855),vec3(.62,.735,.80),away),vec3(.56,.695,.775),smoothstep(1.,15.,depth));
+  iceTone*=1.02+.26*(flute-.5)+.22*sheet;
+  iceTone=mix(iceTone,iceTone*vec3(.88,.84,.80),dust*(.6+.5*away));
+  vec3 firn=vec3(.955,.975,.998)*(.985+.03*powder.b);
+  albedo=mix(albedo,mix(firn,iceTone,broken),fr.r);
+ }
+ albedo*=1.+wind*(driftN.b-.5)*.23*(1.-near);
+
+ albedo*=1.+(1.-bareWall)*(fine.b-.5)*nearMix*(.84-.68*snow+.39*blue)*(1.-near)*(1.-.75*fr.r*broken);
+ albedo*=1.+(1.-bareWall)*etch*mix(.67,.34,snow)*(1.-.73*peak)*(1.-.8*near);
+ albedo*=1.-local*(.14*cabinShade+.25*forestShade.r);
+ albedo=mix(albedo,vec3(.39,.425,.443)*(.97+.21*powder.b+.06*detail.b),asphalt);
+ albedo=mix(albedo,vec3(.112,.339,.396)*(.8+.41*detail.b),river);
+ if(river>.0&&dist<850.){
+  vec3 water=current(albedo,p,riverTime,rockPixel,pow(1.-abs(v.y),3.),light);
+  albedo=mix(albedo,water,river*(1.-smoothstep(450.,850.,dist)));
+ }
+ albedo*=1.-.22*(1.-visibilitySun)*openSun;
+
+ vec3 ambient=mix(vec3(.497,.659,.854),vec3(.344,.415,.619),mode.z)*(.78+.22*n.y)*ao;
+ vec3 c=albedo*(ambient+${sunTint}*lit*pow(max(nd,0.),.64));
+ // wrapped diffuse and backlit transmission approximate scattering through snow and ice
+ float scatter=pow(max(0.,dot(-v,sun)),3.)*.25+.1;
+ c+=vec3(.45,.84,1.)*scatter*light*(1.-max(0.,nd))*snow*(.54+blue);
+ if(near>.01){
+  // Contrast is relative to the open slope, so exposure stays put while ridges read.
+  float key=clamp(max(nd,0.)/max(flatSun,.16),0.,1.7);
+  float sunny=light*smoothstep(-.02,.2,flatSun);
+  vec3 sunTone=mix(vec3(.575,.465,.285),vec3(.98,.50,.26),mode.z),shadeTone=mix(vec3(.30,.435,.665),vec3(.37,.405,.63),mode.z);
+  float beam=sunny*ridgeSun*pow(key,1.6);
+  vec3 s=shadeTone*(.80+.20*n.y)*mix(.72,1.,ao)+sunTone*beam;
+  // light leaks through the thin crests and tints the edge of each shadow
+  s+=mix(vec3(.05,.17,.24),vec3(.22,.07,.12),mode.z)*sunny*(ridgeSun*(1.-ridgeSun)*2.2+.5*(1.-smoothstep(.0,.6,key)));
+  // cold sheen towards the horizon, warm towards the sun
+  float graze=pow(1.-clamp(dot(calm,v),0.,1.),4.);
+  s+=graze*(.10*shadeTone+.34*sunTone*sunny*pow(max(0.,dot(-v,sun)),2.));
+  // a touch darker underfoot leaves room for the crystals to shine
+  s*=mix(.95,1.,smoothstep(20.,260.,dist));
+  c=mix(c,s,near);
+ }
+ c+=vec3(1.,.92,.8)*spec*lit*.68*(1.-near);
+ c*=1.-crack*mix(.38,.16,fr.r);
+ c*=1.-wind*smoothstep(.02,.24,.50-driftN.b)*.195*(1.-near);
+ float lee=max(0.,-dot(driftSlope,sun.xz));
+ c*=1.-wind*min(1.,lee*2.4)*vec3(.29,.194,.117)*(1.-near);
+ c*=1.-wind*(1.-smoothstep(5.,40.,dist))*smoothstep(.04,.44,.51-powder.b)*.12*(1.-near);
+ c*=1.-.145*tracks;
+ c*=1.+comb;
+ c=mix(c,c*vec3(.975,.992,1.016)+vec3(.016,.017,.021),piste);
+ // Attenuate skylight at the forest edge. Distant grooming blends into
+ // those banks instead of forming a luminous stripe across a dark hillside.
+ float rim=1.-smoothstep(.2,4.4,track);
+ c*=1.-canopyEdge*(.085*local*fir+piste*(.08+.21*rim+.20*(1.-local)))*vec3(1.,.92,.76);
+ c+=vec3(.044,.045,.032)*piste*local*(1.-lit)*(1.-canopyEdge);
+ c+=vec3(.86,.95,1.)*crystals*lit*snow*.42*(1.-near)*(1.-fr.r*broken);
+ c*=1.-nearMix*max(.0,.48-veins.b)*blue*.65*(1.-fr.r);
+ c*=1.-smoothstep(.15,.80,crack)*.09;
+ c*=1.-.065*nearMix*pow(1.-up,2.);
+ c+=fr.r*vec3(.014,.036,.047)*(.45+.55*up);
+ c+=vec3(.01,.05,.058)*blue*light+vec3(.022,.046,.060)*broken*fr.r*(.5+.5*light);
+ c+=vec3(.022,.046,.060)*glace*(.5+.5*light);
+ c-=max(c-.857,vec3(0.))*.65;
+ if(near>.01){
+  float windy=dist<240.?near*smoothstep(1900.,2600.,world.y)*smoothstep(4.,16.,dist)*(1.-smoothstep(110.,240.,dist))*(.45+.55*carved):0.;
+  if(windy>.01){
+   // White on white needs a shadow, so each tongue darkens the ground beside it.
+   vec2 blown=spindrift(p)*windy*.77*(1.-piste);
+   c*=1.-light*.26*blown.y*vec3(1.,.72,.38);
+   c=mix(c,mix(vec3(.90,.94,.99),vec3(.88,.72,.74),mode.z)*(.72+.28*light),blown.x*.62);
+  }
+  float glint=dist<170.?sparkle(p,dist,n,normalize(v+sun))*(1.-smoothstep(70.,170.,dist)):0.;
+  c+=vec3(1.,.97,.92)*glint*near*light*ridgeSun*smoothstep(.03,.3,nd)*1.25;
+ }
+ // integrate height-dependent extinction through broken valley haze
+ float fog=0.;
+ for(int j=0;j<6;j++){
+ vec3 q=cameraPosition+ray*((float(j)+.5)/6.);
+ float f=grainAt(q.xz/13000.+q.y*.00008).b;
+ fog+=exp(-max(0.,q.y-1150.)*.00145)*(.23+smoothstep(.41,.78,f)*1.47);
+ }
+ float haze=1.-exp(-dist*(.000011+fog*.000006)-pow(dist/34000.,3.));
+ vec3 mist=mix(vec3(.67,.8,.94),vec3(.885,.93,.975),smoothstep(10000.,33000.,dist));
+ mist=mix(mist,mix(vec3(.655,.56,.675),vec3(1.,.749,.617),smoothstep(4500.,32000.,dist)),mode.z);
+ c=mix(c,mist,haze);
+ c+=${sunUp}*pow(max(dot(-v,sun),0.),10.)*vec3(.24,.16,.12)*smoothstep(0.,9000.,dist);
+
+ gl_FragColor=vec4(c,1.);
+}`})
+for(const s of sites)s.mat=material(s.uniforms)
+{ // Dent du Géant: vertices as x, y, z in centimetres, normal, then morning, afternoon, alpenglow light and sky visibility
+ const [nv,nt,x,y,z]=new Int32Array(tower,0,5),g=new T.BufferGeometry(),b=new T.InterleavedBuffer(new Int8Array(tower,20,nv*8),8),l=new T.BufferAttribute(new Uint8Array(tower,20+nv*8,nv*4),4,true)
+ const p=new Uint16Array(tower,20+nv*12,nv*3),v=new Float32Array(nv*3);for(let i=0;i<nv*3;i++)v[i]=p[i]/100
+ g.setAttribute('position',new T.BufferAttribute(v,3));g.setAttribute('normal',new T.InterleavedBufferAttribute(b,3,0,true));g.setAttribute('lit',l)
+ g.setIndex(new T.BufferAttribute(new Uint32Array(tower.slice(20+nv*18+(nv%2)*2)),1))
+ const m=new T.Mesh(g,material(sites[3].uniforms,true));m.position.set(x,y,z);scene.add(m)
+}
+flakes=flurry(scene,camera,u)
+summit=await station(scene,sites.slice(0,3).map(s=>s.uniforms),air,lighting.extra,cables=>{highLines=midiLines(cables)})
+camera.userData.sightline=new T.Vector4(0,0,0,0)
+const forest=plant(renderer,scene,camera,u,height,trees,lighting.extra)
+const shells=buildings(new Int16Array(village))
+nights=nightlight(renderer,camera,shells)
+bridges(scene,u,lighting.extra,height)
+const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
+resorts=skiValley({scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
+ focus(view,hash,direct,lightPreset=0){
+   rememberView(hash)
+   if(!view){go(0);return}
+   if(touring)stopTour()
+   active=-1;focusTour('')
+   if(!chosenLight)setLighting(lightPreset)
+   buttons.forEach(b=>b.classList.remove('on'))
+   if(direct||still.matches){fly=0;state=view.slice();draw()}
+   else animate(view,1470)
+ },
+ ride(data,name,key){
+   savedArea=location.hash.slice(1)
+   rememberView(key)
+   films.area=Promise.resolve(data)
+   const end=(data.length-1)/10
+   areaStages=[[0,name]]
+   if(data.view){
+    const finish=Math.max(end*.72,end-12)
+    const changes=(data.next||[]).filter(([at])=>at>4&&at<finish-4).sort((a,b)=>a[0]-b[0])
+    if(!changes.length)changes.push([end/2,'Halfway'])
+    areaStages.push(...changes,[finish,'Finish'])
+   }else areaStages.push([Math.floor(end*.77),'Arrival'])
+   startFlight('area')
+ }
+})
+tiles=clipmap(scene,camera,sites,height,(frustum,reach)=>{forest(frustum,resorts.sectors,reach);homes(frustum,resorts.sectors)},resorts.sectors)
+localRoutes=[...breventLines,passon]
+const routesToDraw={...routes,'Couloir des Cosmiques':descents['Couloir des Cosmiques'],'Glacier Rond':descents['Glacier Rond'],Approach:descents.Approach,Return:descents.Return}
+const draped=[]
+// Finer relief arrives square by square. Lay the lines back on the snow each time.
+const pendingLines=new Set()
+drapedOn=resorts.revision()
+redrape=squares=>{
+ if(squares!==drapedOn){
+  const changed=resorts.sectors.filter((_,k)=>squares[k]!==drapedOn[k])
+  for(const entry of draped){
+   const {min,max}=entry.geom.boundingBox
+   if(changed.some(s=>max.x>=s.x&&max.z>=s.z&&min.x<=s.x+s.w&&min.z<=s.z+s.w))pendingLines.add(entry)
+  }
+  drapedOn=squares
+  crowd.refresh()
+ }
+ if(!pendingLines.size)return false
+ const end=performance.now()+2
+ for(const entry of pendingLines){
+  pendingLines.delete(entry)
+  const {geom,path,lift}=entry;let moved=false
+  for(let i=0;i<path.length;i+=3){
+   const y=height(path[i],path[i+2])+lift
+   if(Math.abs(y-path[i+1])>.05){path[i+1]=y;moved=true}
+  }
+  if(moved){
+   // Keep the existing interleaved buffers and fitted dash distances.
+   const {instanceStart:start,instanceEnd:end}=geom.attributes
+   for(let j=0;j<start.count;j++){
+    start.setY(j,path[3*j+1]);end.setY(j,path[3*j+4])
+   }
+   start.needsUpdate=true
+   geom.computeBoundingBox();geom.computeBoundingSphere()
+  }
+  if(performance.now()>end)break
+ }
+ return pendingLines.size>0
+}
+function drape(pts,step,lift,indices){
+
+ const path=[]
+ for(let k=1;k<pts.length;k++){
+ if(indices)indices.push(path.length/3)
+ let [x,z]=pts[k-1],dx=pts[k][0]-x,dz=pts[k][1]-z,N=Math.ceil(Math.hypot(dx,dz)/step)
+ for(let t=0;t<N;t++){let X=x+dx*t/N,Z=z+dz*t/N;path.push(X,height(X,Z)+lift,Z)}
+ }
+ let [X,Z]=pts.at(-1)
+ if(indices)indices.push(path.length/3)
+ path.push(X,height(X,Z)+lift,Z)
+ const geom=new LineGeometry().setPositions(path)
+ geom.lift=lift
+ draped.push({geom,path,lift})
+ return geom
+}
+function stroke(geom,color,linewidth,order,opacity=1,pattern){
+ const m=new LineMaterial({color,linewidth,transparent:true,opacity,depthWrite:false,dashed:!!pattern,...pattern})
+ m.customProgramCacheKey=()=>(pattern&&order>=16?'tour-'+order:'route')+geom.lift
+ m.onBeforeCompile=s=>{
+  // Up close a line lies on the snow instead of at waist height.
+  for(const [name,at] of [['start','instanceStart'],['end','instanceEnd']])
+   s.vertexShader=s.vertexShader.replace(`vec4 ${name} = modelViewMatrix * vec4( ${at}, 1.0 );`,
+    `vec4 ${name} = modelViewMatrix * vec4( ${at}-vec3(0.,${(geom.lift-.4).toFixed(2)}*(1.-smoothstep(60.,420.,distance(${at},cameraPosition))),0.), 1.0 );`)
+  s.vertexShader=s.vertexShader.replace('gl_Position = clip;','clip.z -= 0.00000032 * clip.w + 0.0038;gl_Position = clip;')
+  // Match the outline to the ink on tour climbs. Use continuous strokes
+  // when the gap is subpixel to avoid shimmer in the overview and in motion.
+  if(pattern&&order>=16)s.fragmentShader=s.fragmentShader
+   .replace('if ( vUv.y < - 1.0 || vUv.y > 1.0 ) discard;', '')
+   .replace('if ( mod( vLineDistance + dashOffset, dashSize + gapSize ) > dashSize ) discard;',`
+    float cycle=dashSize+gapSize;
+    float span=max(.0001,fwidth(vLineDistance));
+    float phase=abs(mod(vLineDistance+dashOffset+.5*gapSize,cycle)-.5*cycle)-.5*dashSize;
+    float gap=smoothstep(-.55,.55,phase/span)*smoothstep(1.,3.,gapSize/span);`)
+   .replace('float alpha = opacity;',`float alpha = opacity*(1.-${order===16?'.68':'1.'}*gap);`)
+ }
+ const line=new Line2(geom,m)
+ line.renderOrder=order
+ scene.add(line)
+ return line
+}
+Object.values(routesToDraw).forEach((pts,j)=>{
+ // The fourth entry is the mapped Grands Mulets axis. Its fitted sections
+ // are drawn below, with different strokes for skiing and travel on foot.
+ if(j===3){lines.push([]);return}
+ const geom=drape(pts,j>=4?1:3,j>=4?1.8:1.2)
+ if(j<6){
+  lines.push([stroke(geom,0x132331,5.2,10,.62),stroke(geom,colors[j],3.2,11)])
+ }else{
+  const outline=stroke(geom,0x132331,5.4,12,.62)
+  outline.computeLineDistances()
+  lines.push([outline,...[4,5].map(k=>stroke(geom,colors[k],3.2,9+k,1,{dashSize:30,gapSize:34,dashOffset:k===5?32:0}))])
+ }
+})
+// Keep the two shared stretches attached to the original Vallée Blanche
+// vertices. The tour can be followed even with the classic overlay disabled.
+const classic=routes['Vallée Blanche classique']
+winterRidge(scene,u,lighting.extra,height,classic.slice(0,26))
+function leg(pts,shared,pattern,turns,id=6,host=0){
+ const indices=turns?[]:null
+ const geom=drape(pts,shared?3:2,shared?1.2:1.9,indices)
+ const outline=stroke(geom,0x132331,5.6,16,.68,pattern)
+ if(pattern)outline.computeLineDistances()
+ if(turns){
+  // Fit whole dash periods to each traverse, centred on both corners.
+  // A single continuous line keeps the kick turns legible at all zooms.
+  const {instanceDistanceStart:start,instanceDistanceEnd:end}=geom.attributes
+  const period=pattern.dashSize+pattern.gapSize
+  let base=0
+  for(let i=1;i<turns.length;i++){
+   const a=indices[turns[i-1]],b=indices[turns[i]]
+   const offset=start.getX(a),length=end.getX(b-1)-offset
+   const span=period*Math.max(1,Math.round(length/period))
+   for(let j=a;j<b;j++){
+    start.setX(j,base+span*(start.getX(j)-offset)/length)
+    end.setX(j,base+span*(end.getX(j)-offset)/length)
+   }
+   base+=span
+  }
+ }
+ tourLines.push({id,shared,host,lines:[outline,stroke(geom,colors[id],3.4,17,1,pattern)]})
+}
+leg(classic.slice(0,periades.enter+1),true)
+const toe=periades.turns[0]
+leg(periades.glacier.slice(0,toe+1),false)
+leg(periades.glacier.slice(toe),false,{dashSize:25,gapSize:9,dashOffset:12.5},periades.turns.map(k=>k-toe))
+const crossing=puiseux(periades.crossing)
+const rappel={dashSize:2,gapSize:2.5,dashOffset:1}
+for(const {points,kind} of crossing)leg(points,false,kind==='rope'?rappel:{dashSize:6,gapSize:9})
+leg(periades.descent,false)
+leg(classic.slice(periades.rejoin),true)
+const patterns={skin:{dashSize:25,gapSize:9,dashOffset:12.5},foot:{dashSize:5,gapSize:8,dashOffset:2.5}}
+for(const {points,mode,turns} of mulets)leg(points,false,patterns[mode],turns,3)
+patterns.rope=rappel
+localRoutes.forEach(({legs},k)=>legs.forEach(({points,kind})=>leg(points,false,patterns[kind],null,9+k)))
+tours.forEach((tour,k)=>tour.legs.forEach(({points,mode,turns},j)=>
+ leg(points,j===tour.legs.length-1,patterns[mode],turns.length?turns:undefined,7+k,8-k)))
+for(const {key,chapters} of tours)tourChapters[key]=chapters
+{ // People on the routes. Each group travels one route from end to end.
+ const west=descents,[first,second]=tours,ridge={points:classic.slice(0,26),kind:'foot',step:.5}
+ // The descent follows its own snow line. Averaging the uphill switchbacks
+ // cut across the gaps between them and through the ice below the hut.
+ const back=p=>({points:p.points.slice().reverse(),kind:'foot'})
+ // Up by way of the hut spur, on foot along the summit ridge and back, then down on skis.
+ const mountain=[...mulets.flatMap((p,i)=>i<mulets.length-1&&p.mode==='foot'?[{points:p.points,kind:'foot'},{...back(p),night:[-563,3021]}]:[{points:p.points,kind:p.mode==='link'?undefined:p.mode}]),back(mulets.at(-1)),{points:down}]
+ // The two Envers leave the classic line and come back to it.
+ const nearest=(line,[x,z])=>line.reduce((k,p,i)=>Math.hypot(p[0]-x,p[1]-z)<Math.hypot(line[k][0]-x,line[k][1]-z)?i:k,0)
+ const moyen=routes['Moyen Envers du Plan'],grand=routes['Grand Envers du Plan']
+ const home=[{points:classic.slice(nearest(classic,moyen.at(-1)))}]
+ const join=nearest(moyen,grand.at(-1)),tail=moyen.slice(join)
+ // The Grand Envers map must still be continuous with the other lines off.
+ leg(classic.slice(0,27),true,null,null,2)
+ leg(tail,true,null,null,2,1)
+ leg(home[0].points,true,null,null,2)
+ for(const {points,kind} of exitLegs)leg(points,false,patterns[kind],null,2)
+ const lead=line=>{const i=nearest(classic,line[0]);return i>25?[ridge,{points:[...classic.slice(25,i+1),...line]}]:[{points:classic.slice(0,i+1),kind:'foot',step:.5},{points:line}].filter(p=>p.points.length>1)}
+ const legs=tour=>tour.legs.map(l=>({points:l.points,kind:l.mode==='ski'?undefined:l.mode}))
+ const {width:n}=drifts.image,sheet=pixels(drifts),N=256,k=n/N,soft=new Float32Array(N*N)
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++)soft[(j/k|0)*N+(i/k|0)]+=sheet[4*(j*n+i)+2]/255/(k*k)
+ const drift=(x,z)=>{
+  const a=(.825*x-.565*z)/96*N-.5,b=(.565*x+.825*z)/96*N-.5,i=Math.floor(a),j=Math.floor(b),r=a-i,q=b-j
+  const h=(i,j)=>soft[(j&N-1)*N+(i&N-1)]
+  return ((h(i,j)*(1-r)+h(i+1,j)*r)*(1-q)+(h(i,j+1)*(1-r)+h(i+1,j+1)*r)*q)*2-1
+ }
+ backTrips=[first,second].map(t=>({legs:legs(t)}))
+ grandTrip={legs:[...lead(grand),{points:tail},...home,...exitLegs]}
+ crowd=tourers({scene,camera,u,extra:lighting.extra,air,height,lane:resorts.lane,solid:resorts.solid,drift,still,routes:[
+  {ids:[0],glacier:true,pieces:[ridge,{points:classic.slice(25),kind:'ski'}],lunch:[classic[nearest(classic,[5175,455])]]},
+  {ids:[0,6],lunch:[classic[nearest(classic,[3432,3407])]]},
+  {ids:[1],glacier:true,pieces:[...lead(moyen),...home],lunch:[moyen[nearest(moyen,[3521,1300])]]},
+  {ids:[2],glacier:true,pieces:grandTrip.legs,lunch:[grand[nearest(grand,[2796,951])]]},
+  {ids:[3],glacier:true,pieces:mountain,lunch:[[-581,3076,9],[-830,5310],[-1190,6040]]},
+  {ids:[4],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Couloir des Cosmiques'].concat(west.Return.slice(1))}],lunch:[west['Couloir des Cosmiques'].at(-3)]},
+  {ids:[5],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Glacier Rond'].slice(0,west.climb+1),kind:'foot'},{points:west['Glacier Rond'].slice(west.climb).concat(west.Return.slice(1))}],lunch:[west['Glacier Rond'].at(-3)]},
+  {ids:[4,5],lunch:[west.Return[Math.round(west.Return.length*.6)]]},
+  {ids:[6],glacier:true,pieces:[ridge,{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...crossing,{points:periades.descent},{points:classic.slice(periades.rejoin)}],lunch:[periades.glacier[toe],periades.descent[Math.round(periades.descent.length*.3)]]},
+  {ids:[7],pieces:backTrips[0].legs,lunch:[[-972,-10169],[-1397,-10967]]},
+  {ids:[8],pieces:backTrips[1].legs,lunch:[[1183,-9865,15],second.legs[2].points[Math.round(second.legs[2].points.length*.62)]]},
+  {ids:[7,8],lunch:[[-727,-12141,16]]},
+  ...localRoutes.map((route,k)=>({ids:[9+k],glacier:route===passon,pieces:route.legs}))
+ ],draw})
+}
+// Locations in the URL give shared links an immediate, still first frame.
+ async function openLocation(){
+ const link=location.hash.slice(1)
+ const linkedTour=backTours.find(key=>link===key+'-flight')
+ const initial=linkedTour?slug(closeViews[tourMap[tourRoute[linkedTour]]][0]):link==='grands-mulets-flight'||link==='bosses-ridge'?'grands-mulets':link==='piton-nord-approach'?'piton-nord-station':
+  link==='icefall-approach'||link==='panoramic-crossing'?'icefall':link
+ const direct=closeViews.findIndex(([title])=>slug(title)===initial)
+ const preset=buttons.findIndex(b=>slug(b.dataset.viewKey)===initial)
+ ui.locationView(preset,direct)
+ if(!initial){active=0;state=views[0].slice()}
+ else if(preset>=0){active=preset;state=views[preset].slice()}
+ else if(initial&&direct>=0){active=-1;state=detailFrame(direct)}
+ buttons.forEach((b,j)=>b.classList.toggle('on',active===j))
+ if(!chosenLight)setLighting(direct===9||direct>=12&&direct<16||direct===18||direct>=30?1:0)
+ focusTour(tourForView(direct))
+ directRoutes(direct)
+ resize();$('#load')?.remove()
+ await resorts.init(link)
+ if(link!==location.hash.slice(1))return
+ if(linkedTour)startFlight(linkedTour)
+ const along=link.match(/^(ski|follow)-(.+)$/)
+ if(along){
+  const aliases={'mont-blanc':'grands-mulets','grand-envers-du-plan':'grand-envers-du-plan-chamonix'}
+  const key=aliases[along[2]]??along[2]
+  const route=routeInputs.findIndex((_,i)=>slug(document.querySelector('[data-show="'+i+'"]').textContent)===key)
+  if(route>=0)goOuting(route,along[1])
+ }
+ if(link==='bosses-ridge')startFlight('mulets',157.5)
+ if(link==='grands-mulets-flight')startFlight('mulets')
+ if(link==='piton-nord-approach')startFlight('tram',79.4)
+ if(link==='icefall-approach')startFlight('flight',62.6)
+ if(link==='panoramic-crossing')startFlight('flight',75.5)
+ }
+ // Follow shared views even when the browser reuses the already open tab.
+ addEventListener('hashchange',()=>{
+  const link=location.hash
+  stopTour();fly=0
+  if(location.hash!==link)history.replaceState(null,'',location.pathname+location.search+link)
+  resorts.clear();openLocation()
+ })
+ ui.thumbs()
+ await openLocation()
+}
+let corrections,westLayer
+function variation(x,z){
+ const a=(x+2048)*.5,b=(z+5376)*.5
+ if(a<0||a>=4095||b<0||b>=6143)return 0
+ const k=(b|0)*4096+(a|0),r=a%1,q=b%1,h=corrections
+ return ((h[k]*(1-r)+h[k+1]*r)*(1-q)+(h[k+4096]*(1-r)+h[k+4097]*r)*q-128)/13
+}
+function height(x,z){
+ const h=groundHeight(x,z)
+ return trailHeight(x,z,resorts?resorts.height(x,z,h):h)
+}
+function groundHeight(x,z){
+ let inset,alpha=0
+ for(let [t,X,Z,s] of layers){
+ let a=(x-X)/s,b=(z-Z)/s,n=t.image.width
+ if(a<0||a>=n-1||b<0||b>=n-1)continue
+ let k=Math.floor(b)*n+Math.floor(a),r=a%1,q=b%1,h=t.h
+ let y=((h[k]*(1-r)+h[k+1]*r)*(1-q)+(h[k+n]*(1-r)+h[k+n+1]*r)*q)*.1+(s===8?variation(x,z):0)
+ if(s===8){
+  const edge=Math.min(a,b,n-a,n-b)
+  if(edge<48){
+   const t=layers.at(-1)[0].h,i=(x+36600)/50,j=(z+37200)/50,k=(j|0)*1536+(i|0),r=i%1,q=j%1
+   const far=((t[k]*(1-r)+t[k+1]*r)*(1-q)+(t[k+1536]*(1-r)+t[k+1537]*r)*q)*.1
+   y=T.MathUtils.lerp(far,y,T.MathUtils.smoothstep(edge,3.2,48))
+  }
+ }
+ if(s===8&&x>300&&x<3370.5&&z>-830&&z<2240.5){
+  const i=(x-300)/1.5,j=(z+830)/1.5
+  const w=T.MathUtils.smoothstep(Math.min(i,j,2048-i,2048-j)/2048,0,.03)
+  const k=Math.floor(j)*2048+Math.floor(i),r=i%1,q=j%1,h=u.wallMap.value.h
+  y=T.MathUtils.lerp(y,((h[k]*(1-r)+h[k+1]*r)*(1-q)+(h[k+2048]*(1-r)+h[k+2049]*r)*q)*.1,w)
+ }
+ if(s===8&&x>352&&x<1376&&z>1472&&z<2496){
+  let i=(x-352)*2,j=(z-1472)*2
+  let alphaWest=T.MathUtils.smoothstep(Math.min(i,j,2048-i,2048-j)/2048,.001,.043)
+  if(alphaWest>0){
+   const k=Math.floor(j)*2048+Math.floor(i),r=i%1,q=j%1,h=westLayer
+   y=T.MathUtils.lerp(y,((h[k]*(1-r)+h[k+1]*r)*(1-q)+(h[k+2048]*(1-r)+h[k+2049]*r)*q)*.1,alphaWest)
+  }
+ }
+ if(X===1111||X===470||X===-405||X===6236||X===-660||X===-586){
+  alpha=T.MathUtils.smoothstep(Math.min(a,b,n-1-a,n-1-b),0,n*.0664)
+  if(alpha===1)return y
+  inset=y;continue
+ }
+ return alpha?T.MathUtils.lerp(y,inset,alpha):y
+ }return 1000
+}
+const routeInputs=[...document.querySelectorAll('#panel input[type=checkbox]')].sort((a,b)=>a.dataset.route-b.dataset.route)
+const colors=routeInputs.map(input=>input.closest('label').style.getPropertyValue('--c').trim())
+const tourLines=[],tourChapters={}
+const tourRoute={mulets:3,tour:6,crochues:7,belvedere:8},backTours=['crochues','belvedere']
+const tourMap={3:19,4:13,5:14,6:17,7:25,8:27,9:34,10:35,11:36}
+const passonSurveys=['montets','balme']
+const backSurveys=['berard','brevent'],overviewSurveys=[...backSurveys,'balme']
+let tourFocus='',filmKind='',savedArea=''
+function syncRoutes(){
+ ui.updateRoutes()
+ for(const leg of tourLines){
+  // Both tours use the same last descent. Draw it once in the focused
+  // tour's colour even when both checkboxes are enabled.
+  const preferred=leg.id>=7?(tourFocus==='belvedere'?8:7):tourRoute[tourFocus]
+  // People on a tour see the snow, not the line on the map.
+  const visible=touring?filmKind!=='outing'&&tourRoute[filmKind]===leg.id:
+    routeInputs[leg.id].checked&&(!leg.shared||!routeInputs[leg.host].checked||preferred===leg.id)
+  leg.lines.forEach(line=>line.visible=visible&&(touring||!resorts?.active))
+ }
+ lines.forEach((pair,j)=>{
+  if(j<6){
+   for(const l of pair)l.visible=routeInputs[j].checked&&!touring&&!resorts?.active
+   return
+  }
+  const c=routeInputs[4].checked,r=routeInputs[5].checked
+  pair[0].visible=(c||r)&&!touring&&!resorts?.active
+  for(let k=1;k<=2;k++){
+   pair[k].visible=(k===1?c:r)&&!touring&&!resorts?.active
+   pair[k].material.gapSize=c&&r?34:3
+  }
+ })
+}
+const views=[
+ [2460,2870,1000,11300,-.18,.388],
+ [5120,2520,-510,4370,-.18,.269],
+ [4540,2525,1450,480,1.04,.26],
+ [-210,3210,3210,8560,-.18,.54],
+ [-210,1150,-3100,2780,-.52,.51],
+ [1396,3796,1562,255,.72,.13]
+]
+let state=views[0].slice(),tiles,fly=0,W,H,active=0
+const spots=[
+ ['Mont Blanc',-74,6762,'4,806 m',3],['Mer de Glace',5420,-1870,'',1],['Aiguille du Midi',1396,1580,'3,842 m',5,30],['Chamonix',-268,-3268,'1,035 m',4],['Grands Mulets',-563,3021,'Refuge · 3,051 m',3],['Séracs du Géant',4930,1150,'Icefall',2],['Plan de l’Aiguille',1078,-950,'Mid-station',3,28],['Les Drus',6461,-3712,'',1],['Téléphérique',-153,-2735,'Valley station',4,24]]
+spots.push(['Glacier Rond',1035,1836,'',1,12],['Couloir des Cosmiques',788,2233,'',1,16],['Dent du Géant',6492,3187,'4,013 m',1,14])
+spots.push(['Brèche Puiseux',7050,1730,'Tour des Périades',1,32],['Glacier du Mont Mallet',8100,746,'',1],['Glacier de Leschaux',7620,-734,'',1],['Glacier des Périades',6040,1500,'',1])
+spots.push(['La Jonction',-534,2270,'',3],['Petit Plateau',-790,4563,'',3],['Grand Plateau',-809,5310,'',3],['Abri Vallot',-1118,6105,'',3],['Arête des Bosses',-681,6574,'',3])
+spots.push(['Col des Crochues',-362,-9497,'2,704 m',7],['Col de Bérard',-1500,-10795,'2,460 m',7],['Lac Blanc',1184,-9857,'Refuge · 2,352 m',8],['Col du Belvédère',-93.4,-10716,'2,780 m',8],['Pierre à Bérard',-727,-12141,'Refuge · 1,924 m',7],['Le Buet',3120,-14072,'Station',7])
+spots.push(['Col du Passon',8324,-9616,'3,028 m',11],['Grands Montets',6678,-6418,'3,295 m',11],['Le Tour',5390,-12210,'',11],['Glacier d’Argentière',7040,-8470,'',11])
+spots.forEach(([name,x,z,sub,id],i)=>{
+ let el=document.createElement('button');el.className='spot';el.innerHTML=(i==0||i==2?'<span>△</span> ':'')+name+(sub?'<small>'+sub+'</small>':'')+'<i></i>'
+ if(sub)put(el.querySelector('small'),sub)
+ el.onclick=()=>{if(id===11)return visit(i===27?37:i===30?38:36);const dest=[, , ,1,5,2,3,,8,14,13,16,17,17,17,18,20,19,19,19,19,26,25,28,28,tourFocus==='belvedere'?27:25,tourFocus==='belvedere'?27:25][i];dest===undefined?go(id):visit(dest)};$('#spots').append(el)
+ if(i>=9&&i<=10){el.classList.add('westLabel');el.style.setProperty('--route',colors[i===9?5:4])}
+})
+let mode=0,chosenLight=false
+const byDay={night:0,dawn:0,name:''}
+let sky24=byDay
+// A tour has a time of day. The light follows the clock, second by second.
+function passTime(hour){
+ sky24=daylight(hour,u.mode.value)
+ if(sky24.name===passTime.name)return
+ passTime.name=sky24.name;put($('#time span'),sky24.name)
+}
+function setLighting(next){
+ mode=next
+ if(!u.mode)return
+ sky24=byDay;passTime.name='';u.mode.value.set(+(mode===0),+(mode===1),+(mode===2))
+ const name=['Morning','Afternoon','Alpenglow'][mode]
+ put($('#time span'),name)
+ $('#time').className='light'+mode
+ put($('#time'),joinLabels(name,'Change lighting'),'title')
+}
+$('#time').onclick=()=>{chosenLight=true;setLighting((mode+1)%3);draw()}
+function labels(){
+ if(touring)return;let taken=[]
+ ;[...$('#spots').children].forEach((el,j)=>{
+ el.hidden=true
+ if(resorts?.active||state[3]<300)return
+ if(j===15&&(W<720||state[3]<1700))return
+ const beyond=backTours.includes(tourFocus)
+ const passonView=routeInputs[11].checked&&!tourFocus&&state[2]< -5400&&state[0]>4300
+ if(passonView!==(spots[j][4]===11))return
+ if(!passonView&&((j>=21)!==beyond||beyond&&!routeInputs[tourRoute[tourFocus]].checked))return
+ if(beyond&&(j===21||j===22)&&tourFocus!=='crochues'||beyond&&(j===23||j===24)&&tourFocus!=='belvedere')return
+ if(j>=16&&j<21&&(tourFocus!=='mulets'||!routeInputs[3].checked))return
+ if(tourFocus==='mulets'&&j<16&&j!==0&&j!==4&&j!==6)return
+ if(j>=12&&j<16&&(!routeInputs[6].checked||!tourFocus&&Math.hypot(state[0]-7070,state[2]-400)>2200))return
+ if(tourFocus==='tour'&&j<12&&j!==1&&j!==5)return
+ if(j===12)el.classList.toggle('tourLabel',tourFocus==='tour')
+ if(j===4)el.classList.toggle('hutLabel',tourFocus==='mulets')
+ if(j>=9&&j<=10&&(state[3]<720||state[3]>3250||Math.hypot(state[0]-882,state[2]-2040)>920||!routeInputs[j===9?5:4].checked))return
+ let [,x,z,,,lift=13]=spots[j],p=new V(x,height(x,z)+lift,z),d=p.distanceTo(camera.position),q=p.clone().project(camera)
+ let X=(q.x+1)*W/2,Y=(1-q.y)*H/2
+ el.disabled=false
+ if(Y<145&&X>W-520&&W>740&&j!==0)return
+ if(j>=9&&j<=10)X=clamp(X,j===9?69:105,W-(j===9?69:105))
+ if(q.z>1||q.z<0||Y<(W<960?126:139)||Y>H-(W<960?155:118)||X<68||X>W-68||taken.some(([a,b])=>Math.abs(X-a)<135&&Math.abs(Y-b)<68)||d<130||d>state[3]*2.4)return
+ if(state[3]<1200&&j===5)return
+ for(let r=.04;r<.97;r+=.024){
+ let pt=p.clone().lerp(camera.position,r)
+ if(height(pt.x,pt.z)>pt.y+24)return
+ }
+ taken.push([X,Y]);el.hidden=false;el.style.left=X+'px';el.style.top=Y+'px'
+ })
+}
+let perfStart=0,flightTimes=[],times=[],prev=0,shadowStart=[0,0],drawn=0
+if(debug)document.body.insertAdjacentHTML('beforeend','<output id="metrics" style="position:fixed;z-index:5;left:0;top:82px;background:#10243aaf;font-size:12px;pointer-events:none"></output>')
+// All inputs, tour animation and idle effects share this one frame pump.
+// A trackpad can send several events before the display presents one image.
+let highLines=[]
+const sound=soundControl(draw,()=>({
+ height,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
+ high:highLines,still:still.matches,compact:profile.compact,rider:crowd.rider
+}))
+const still=matchMedia('(prefers-reduced-motion: reduce)')
+let frameId=0,dirty=false,moveUntil=0,lastPaint=0,ambient=false,streaming=false
+let lastStep=0,step=1/60,late=0
+function breeze(ground){
+ const clear=camera.position.y-ground
+ const amount=(1-T.MathUtils.smoothstep(clear,25,90))*T.MathUtils.smoothstep(camera.position.y,1900,2600)*(still.matches?0:1)
+ u.time.value=still.matches?0:performance.now()*.00084%3600
+ flakes(amount*.8)
+ return amount>.01
+}
+function schedule(){
+ if(!frameId&&tiles&&!document.hidden)frameId=requestAnimationFrame(paint)
+}
+function draw(interactive=false){
+ dirty=true
+ if(interactive===true)moveUntil=performance.now()+195
+ schedule()
+}
+document.addEventListener('visibilitychange',()=>{
+ if(frameId)cancelAnimationFrame(frameId)
+ frameId=0;lastStep=0;prev=0;quality?.reset()
+ if(!document.hidden)draw()
+})
+still.addEventListener('change',()=>draw())
+function paint(now){
+ frameId=0
+ if(document.hidden||!tiles)return
+ const wasStreaming=streaming,changed=dirty||!!fly||playing||wasStreaming
+ const continuous=!!fly||playing
+ const moving=continuous||now<moveUntil
+ // Wind and distant lift motion do not require a constant high refresh rate.
+ const period=quality.level===0?48:32
+ if(!changed&&(moving||ambient&&now-lastPaint<period)){
+  // Gaps between independent wheel or key events are not slow frames.
+  if(moving)quality.reset()
+  schedule();return
+ }
+ dirty=false
+ if(fly)fly(now)
+ if(manual){
+  skiStep(lastStep?(now-lastStep)*.001:0);lastStep=now
+ }else if(playing){
+  const delta=lastStep?clamp((now-lastStep)*.001,.001,flight.frame?1.4:.05):1/60
+  lastStep=now
+  // Smooth the camera clock over occasional late frames. A tour keeps real
+  // time on slow displays too, so late frames count in full.
+  step+=(delta-step)*.24
+  late=flight.frame?late+delta-step:0
+  const catchUp=late*.1;late-=catchUp
+  progress=Math.min(duration,progress+rate*(step+catchUp));place(false)
+  if(progress>=duration){if(flight.frame)progress=0;else toggle()}
+ }
+ const phase=moving?'motion':ambient&&!touring?'idle':'still'
+ const budget=quality.frame(now,phase,W,H,devicePixelRatio)
+ const geometry=changed||!!following&&!touring
+ if(renderer.getPixelRatio()!==budget.ratio||renderer.domElement.width!==Math.floor(W*budget.ratio)||renderer.domElement.height!==Math.floor(H*budget.ratio)){
+  renderer.setDrawingBufferSize(W,H,budget.ratio)
+ }
+ if(following&&!touring){
+  // Any pan, preset or tour takes the camera back.
+  const p=state[0]===following[0]&&state[2]===following[2]&&crowd.where(ui.activity)
+  if(p){following=p;for(let i=0;i<3;i++)state[i]=p[i]}else following=null
+ }
+ const [x,y,z,d,a,e]=state
+ camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
+ const surfaceY=height(camera.position.x,camera.position.z),own=povView()
+ camera.userData.sightline.set(x,y,z,touring&&flight.view==='follow'?1:0)
+ if(own){
+  // Eye level on the snow as drawn, looking straight along the film's line.
+  const floor=crowd?crowd.snow(camera.position.x,camera.position.z,camera.position)+1:surfaceY+1,up=Math.max(0,floor-camera.position.y)
+  camera.position.y+=up
+  // Rotate about the eyes, keeping the skier and pole strokes on course.
+  // Keep the bottom of the frame above the missing torso. Allow less
+  // downward travel when looking sideways toward a sleeve or leaning.
+  const side=Math.min(1,Math.abs(lookYaw)/1.35)
+  const limit=T.MathUtils.degToRad(66-15*side-camera.fov/2)-Math.abs(roll)*.6
+  const base=Math.min(e,limit)
+  lookDip=clamp(lookDip,-1.48-base,limit-base)
+  const yaw=-a+lookYaw,pitch=base+lookDip
+  camera.lookAt(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y-Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
+  camera.rotateZ(roll)
+ }else{
+  camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  camera.lookAt(x,y,z)
+ }
+ camera.updateMatrixWorld()
+ if(changed)$('#needle').style.transform='rotate('+(Math.PI-a)+'rad)'
+ const sceneTime=touring?flightEpoch+progress+(manual?.elapsed||0):now*.001
+ const effects=resorts.update(state,touring,sceneTime,touring&&!manual&&!flight.frame?cameraFrames()[Math.min(flight.length-1,Math.floor(progress*10)+75)]:null,filmKind,touring?progress/duration:0,changed,
+  touring&&filmKind==='outing'&&tourRoute.outing===2?['brevent']:
+  (touring?filmKind==='outing'&&tourRoute.outing===11:routeInputs[11].checked&&!tourFocus&&!resorts.active)?passonSurveys:
+  (touring&&flight.frame?tourRoute.outing>=7:backTours.includes(touring?filmKind:tourFocus))?(touring||d>3000?overviewSurveys:backSurveys):undefined,touring?flight:null,progress)
+ const relaying=redrape(resorts.revision())
+ streaming=effects.streaming
+ if(geometry||streaming){tiles(profile.branches);summit(camera)}
+ const filmed=touring?tourRoute[filmKind]:undefined
+ const ridgeView=location.hash==="#midi-z"&&!routeInputs.some(input=>input.checked)
+ const walking=crowd.update(id=>filmed!==undefined?id===filmed:!resorts.active&&(ridgeView?id<3:routeInputs[id].checked),sceneTime)
+ const refresh=wasStreaming||streaming
+ lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting,budget.shadowMs,refresh)
+ u.riverTime.value=still.matches?0:sceneTime
+ const eye=camera.position
+ const byRiver=!still.matches&&eye.y<2000&&eye.x>-3450&&eye.x<2400&&Math.abs(eye.x+eye.z+3970)<2170
+ ambient=(breeze(surfaceY)||byRiver||effects.animate||walking)&&!touring
+ const nearby=sound(now,camera,surfaceY,touring,playing,!fly&&!moving&&!ambient&&!streaming,touring?rate:1)
+ if(nearby&&!touring)ambient=true
+ if(changed)labels()
+ nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0)
+ lastPaint=now
+ const settle=!moving&&((phase==='idle')!==ambient)
+ if(dirty||continuous||ambient||streaming||relaying||settle||moving)schedule()
+ if(debug){
+  drawn++
+  const settled=phase==='still'&&!frameId
+  const t=performance.now();if(t-prev<500&&prev)times.push(t-prev)
+  if(touring&&playing&&prev&&progress>0)flightTimes.push(t-prev)
+  prev=t
+  if(settled||t-perfStart>700&&times.length>3){
+   const f=renderer.info.render
+   const parts={trees:0,land:0,lifts:0}
+   scene.traverseVisible(obj=>{
+    const g=obj.geometry
+    if(!g||!obj.isMesh||!obj.layers.test(camera.layers))return
+    const n=(g.index?.count||g.attributes.position?.count||0)/3
+    if(g.attributes.stem)parts.trees+=n*g.instanceCount
+    else if(obj.isInstancedMesh)parts.lifts+=n*obj.count
+    else if(obj.material?.uniforms?.reach)parts.land+=n
+   })
+   const pace=settled?'at rest':Math.round(1000*times.length/times.reduce((a,b)=>a+b,0))+'fps · '+Math.round(Math.max(...times))+' ms max'
+   $('#metrics').textContent=pace+' · '+Math.round(f.triangles/1000)+'k / '+f.calls+
+    ' · '+phase+' Q'+budget.level+' ×'+budget.ratio.toFixed(2)+' · trees/land/lifts '+Object.values(parts).map(x=>Math.round(x/1000)).join('/')+'k'
+   if(touring&&flightTimes.length){
+    const sample=flightTimes.slice().sort((a,b)=>a-b)
+    $('#metrics').textContent+=' | '+sample.length+' samples · p95 '+sample[Math.floor(.95*sample.length)].toFixed(1)+'ms · >33.4 '+sample.filter(x=>x>33.4).length
+   }
+   if(flight?.frame)$('#metrics').textContent+=' | eye '+camera.position.toArray().map(Math.round)+' target '+state.slice(0,3).map(Math.round)
+   const {fixed,moving}=lighting.passes
+   $('#metrics').textContent+=' | shadows '+(moving-shadowStart[0])+' moving / '+(fixed-shadowStart[1])+' fixed / '+drawn+' frames'
+   drawn=0
+   shadowStart=[moving,fixed]
+   perfStart=t;times=[]
+  }
+ }
+}
+function resize(){
+ // Reframe an untouched map when the phone turns. A user who has
+ // panned or zoomed keeps their own camera.
+ if(W&&tourFocus){
+  const view=touring?prior:state
+  for(const id of [17,18,19,20,25,26,27,28]){
+   if(!detailFrame(id,W/H).every((v,k)=>Math.abs(view[k]-v)<.001))continue
+   if(touring)prior=detailFrame(id)
+   else state=detailFrame(id)
+   break
+  }
+ }
+ if(W&&resorts?.active){
+  if(touring)prior=resorts.reframeLine(prior)
+  else state=resorts.reframeLine(state)
+ }
+ W=innerWidth;H=innerHeight
+ camera.aspect=W/H;camera.fov=povView()?(W<H?82:74):fieldOfView(W,H);camera.updateProjectionMatrix();draw()
+}
+let buttons
+function slug(str){
+ return str.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-')
+}
+function rememberView(label){
+ const hash=label?'#'+slug(label):''
+ if(location.hash!==hash)history.replaceState(null,'',location.pathname+location.search+hash)
+}
+function animate(end,ms=1050){
+ fly=0;let from=state.slice(),start=performance.now()
+ const arc=Math.min(1450,Math.hypot(end[0]-from[0],end[2]-from[2])*.27)
+ from[4]+=Math.round((end[4]-from[4])/(2*Math.PI))*Math.PI*2
+ function frame(t){
+ let f=clamp((t-start)/ms,0,1);f=f*f*(3-2*f)
+ state=from.map((v,i)=>v+(end[i]-v)*f)
+ const lift=Math.sin(f*Math.PI)**2
+ state[1]+=lift*arc
+ state[3]+=lift*arc*.76
+ if(f>=1)fly=0
+ }fly=frame;draw()
+}
+function focusTour(enabled){
+ following=null
+ tourFocus=enabled
+ if(enabled)routeInputs[tourRoute[enabled]].checked=true
+ syncRoutes()
+}
+function directRoutes(i){
+ if(i===37)routeInputs[11].checked=true
+ if(i>=34&&i<=36)routeInputs[i-34+9].checked=true
+ if([12,15].includes(i))routeInputs[4].checked=routeInputs[5].checked=true
+ else if(i===13||i===14)routeInputs[i===13?4:5].checked=true
+ syncRoutes()
+}
+function routeFocus(id){
+ if(resorts?.active)go(0)
+ if(id!==null){
+  routeInputs.forEach((r,j)=>r.checked=id===j)
+  if(id===2)go(1,[3070,2300,-1700,8250,-1.23,.8])
+  else if(id<3)go(1)
+  else visit(tourMap[id])
+ }
+ syncRoutes();draw()
+}
+const ui=atlas({outing:goOuting,go,visit,fly:startFlight,views,area:()=>resorts,terrain:groundHeight,changeRoute:routeFocus,routeInputs})
+function visit(j){
+ resorts?.clear()
+ focusTour(tourForView(j));directRoutes(j);ui.locationView(-1,j)
+ if(!chosenLight)setLighting(j===9||j>=12&&j<16||j===18||j>=30?1:0)
+ rememberView(closeViews[j][0]);active=-1
+ buttons.forEach(b=>b.classList.remove('on'))
+ animate(detailFrame(j),1300)
+}
+
+function go(i,frame=views[i]){
+ resorts?.clear();ui.locationView(i)
+ focusTour('')
+ if(!chosenLight)setLighting(0)
+ rememberView(i?buttons[i].dataset.viewKey:'')
+ active=i;buttons.forEach((b,j)=>b.classList.toggle('on',i===j))
+ animate(frame)
+}
+buttons=[...document.querySelectorAll('#landmarks button')]
+function zoom(k){fly=0;state[3]=clamp(state[3]*k,4.2,26000);if((active>=0&&active!==5||resorts?.active&&state[3]>160)&&state[3]<2500)state[1]=clamp(state[1],height(state[0],state[2]),height(state[0],state[2])+state[3]*.11);draw(true)}
+function pan(dx,dy){
+ let a=state[4],m=state[3]/H*.87,c=Math.cos(a),s=Math.sin(a)
+ state[0]=clamp(state[0]+m*(dx*c+dy*s),-11240,12600)
+ state[2]=clamp(state[2]+m*(dx*s-dy*c),-17600,11700)
+ state[1]=height(state[0],state[2])+Math.min(90,state[3]*.04)
+}
+const surface=$('#world'),pointers=new Map()
+surface.oncontextmenu=e=>e.preventDefault()
+surface.onpointerdown=e=>{fly=0;surface.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)}
+surface.onlostpointercapture=e=>pointers.delete(e.pointerId)
+surface.onpointermove=e=>{
+ const b=pointers.get(e.pointerId);if(!b||!tiles)return
+ let dx=e.clientX-b.clientX,dy=e.clientY-b.clientY
+ pointers.set(e.pointerId,e)
+ if(povView()){
+  if(pointers.size===1)look(-dx*.005,dy*.004)
+  return
+ }
+ if(pointers.size===2){
+ let o=[...pointers.values()].find(k=>k!==e),dis=t=>Math.max(1,Math.hypot(o.clientX-t.clientX,o.clientY-t.clientY))
+ pan(dx*.5,dy*.5);zoom(dis(b)/dis(e));return
+ }
+ if(e.shiftKey||e.buttons===2)pan(dx,dy)
+ else{state[4]-=dx*.005;state[5]=clamp(state[5]+dy*.004,.02,1.56)}draw(true)
+}
+surface.onwheel=e=>{e.preventDefault();if(povView())return;fly=0;zoom(Math.exp(clamp(e.deltaY*.0017,-.31,.31)))}
+surface.ondblclick=e=>{
+ if(povView())return centerLook()
+ let ray=new V(e.clientX/W*2-1,1-e.clientY/H*2,.5).unproject(camera).sub(camera.position).normalize()
+ for(let t=10;t<32000;t*=1.008){
+ let p=camera.position.clone().addScaledVector(ray,t)
+ if(p.y<height(p.x,p.z)){
+ animate([clamp(p.x,-11240,12600),height(p.x,p.z),clamp(p.z,-17600,11700),Math.max(18,t*.37),state[4],state[5]],550);break
+ }}
+}
+$('#plus').onclick=()=>zoom(.71);$('#minus').onclick=()=>zoom(1.41)
+$('#north').onclick=()=>animate([...state.slice(0,4),Math.PI,state[5]],700)
+$('#home').onclick=()=>go(0)
+$('#info').onclick=()=>$('#about').showModal()
+$('#close').onclick=()=>$('#about').close()
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+$('#full').hidden=!document.fullscreenEnabled
+$('#names').onclick=()=>{
+ const hidden=$('#spots').hidden=!$('#spots').hidden
+ $('#names').setAttribute('aria-pressed',String(!hidden));draw()
+}
+// Visit people on the visible routes, one way of travelling at a time.
+$('#meet').onclick=()=>{
+ const selected=routeInputs.some(input=>input.checked)
+ const p=crowd?.meet(state[0],state[2],id=>!selected||routeInputs[id].checked)
+ if(!p)return
+ const route=p.ids.find(id=>routeInputs[id].checked)??p.ids[0]
+ if(!selected)routeInputs[route].checked=true
+ const view=tourMap[route]??-1
+ resorts.clear();focusTour(tourForView(view));ui.following(view,route,p.kind)
+ rememberView('');active=-1;fly=0
+ buttons.forEach(b=>b.classList.remove('on'))
+ // Look from the front quarter with the least terrain in the way.
+ const y=height(p.x,p.z);let best
+ for(const turn of [.7,-.7,1.2,-1.2,1.9,-1.9,2.6]){
+  const a=Math.PI-(p.yaw+turn);let clear=Infinity
+  for(const t of [.35,.7,1]){const d=p.range*t;clear=Math.min(clear,y+1+.17*d-height(p.x+Math.sin(a)*d,p.z-Math.cos(a)*d))}
+  const score=Math.min(clear,1.2)-Math.abs(turn)*.12
+  if(!best||score>best.score)best={score,a}
+ }
+ state=[...crowd.where(),p.range,best.a,.17]
+ following=state.slice(0,3);draw()
+}
+addEventListener('keydown',e=>{
+ if(e.target.id==='volume')return
+ if(touring){
+  if(e.key.toLowerCase()==='v'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&
+     !['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)&&!$('#about').open){
+   switchCamera(povView()?'follow':'ski');return
+  }
+  if(manual){
+   if(e.key==='Escape')leaveRun()
+   else if(driveKeys[e.code]){e.preventDefault();held.set(e.code,driveKeys[e.code])}
+   else if(e.code==='KeyR')centerLook()
+   return
+  }
+  if(povView()&&!['SELECT','INPUT'].includes(e.target.tagName)){
+   if(e.code==='KeyR')centerLook()
+   if(e.key.startsWith('Arrow')){
+    e.preventDefault()
+    look(.13*((e.key==='ArrowLeft')-(e.key==='ArrowRight')),.1*((e.key==='ArrowDown')-(e.key==='ArrowUp')))
+   }
+  }
+  if(e.key==='Escape')stopTour()
+  if(e.key.toLowerCase()==='n'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&
+     !['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)&&!$('#about').open)skipTransition()
+  if(e.code==='Space'&& !['SELECT','BUTTON'].includes(e.target.tagName)){e.preventDefault();toggle()}
+  return
+ }
+ if($('#about').open||['INPUT','SELECT'].includes(e.target.tagName)||!$('#drawer').hidden)return
+ if(e.key==='+'||e.key==='=')zoom(.8)
+ if(e.key==='-')zoom(1.25)
+ if(e.key.startsWith('Arrow')){
+ state[4]+=(e.key==='ArrowRight')*.12-(e.key==='ArrowLeft')*.12
+ state[5]=clamp(state[5]+(e.key==='ArrowUp')*.08-(e.key==='ArrowDown')*.08,.02,1.56);draw(true)
+ }
+})
+addEventListener('resize',resize)
+start().catch(e=>{put($('#load'),'Unable to load 3D terrain.');console.error(e)})
+let touring=false,playing=false,progress=0,flightEpoch=0,flight,prior,priorLight,duration=0,rate=1
+let stages,areaStages,roll=0
+// Is a piste being skied through the skier's own eyes?
+function povView(){return touring&&flight?.view==='ski'}
+const mainFlight=[[0,'Chamonix'],[23,'Montenvers'],[43,'Mer de Glace'],[60,'Séracs du Géant'],[81,'Aiguille du Midi'],[101,'Grands Mulets'],[112,'Mont Blanc']]
+const liftFlight=[[0,'Chamonix station'],[11,'Above the forest'],[27,'The pylons'],[46,'Plan de l’Aiguille'],[55,'Upper span'],[75,'Piton Nord'],[88,'Summit terrace']]
+const periadesFlight=[[0,'Aiguille du Midi'],[11,'Vallée Blanche'],[34,'Séracs du Géant'],[47,'Salle à Manger'],[52,'Les Périades'],[68,'Brèche Puiseux'],[74,'Rappel'],[78,'Mont Mallet'],[93,'Leschaux'],[117,'Mer de Glace']]
+const muletsFlight=[[0,'Plan de l’Aiguille'],[14,'Les Pèlerins'],[27,'Glacier des Bossons'],[38,'La Jonction'],[46,'Montée au refuge'],[62,'Grands Mulets'],[76,'Au-dessus du refuge'],[96,'Petit Plateau'],[114,'Grand Plateau'],[132,'Col du Dôme'],[146,'Abri Vallot'],[154,'Arête des Bosses'],[174,'Mont Blanc']]
+let stage=-1
+const films={}
+const seek=$('#seek'),play=$('#play')
+function stopTour(){
+ if(!touring)return
+ if(manual)leaveRun()
+ $('#skiControls').hidden=true;anchor=null;lookYaw=lookDip=0
+ touring=false;playing=false;lastStep=0;moveUntil=0
+ if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
+ crowd?.ride(null);roll=0;rest(false);awake(false)
+ if(filmKind==='outing'){crowd.arrive();rememberView(savedOuting)}
+ if(backTours.includes(filmKind)&&location.hash==='#'+filmKind+'-flight')rememberView(closeViews[tourMap[tourRoute[filmKind]]][0])
+ if(location.hash==='#grands-mulets-flight'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
+ if(location.hash==='#piton-nord-approach')rememberView('Piton Nord station')
+ if(location.hash==='#icefall-approach'||location.hash==='#panoramic-crossing')rememberView('Icefall')
+ document.body.classList.remove('cinema')
+ setLighting(priorLight);nightfall(0)
+ syncRoutes()
+ state=prior;resize()
+}
+// How far the viewer has turned or zoomed away from the chosen camera.
+let swing=[0,0,1],framed=null
+// The night in the hut passes in a few dark seconds.
+let sheet=null,shade=0
+function nightfall(dark){
+ if(dark===shade)return
+ if(!sheet){sheet=document.createElement('div');sheet.id='night';sheet.append(document.createElement('span'));document.body.append(sheet)}
+ if(!shade)put(sheet.firstChild,'Grands Mulets hut')
+ shade=dark;sheet.style.opacity=dark;sheet.hidden=!dark
+}
+function accompany(){
+ const live=flight.frame(progress,W/H)
+ if(!live)return
+ const [x,y,z,tx,ty,tz]=live.shot,d=Math.hypot(x-tx,y-ty,z-tz)
+ if(framed&&flight.view==='follow'){
+  swing[0]+=state[4]-framed[4];swing[1]=clamp(swing[1]+state[5]-framed[5],-.3,1.2);swing[2]=clamp(swing[2]*state[3]/framed[3],.55,12)
+ }
+ state=[tx,ty,tz,d*swing[2],Math.atan2(x-tx,tz-z)+swing[0],clamp(Math.asin((y-ty)/d)+swing[1],flight.view==='ski'?-1.5:.02,1.5)]
+ framed=state.slice();roll=live.roll
+ passTime(live.hour)
+ nightfall(live.dark||0)
+ anchor=live.dark?null:live.rider
+ crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
+ if(live.kind!==doing){doing=live.kind;put($('#filmName'),doings[doing])}
+}
+let doing='',savedOuting='',lady=Math.random()<.5
+// Go on a tour with one skier, from the first step to the last.
+async function goOuting(route,view){
+ if(touring)stopTour()
+ const name=document.querySelector('[data-show="'+route+'"]').textContent
+ savedOuting=location.hash.slice(1);if(/^(ski|follow)-/.test(savedOuting))savedOuting=''
+ fly=0;resorts.clear();focusTour('')
+ routeInputs[route].checked=true
+ const localTrip=route===2?grandTrip:backTrips[route-7]??localRoutes[route-9]
+ if(localTrip)await resorts.prepare([],route===11?passonSurveys:route===7||route===8?overviewSurveys:['brevent'])
+ const epoch=performance.now()*.001,woman=!lady,trip=crowd.depart(route,epoch,woman,localTrip?.legs)
+ if(!trip)return
+ rememberView(view+' '+name)
+ const film=outing(trip,{view,height,solid:resorts.solid})
+ film.skis=drawSkis(film.woman=lady=woman);film.epoch=epoch
+ tourRoute.outing=route;tourChapters.outing=trip.chapters.map(([t,kind])=>[t,doings[kind],kind])
+ swing=[0,0,1];framed=null;doing=''
+ films.outing=Promise.resolve(film)
+ await startFlight('outing')
+}
+// Left alone, the controls and the pointer go away and the screen stays on.
+let resting=0,lock=null
+function rest(on){
+ clearTimeout(resting);document.body.classList.remove('resting')
+ if(on)resting=setTimeout(()=>{if(touring&&playing&&!$('#player').matches(':focus-within:has(:focus-visible)'))document.body.classList.add('resting')},3500)
+}
+const stir=()=>{if(touring&&!manual&&filmKind==='outing')rest(playing)}
+for(const type of ['pointermove','pointerdown','keydown','wheel'])addEventListener(type,stir,{passive:true})
+async function awake(on){
+ if(!on){lock?.release?.().catch(()=>{});lock=null;return}
+ if(lock||!navigator.wakeLock||document.hidden)return
+ try{
+  const got=await navigator.wakeLock.request('screen')
+  if(!playing||!touring){got.release().catch(()=>{});return}
+  lock=got;got.addEventListener('release',()=>{if(lock===got)lock=null})
+ }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&touring&&playing&&filmKind==='outing')awake(true)})
+const clock=t=>{const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=String(Math.floor(t%60)).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+s:m+':'+s}
+function cameraFrames(){return flight.cameraFor?.(flight.view)??flight}
+function place(request=true){
+ if(flight.frame)accompany()
+ else{
+ const frames=cameraFrames()
+ let t=progress*10,i=Math.floor(t),p=frames[i],q=frames[Math.min(i+1,flight.length-1)]
+ let a=frames[Math.max(i-1,0)],b=frames[Math.min(i+2,flight.length-1)],f=t-i
+ let [x,y,z,tx,ty,tz,tip,sx,sz,yaw,lean,tuck,skid]=p.map((v,k)=>v+.5*f*((q[k]-a[k])+f*(2*a[k]-5*v+4*q[k]-b[k]+f*(3*(v-q[k])+b[k]-a[k]))))
+ let d=Math.hypot(x-tx,y-ty,z-tz)
+ state=[tx,ty,tz,d,Math.atan2(x-tx,tz-z),Math.asin((y-ty)/d)]
+ roll=tip||0
+ if(sx!==undefined){
+  const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
+  anchor={x:sx,z:sz,yaw}
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,skis:flight.skis,woman:flight.woman,own:povView(),
+   gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
+ }
+ }
+ if(flight.view)$('#freeToggle').hidden=!anchor
+ const stamp=clock(progress);if($('#elapsed').textContent!==stamp)$('#elapsed').textContent=stamp
+ const current=stages.findLastIndex(([at])=>progress>=at)
+ if(current!==stage){
+  stage=current;$('#sceneName').value=stage
+  // Kick turns are chapter highlights within a climb, not a new activity.
+  nextStage=filmKind==='outing'?stages.findIndex(([,name,kind],i)=>i>stage&&kind!=='kick'):-1
+  nextTransition.hidden=nextStage<0
+  if(nextStage>=0)put(nextTransition.querySelector('strong'),stages[nextStage][1])
+ }
+ seek.value=progress
+ seek.style.setProperty('--pos',(progress/duration*100).toFixed(3)+'%')
+ if(request)draw()
+}
+let manual=null,anchor=null,lookYaw=0,lookDip=0
+function look(dx,dy){
+ lookYaw=clamp(lookYaw+dx,-Math.PI,Math.PI)
+ lookDip=clamp(lookDip+dy,-1.9,1.9)
+ draw(true)
+}
+function centerLook(){lookYaw=lookDip=0;draw()}
+const held=new Map(),driveKeys={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'push',KeyW:'push',ArrowDown:'brake',KeyS:'brake',Space:'brake'}
+const pads=[...document.querySelectorAll('[data-drive]')]
+for(const pad of pads){
+ const key=pad.dataset.drive
+ const label={left:pair('Turn left','À gauche'),right:pair('Turn right','À droite'),push:pair('↑ Push','↑ Pousser'),brake:pair('↓ Brake','↓ Freiner')}[key]
+ if(key==='push'||key==='brake')put(pad,label)
+ put(pad,label,'aria-label')
+ pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);held.set(e.pointerId,key)}
+ pad.onlostpointercapture=e=>held.delete(e.pointerId)
+ pad.oncontextmenu=e=>e.preventDefault()
+}
+addEventListener('keyup',e=>held.delete(e.code))
+addEventListener('blur',()=>held.clear())
+document.addEventListener('visibilitychange',()=>held.clear())
+const cameraButtons=document.querySelectorAll('#skiCamera button')
+for(const button of cameraButtons)button.onclick=()=>switchCamera(button.dataset.camera)
+function switchCamera(view){
+ if(!touring||!flight.view||flight.view===view)return
+ flight.view=view
+ lookYaw=lookDip=0;swing=[0,0,1];framed=null
+ const key=location.hash.slice(1)
+ rememberView(key.replace(/(^|-)(ski|follow)-/,'$1'+view+'-'))
+ if(filmKind==='area')put($('#filmName'),povView()?'Ski 1st person':'Ski 3rd person')
+ resize()
+ if(manual)skiStep(0)
+ else place()
+ skiControls()
+}
+function skiControls(){
+ $('#skiControls').hidden=!flight.view
+ $('#centerLook').hidden=!povView()
+ for(const button of cameraButtons)button.setAttribute('aria-pressed',String(button.dataset.camera===flight.view))
+ $('#steer').hidden=$('#velocity').hidden=!manual
+ document.body.classList.toggle('manual',!!manual)
+ put($('#freeToggle'),manual?pair('Back to route','Retour au parcours'):pair('Free skiing','Ski libre'))
+}
+put($('#centerLook'),pair('Recenter','Recentrer'))
+put($('#centerLook'),pair('Drag to look around · R to recenter','Glisser pour regarder · R pour recentrer'),'title')
+$('#centerLook').onclick=centerLook
+$('#freeToggle').onclick=()=>{
+ if(manual)return leaveRun()
+ if(!anchor)return
+ manual={advance:freeRun(anchor,height,resorts.solid),playing,rate,elapsed:0}
+ playing=true;rate=1;lastStep=0
+ rest(false);awake(true);centerLook();skiControls();skiStep(0)
+}
+function skiStep(dt){
+ const keys={}
+ for(const key of held.values())keys[key]=true
+ for(const pad of pads)pad.classList.toggle('active',!!keys[pad.dataset.drive])
+ const run=manual.advance(dt,keys)
+ manual.elapsed=run.elapsed
+ const {x,z,yaw,speed:pace}=run.rider
+ state=run.state;roll=-run.rider.roll
+ if(!povView()){
+  // Follow the same free skier, lifting the camera over terrain and obstacles.
+  const y=height(x,z)+1.05,back=7+pace*.18
+  let rise=3
+  for(const f of [.25,.5,.75,1]){
+   const u=x-Math.sin(yaw)*back*f,v=z-Math.cos(yaw)*back*f
+   rise=Math.max(rise,(Math.max(height(u,v)+1.1,resorts.solid(u,v,.6)+.6)-y)/f)
+  }
+  state=[x,y,z,Math.hypot(back,rise),-yaw,Math.atan2(rise,back)];roll=0
+ }
+ crowd.ride({...run.rider,own:povView(),skis:flight.skis,woman:flight.woman})
+ const speed=Math.round(run.rider.speed*3.6)+' km/h'
+ if($('#velocity').textContent!==speed)$('#velocity').textContent=speed
+}
+function leaveRun(){
+ playing=manual.playing;rate=manual.rate;lastStep=0
+ manual=null;held.clear();framed=null;centerLook();skiControls();place()
+ rest(playing&&filmKind==='outing');awake(playing&&filmKind==='outing')
+}
+function toggle(){
+ playing=!playing;lastStep=0;step=1/60;late=0;prev=0;times=[]
+ play.textContent=playing?'Ⅱ':'▶';put(play,playing?'Pause flight':'Play flight','aria-label')
+ if(playing&&progress>=duration)progress=0
+ if(filmKind==='outing'){rest(playing);awake(playing)}
+ moveUntil=0;draw()
+}
+async function startFlight(kind,still){
+ const requestedView=location.hash
+ const suffix={tour:'?v=wall2',mulets:'?v=ridge'}[kind]||''
+ const data=await (films[kind]??=fetch(kind+'.json'+suffix).then(r=>r.json()).catch(()=>{
+  delete films[kind]
+  return null
+ }))
+ if(!data){
+  const note=document.createElement('div')
+  note.id='filmError';note.setAttribute('role','alert')
+  put(note,'Flight could not load. Check your connection and try again.')
+  document.body.append(note)
+  setTimeout(()=>note.remove(),5000)
+  return
+ }
+ if(touring)return
+ if(kind==='flight'||kind==='tram'||backTours.includes(kind))await resorts.prepare(data,backTours.includes(kind)?overviewSurveys:[])
+ if(kind==='outing'&&tourRoute.outing>=7){const {shot}=data.frame(0);await resorts.prepare([shot],tourRoute.outing===11?passonSurveys:overviewSurveys)}
+ if(touring||requestedView!==location.hash){if(kind==='outing'&&!touring)crowd.arrive();return}
+ priorLight=mode
+ if(!chosenLight)setLighting(kind==='tour'?1:0)
+ flight=data
+ flightEpoch=data.epoch??performance.now()*.001
+ filmKind=kind
+ stages={area:areaStages,tram:liftFlight,tour:periadesFlight,mulets:muletsFlight,flight:mainFlight,...tourChapters}[kind]
+ stage=-1
+ $('#sceneName').replaceChildren()
+ stages.forEach(([,name],k)=>$('#sceneName').add(option(chapterLabel(name),k)))
+ duration=flight.duration??(flight.length-1)/10
+ seek.max=duration;flightTimes=[]
+ fly=0;prior=state.slice();touring=true;progress=0
+ ui.player(kind,stages,duration,flight.view)
+ document.body.classList.add('cinema')
+ progress=still??0
+ syncRoutes();resize();place();skiControls()
+ if(still===undefined)toggle()
+ else {play.textContent='▶';put(play,'Play flight','aria-label')}
+}
+const nextTransition=$('#nextTransition')
+let nextStage=-1
+function seekStage(index){
+ progress=stages[index][0];place()
+}
+function skipTransition(){
+ if(touring&&filmKind==='outing'&&nextStage>=0)seekStage(nextStage)
+}
+nextTransition.onclick=skipTransition
+$('#sceneName').onchange=e=>seekStage(+e.target.value)
+$('#rate').onclick=()=>{
+ rate=rate===1?1.5:rate===1.5?2:1
+ put($('#rate'),pair(rate+'×',String(rate).replace('.',',')+'×'))
+}
+play.onclick=toggle
+seek.oninput=()=>{progress=+seek.value;place(false);draw(true)}
+$('#exit').onclick=stopTour

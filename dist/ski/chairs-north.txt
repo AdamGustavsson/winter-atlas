@@ -1,0 +1,75 @@
+Grands Montets and Balme · Chairlift references
+================================================
+
+The five way numbers below match montets.json and balme.json. Photographs
+of both ends were inspected for each line. The Remontées Mécaniques reports
+show the stations in their lower and upper station sections. Seat counts
+agree with the atlas for all five lines. References span several seasons
+and show past installations and finishes. No photographs are embedded.
+
+Lengths and building positions are estimates. We compared the photos with
+IGN LiDAR HD surface minus terrain heights sampled at 2 m along and across
+each mapped endpoint. The roof returns suggest relative lengths, especially
+the long Tabé base. Steep slopes, trees, neighbouring structures, open
+steelwork and different survey dates limit precision. The rendered placement
+also allows for the atlas cable path and turn radius. Left and right here
+mean looking out of each station along the line. Signs, colours, controls,
+seat pads, sheds and snow cover are interpreted. See sources.txt for the
+IGN and OpenStreetMap credits.
+
+23266365  Retour Pendant · Montaz-Mautino, 1986 · fixed triple
+  Base  The white open tension frame, exposed return wheel and dark timber
+        booth with a pitched roof on the right are visible from the line.
+        The remote counterweight and full travel of the carriage are omitted.
+  Top   The Tri-Alp drive has a short white arched housing, dark curved
+        glazing, a visible spoked wheel below and a low booth on the left.
+        The separate structures farther away are outside this model.
+  https://www.remontees-mecaniques.net/bdd/reportage-tsf3-retour-pendant-montaz-mautino-4316.html
+  https://www.skiresort.info/ski-resort/grands-montets-argentiere-chamonix/ski-lifts/l88567/
+
+23266370  La Herse · Poma, 2003 · detachable six
+  Base  The Satellit terminal has a long, faceted beige shell, a pale frame,
+        dark window panels and a glazed booth on the right. The rear lift
+        to the underground chair store is outside the illustrated machinery.
+  Top   April 2023 photos show the dark gridded end glazing, cream edging
+        and exposed wood under the turn. The booth on the left is simplified.
+        Sources disagree on drive location. The model uses the exterior
+        appearance only. Lift-World photo 67174 also shows the side cladding.
+  https://www.remontees-mecaniques.net/bdd/reportage-tsd6-de-la-herse-poma-275.html
+  https://forum.stationsdeski.net/t3824-telesiege-debrayable-6-places-tsd6-de-la-herse
+  https://www.seilbahntechnik.net/fr/lifts/5188/photos.htm
+
+624174241  Tabé · LEITNER, 2018 · detachable six
+  Base  Long, dark glazed CD6-LP with a light metal roof and a separate
+        control building on the left. The double storage loop explains
+        the extended housing. The atlas models one circulating line.
+  Top   A dark glazed nose projects from a wider, snow-covered rear hall.
+        The control room is integrated. The hall and its supports are
+        simplified. The manufacturer gallery shows the upper and lower
+        stations, also visible in Lift-World photos 67178 to 67180.
+  https://www.leitner.com/en/products-references/references/cd6-tabe-1002
+  https://www.remontees-mecaniques.net/bdd/reportage-tsd6-du-tabe-leitner-7288.html
+  https://www.seilbahntechnik.net/fr/lifts/18761/photos.htm
+
+23186402  Les Autannes · Doppelmayr, 1992 · detachable four
+  Base  The summer photo shows the rounded green UNI fascia, raked glazing,
+        silver roof and TSD LES AUTANNES board. The metal control booth
+        stands on the left. The long structure on the right is a covered
+        storage rail. It is separate from the booth.
+  Top   Photos from the ski run and line show a glazed green turn, an open
+        centre between the two approach tracks and a small stone booth
+        on the right. The upper shell and roof profile are simplified.
+  https://www.remontees-mecaniques.net/bdd/reportage-tsd4-des-autannes-doppelmayr-4274.html
+  https://lmyjessy.blogspot.com/2011/08/col-de-balme.html
+  https://4travel.jp/travelogue/11568204
+
+23186406  Tête de Balme · Poma, 1997 · detachable four
+  Base  Photos along the line show two parallel barrel roofs. The Omega T
+        station has a tan ribbed roof, gridded glazing at the end and a green
+        lower band. The adjacent garage and control room on the left are
+        represented together. The transfer rail is simplified.
+  Top   The arch and dark green band repeat above the white underside.
+        The smaller control room to the right also has a curved roof.
+        Relative heights and the extent of snow against it are estimates.
+  https://www.remontees-mecaniques.net/bdd/reportage-tsd4-de-la-tete-de-balme-poma-2853.html
+  https://www.skiresort.fr/domaine-skiable/balme-les-autannes-vallorcine-le-tour/remontees-mecaniques/l88579/

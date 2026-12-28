@@ -1,0 +1,29 @@
+Mont Blanc · Winter Atlas
+Field recordings used in the lift sounds
+
+“Fr, Ski lift, drag lift, by the motor, poles coming past .stereo.wav”
+© 2022 Dan_AudioFile on Freesound
+https://freesound.org/people/Dan_AudioFile/sounds/631819/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Edited for bullwheel.mp3 and buttons.mp3. The motor loop and contacts were
+excerpted, filtered, converted to mono, adjusted in level and crossfaded.
+The release, spring and rack sounds combine these edits with other layers.
+
+“creaky snow-skilift.aif”
+facemusic, 2007, Freesound
+https://freesound.org/people/facemusic/sounds/39082/
+CC0 1.0 Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+A short passage was filtered, retimed and mixed with the drag lift recording
+and a synthesized spring vibration in buttons.mp3.
+
+“Passing Chairlift Tower”
+andriiperevodchyk, Freesound
+https://freesound.org/people/andriiperevodchyk/sounds/519459/
+CC0 1.0 Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+Edited, filtered and rearranged for haul.mp3 and sheaves.mp3.
+
+The field recordings are references for the mechanisms. The sounds do not
+document individual installations. Other effects were generated with OpenAI Sound.

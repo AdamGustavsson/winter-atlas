@@ -1,0 +1,91 @@
+Les Houches / Saint-Gervais chairlift references
+================================================
+
+The eight identifiers in chairHouches.js match the chair_lift records in
+houches.json. All carry four passengers per chair. Seven are fixed-grip.
+Les Mélèzes is detachable. Both inventories agree on those points.
+https://www.lift-world.info/en/lifts/place/les_houches/index.htm
+https://www.skiresort.fr/domaine-skiable/les-houches-saint-gervais-prarion-bellevue-chamonix/remontees-mecaniques/
+
+Each Lift-World record below has three public thumbnail photographs. The
+numbers identify the valley and mountain views inspected for each line.
+The middle photograph shows the line. Where available, the linked reports
+from Remontées Mécaniques supplied additional angles and technical details.
+These are historical references. For example, the photographs show more
+than one generation of cabins and signs. No source images are distributed.
+
+The models approximate shape and colour. Canopy lengths, tints, chair pads,
+hut materials and placement are visual estimates. Name boards use shortened
+labels. Equipment dimensions follow the atlas cable paths, so the wheels
+can be larger than the published diameters. Hut sides are given looking out
+along the cable from the station at that end.
+
+23575292  Coupe du Monde
+  Base  83821 shows a bare steel return, an upper frame and a ladder beside
+        trees. The view does not resolve a separate hut, so one is omitted.
+  Top   83823 shows low exposed machinery and a partly screened hut by the
+        fencing. Lift-World places the drive here. The hut side, wood finish
+        and roof slope are uncertain in this oblique view.
+  https://www.lift-world.info/en/lifts/5330/datas.htm
+
+23575304  Maison Neuve
+  Base  83881 and the report show the Poma Alpha drive, a short white case
+        with angled ends and blue-tinted windows. The wooden entrance and
+        neighbouring structures are simplified into one gabled hut.
+  Top   83883 shows a spoked return on angled supports and a light wood hut
+        on the right. The older report shows a darker, flatter hut there.
+  https://www.lift-world.info/en/lifts/9617/datas.htm
+  https://www.remontees-mecaniques.net/bdd/reportage-tsf4-de-maison-neuve-poma-759.html
+
+201248180  Schuss des Dames
+  Base  83826 shows an open return and small dark gabled hut on the left.
+  Top   83828 and the report show the exposed drive and tension assembly,
+        a green-grey drum beneath the wheel, a catwalk and a timber hut on
+        the right. The separate concrete base of the hut is simplified.
+  https://www.lift-world.info/en/lifts/12884/datas.htm
+  https://www.remontees-mecaniques.net/bdd/reportage-tsf4-du-schuss-des-dames-poma-312.html
+
+23575295  Crozat
+  Base  83762 shows the open tension return and gabled timber hut. The
+        report confirms the hut on the left and an integrated first tower.
+  Top   83764 shows a boxy white Skirail drive with dark windows, sloping
+        end and exposed wheel. The green stripe and LE CROZAT lettering
+        follow a side view from 2015. The small box hut is on the right.
+  https://www.lift-world.info/en/lifts/5329/datas.htm
+  https://www.remontees-mecaniques.net/bdd/reportage-tsf4-du-crozat-skirail-887.html
+
+23575308  Kandahar
+  Base  83782 and the report show a low open return. A gabled dark wood
+        booth sits to the left of the uphill lane by a retaining wall.
+  Top   83784 shows a short raised drive with curved glazing, white centre
+        panel and glazed flat-roof booth on the right. The muted green
+        accent comes from the earlier GMM station photos in the report.
+  https://www.lift-world.info/en/lifts/9619/datas.htm
+  https://www.remontees-mecaniques.net/bdd/reportage-tsf4-du-kandahar-gmm-762.html
+
+23575326  Voza-Prarion
+  Base  83729 shows an exposed return beside a timber hut on the left.
+  Top   83731 looks into the exposed drive frame with the hut on the
+        viewer's left. The model puts the hut on the right looking back
+        downhill. The compact motor form is inferred from Schuss des Dames,
+        another 2007 Poma quad with drive and tension at the summit.
+  https://www.lift-world.info/en/lifts/12885/datas.htm
+
+201275212  École
+  Base  83841 and the report show an open Poma Unifix drive with a short
+        cylindrical assembly under the wheel and timber booth on the left.
+  Top   83843 shows a bare spoked wheel over concrete with a timber cabin
+        on the right. The report confirms a fixed return.
+  https://www.lift-world.info/en/lifts/14280/datas.htm
+  https://www.remontees-mecaniques.net/bdd/reportage-tsf4-ecole-poma-6167.html
+
+375553933  Les Mélèzes
+  Base  83808 and the rear and side views in the report show a tall, dark
+        glazed arch above wood cladding, a wooden hut on the right and the
+        drive and tension equipment sheltered in the forest.
+  Top   83810 shows a much shallower, rounded silver-white return canopy
+        and a small timber hut on the left. The report shows a red wheel,
+        exposed rails at the entry and a deliberately low cover chosen
+        to reduce visibility on the ridge. The resort name is abbreviated.
+  https://www.lift-world.info/en/lifts/19665/datas.htm
+  https://www.remontees-mecaniques.net/bdd/reportage-tsd4-des-melezes-poma-8878.html

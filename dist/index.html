@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#122637">
+<title>Mont Blanc · Winter Atlas</title>
+<link rel="stylesheet" href="style.css?v=camera1">
+<link rel="license" href="gpl-3.0.txt">
+<link rel="alternate" type="text/plain" title="Source code and licenses" href="source.txt">
+</head>
+<body>
+<canvas id="world" aria-label="Interactive winter terrain of the Mont Blanc massif"></canvas>
+<div id="spots"></div><div id="skiSpots"></div>
+<div class="shade"></div>
+<header>
+ <button id="home" aria-label="Reset view" title="Mont Blanc massif">
+  <svg class="brand" viewBox="0 0 59 47" fill="none" aria-hidden="true">
+   <path d="M1 40 14 19l4 4L31 2l26 38H1Z" stroke="currentColor" stroke-width="2.9" stroke-linejoin="round"/>
+   <path d="m8 37 7-11 3 4 12-19-4 14 6-4 13 16-14-10-4 4-2-2-5 8 2-8-5 7-3-4z" fill="currentColor"/><circle cx="46" cy="8" r="4.3" fill="#ff8758"/>
+  </svg>
+  <span>Mont Blanc<small>WINTER ATLAS</small></span>
+ </button>
+ <nav id="atlasNav" aria-label="Explore the atlas" class="glass">
+  <button class="discipline" data-section="areas" aria-controls="drawer" aria-expanded="false"><i data-icon="piste"></i><span>Pistes<small>Ski lifts</small></span></button>
+  <button class="discipline" data-section="panel" id="routes" aria-controls="drawer" aria-expanded="false"><i data-icon="route"></i><span>Touring<small>Off-piste</small></span></button>
+  <button data-section="places" aria-controls="drawer" aria-expanded="false"><i data-icon="compass"></i>Explore</button>
+  <button data-section="films" aria-controls="drawer" aria-expanded="false"><i data-icon="flight"></i>Flights</button>
+  <button data-section="find" aria-controls="drawer" aria-label="Search atlas" aria-keyshortcuts="/" title="Search atlas (/)" aria-expanded="false"><i data-icon="search"></i><span>Search</span></button>
+ </nav>
+ <div class="tools glass">
+  <button id="time" title="Change light" aria-label="Change lighting"><i data-icon="sun"></i><span>Morning</span></button>
+  <button id="names" aria-pressed="true" title="Place names" aria-label="Toggle place names"><i data-icon="pin"></i></button>
+  <div id="soundDock">
+   <button id="sound" aria-label="Enable sound" title="Enable sound (M)" aria-keyshortcuts="M" aria-pressed="false" aria-controls="soundPanel">
+    <i data-icon="muted"></i><i data-icon="sound"></i>
+   </button>
+   <div id="soundPanel" class="glass" hidden>
+    <div><span id="soundPlace" role="status">Mountain sounds</span><span id="soundLevel"></span></div>
+    <input id="volume" type="range" min="0" max="100" step="1" value="72" aria-label="Volume">
+   </div>
+  </div>
+  <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="expand"></i></button>
+  <label class="locale" title="Language">
+   <span id="langCode" aria-hidden="true">EN</span><i data-icon="chevron"></i>
+   <select id="language" aria-label="Language">
+    <option value="auto">Browser default</option>
+    <option lang="en" value="en">English</option>
+    <option lang="fr" value="fr">Français</option>
+   </select>
+  </label>
+  <button id="info" aria-label="About and controls" title="About and controls"><i data-icon="info"></i></button>
+ </div>
+</header>
+<section class="side" aria-label="View controls">
+ <button id="north" class="glass" title="Orient north" aria-label="Orient north"><span id="needle"><b>N</b><svg viewBox="0 0 32 32"><path fill="#ff835a" d="M16 1 21 16H11Z"/><path fill="#fff" d="M16 31 11 16H21Z"/></svg></span></button>
+ <div class="glass"><button id="plus" aria-label="Zoom in"><i data-icon="plus"></i></button><button id="minus" aria-label="Zoom out"><i data-icon="minus"></i></button></div>
+ <button id="clean" class="glass" aria-label="Hide controls" title="Hide controls (H)"><i data-icon="eye"></i></button>
+</section>
+<button id="restore" class="glass" aria-label="Show controls" title="Show controls (H)"><i data-icon="eye"></i></button>
+<aside id="drawer" hidden aria-labelledby="sectionTitle" class="glass">
+ <div class="drawerHead"><button id="back" aria-label="Back to ski areas" hidden><i data-icon="left"></i></button><h2 id="sectionTitle"></h2><button id="hide" aria-label="Close menu"><i data-icon="close"></i></button></div>
+ <div id="searchBox" hidden><i data-icon="search"></i><input id="query" type="search" aria-label="Search atlas" placeholder="Find a place, lift or route" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
+ <div id="scroll">
+  <section id="places" hidden>
+   <div id="landmarks"></div>
+   <div id="details"></div>
+  </section>
+  <section id="areas" hidden>
+   <div id="resorts">
+    <h3>Ski areas</h3><div id="majorAreas"></div>
+    <h3>Aiguille du Midi</h3><div id="aiguille"></div>
+    <h3>Local slopes &amp; viewpoints</h3><div id="smallAreas"></div>
+   </div>
+   <div id="liftIndex" hidden></div>
+  </section>
+  <section id="panel" hidden>
+   <div class="guide"><span>Historical lines · Not for navigation</span><button id="toggleAll">Show all</button></div>
+   <div class="actions"><button id="meet" title="Visit ski tourers on a selected route, or find a nearby group"><i data-icon="target"></i>Meet the ski tourers</button></div>
+   <h3>Glacier descents</h3>
+   <div id="skiDown"><div class="trail"><button class="lineName" data-show="0"><i style="--c:#00e2ff"></i>Vallée Blanche classique</button><label style="--c:#00e2ff"><input type="checkbox" data-route="0" aria-label="Show Vallée Blanche classique"></label></div>
+<div class="trail"><button class="lineName" data-show="1"><i style="--c:#ff67aa"></i>Moyen Envers du Plan</button><label style="--c:#ff67aa"><input type="checkbox" data-route="1" aria-label="Show Moyen Envers du Plan"></label></div>
+<div class="trail"><button class="lineName" data-show="2"><i style="--c:#ae8aff"></i>Grand Envers du Plan → Chamonix</button><label style="--c:#ae8aff"><input type="checkbox" data-route="2" aria-label="Show Grand Envers du Plan → Chamonix"></label></div></div>
+   <h3>Aiguille du Midi · West face</h3><div id="skiWest"><div class="trail"><button class="lineName" data-show="4"><i style="--c:#ff5341"></i>Couloir des Cosmiques</button><label style="--c:#ff5341"><input type="checkbox" data-route="4" aria-label="Show Couloir des Cosmiques"></label></div>
+<div class="trail"><button class="lineName" data-show="5"><i style="--c:#3dffc6"></i>Glacier Rond</button><label style="--c:#3dffc6"><input type="checkbox" data-route="5" aria-label="Show Glacier Rond"></label></div></div>
+   <div class="actions"><button id="wholeWest">Midi to Plan</button><button id="westFace">West face</button></div>
+   <h3>Le Brévent · Off-piste</h3>
+   <div class="trail"><button class="lineName" data-show="9"><i style="--c:#ff7654"></i>ENSA Couloir</button><label style="--c:#ff7654"><input type="checkbox" data-route="9" aria-label="Show ENSA Couloir"></label></div>
+   <div class="trail"><button class="lineName" data-show="10"><i style="--c:#56f2dc"></i>Pente de l’Hôtel</button><label style="--c:#56f2dc"><input type="checkbox" data-route="10" aria-label="Show Pente de l’Hôtel"></label></div>
+   <h3>Ski tours</h3>
+   <div id="skiTour"><div class="trail"><button class="lineName" data-show="6"><i style="--c:#ffe53f"></i>Tour des Périades</button><label style="--c:#ffe53f"><input type="checkbox" data-route="6" aria-label="Show Tour des Périades"></label></div><div class="actions"><button data-detail="17">Tour map</button><button data-detail="18">Ascent</button><button data-film="tour"><i data-icon="play"></i>Fly tour</button></div>
+<div class="trail"><button class="lineName" data-show="3"><i style="--c:#ff9e32"></i>Grands Mulets</button><label style="--c:#ff9e32"><input type="checkbox" data-route="3" aria-label="Show Grands Mulets"></label></div><div class="actions"><button data-detail="19">Tour map</button><button data-detail="20">Ascent</button><button data-film="mulets"><i data-icon="play"></i>Fly tour</button></div></div>
+   <div class="trail"><button class="lineName" data-show="11"><i style="--c:#ff984f"></i>Col du Passon</button><label style="--c:#ff984f"><input type="checkbox" data-route="11" aria-label="Show Col du Passon"></label></div>
+   <div class="actions"><button data-detail="36">Tour map</button><button data-detail="38">Séracs d’Argentière</button><button data-detail="37">Couloir du Passon</button></div>
+   <h3>Tours from La Flégère</h3>
+   <div class="trail"><button class="lineName" data-show="7"><i style="--c:#9dff57"></i>Crochues – Bérard</button><label style="--c:#9dff57"><input type="checkbox" data-route="7" aria-label="Show Crochues – Bérard"></label></div>
+   <div class="actions"><button data-detail="25" aria-label="Crochues – Bérard map">Tour map</button><button data-detail="26" aria-label="Col des Crochues ascent">Ascent</button><button data-film="crochues" aria-label="Fly Crochues – Bérard"><i data-icon="play"></i>Fly tour</button></div>
+   <div class="trail"><button class="lineName" data-show="8"><i style="--c:#5b9bff"></i>Col du Belvédère</button><label style="--c:#5b9bff"><input type="checkbox" data-route="8" aria-label="Show Col du Belvédère"></label></div>
+   <div class="actions"><button data-detail="27" aria-label="Col du Belvédère map">Tour map</button><button data-detail="28" aria-label="Col du Belvédère ascent">Ascent</button><button data-film="belvedere" aria-label="Fly Col du Belvédère"><i data-icon="play"></i>Fly tour</button></div>
+   <p class="note">Dashes mark switchbacks or travel on foot. Dots mark technical sections and the hut spur. No current glacier conditions are shown.</p>
+  </section>
+  <section id="films" hidden></section>
+  <section id="find" hidden><div id="results"></div></section>
+ </div>
+</aside>
+<section id="sceneDock" aria-label="Current view">
+ <div id="caption">
+  <div><small id="eyebrow">Chamonix · France</small><h1 id="placeName">Mont Blanc massif</h1></div>
+  <div id="viewArrows"><button id="prev" title="Previous view" aria-label="Previous view"><i data-icon="left"></i></button><button id="next" title="Next view" aria-label="Next view"><i data-icon="right"></i></button></div>
+ </div>
+ <button id="tour" class="primary"><i data-icon="play"></i><span>Fly over</span><small>2:15</small></button>
+</section>
+<section id="skiUI" aria-label="Ski area controls">
+ <output id="skiStatus" hidden aria-live="polite"></output>
+ <div id="skiTools" hidden>
+  <div id="selection">
+   <button id="areaToggle" title="Browse lifts in this area"><span id="areaTitle">Ski areas</span><i data-icon="chevron"></i></button>
+   <div class="choice"><span id="liftName" aria-hidden="true"></span><select id="liftSelect" aria-label="Choose a lift"></select><i data-icon="chevron"></i></div>
+  </div>
+  <div id="context" class="glass">
+   <button id="skiReset" title="Area overview" aria-label="Area overview"><i data-icon="map"></i><span>Area</span></button>
+   <button id="skiLines" aria-pressed="false" aria-label="Piste map" title="Piste map"><i data-icon="piste"></i><span>Pistes</span></button>
+   <button id="lineView">Line</button><button id="inspectLift">Close-up</button>
+   <div id="stationRow" hidden><button id="liftBase" aria-label="Base station">Base</button><button id="liftPylon" hidden>Pylon</button><button id="liftTop" aria-label="Top station">Top</button></div>
+   <button id="followPiste" class="primary" title="Follow skier" hidden><i data-icon="play"></i><span>Ski 3rd person</span></button>
+   <button id="skiPiste" title="First person" hidden>Ski 1st person</button>
+   <button id="rideLift" class="primary" aria-label="Fly lift"><i data-icon="play"></i><span>Fly lift</span></button>
+  </div>
+  <div id="pisteKey" hidden><span>Green</span><span>Blue</span><span>Red</span><span>Black</span><span>Lifts</span></div>
+  <button id="closeArea" class="glass" aria-label="Close ski area" title="Back to the massif"><i data-icon="close"></i></button>
+ </div>
+</section>
+<div id="skiControls" class="glass" hidden>
+ <div id="skiCamera" role="group" aria-label="Ski camera" title="Switch camera (V)" aria-keyshortcuts="V">
+  <button data-camera="follow" aria-label="Ski 3rd person">3rd person</button>
+  <button data-camera="ski" aria-label="Ski 1st person">1st person</button>
+ </div>
+ <button id="freeToggle"></button><output id="velocity" hidden></output><button id="centerLook"></button>
+</div>
+<div id="steer" class="glass" hidden>
+ <button data-drive="left">←</button><button data-drive="push"></button><button data-drive="brake"></button><button data-drive="right">→</button>
+</div>
+<section id="player" aria-label="Flight controls" class="glass">
+ <button id="nextTransition" hidden aria-keyshortcuts="N" title="Next transition (N)"><i data-icon="skip"></i><span>Next transition</span><strong></strong><kbd>N</kbd></button>
+ <button id="play" aria-label="Pause flight">Ⅱ</button>
+ <div id="chapter"><small id="filmName"></small><select id="sceneName" aria-label="Flight chapter"></select><i data-icon="chevron"></i></div>
+ <div id="timeline"><input id="seek" type="range" aria-label="Flight position" min="0" max="135" step=".1" value="0"><div id="ticks"></div></div>
+ <span id="elapsed">0:00</span><span id="total"></span>
+ <button id="rate" aria-label="Change flight speed" title="Change speed">1×</button><button id="exit" aria-label="Exit flight" title="Exit flight"><i data-icon="close"></i></button>
+</section>
+<footer><span>Illustrative only · Not for navigation</span><div>© IGN · Copernicus · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div></footer>
+<dialog id=about><button id=close aria-label="Close">×</button>
+<div data-help lang="en"><h2>Mont Blanc Winter Atlas</h2>
+<p>Drag to orbit, scroll or pinch to zoom, and double-click to focus on a slope. Pan with two fingers, right-drag or Shift + drag. Tap the compass to face north. Explore groups viewpoints by location. Search with / to jump to a lift, glacier or route. Flights offers six tours with chapter and speed controls. Use the language menu in the top right to switch between English, French and your browser’s preference. Press H for an unobstructed view, then H or Escape to bring back the controls.</p>
+<p>Tap the speaker or press M to listen. Adjust the volume under the speaker. Choose Pylon on a chairlift to hear each grip roll over the wheels. The atlas combines OpenAI Sound effects with edits from <a href="https://freesound.org/people/andriiperevodchyk/sounds/519459/">Passing Chairlift Tower</a> by andriiperevodchyk (CC0). Pausing a flight also pauses its sound.</p>
+<p>On a button lift, watch a skier pick up the tow at Base. Listen for the spring as the grip passes a Pylon. These sounds use edited recordings by <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Sound credits</a></p>
+<h3>The ski areas</h3><p>Open Pistes to browse each ski area by lift or piste. Choose a lift for the line, carrier, stations where modelled and a flight. Choose a named piste for the whole run or a close-up. Trace highlights the selected run. On longer descents, press Ski 1st person for the skier’s view or Ski 3rd person to watch from behind. The turns and speeds are simulated. The piste map colours all runs by difficulty. The map uses historical data, with no opening or safety information.</p>
+<p>The four ski areas and Bérard valley stream © IGN LiDAR HD ground samples at 2 m near the runs and cables and 4 m farther away. Station and carrier designs, tower heights, sag, trail widths, snowmaking, fencing, grooming and movement are illustrations. Trees and roof heights are derived from IGN surface returns. Mapped lift and piste geometry and chalet locations are adapted from © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Area data and notes</a></p>
+<p>Panoramic Mont Blanc cabins are shown as a static study of the summer lift. The Grands Montets summit line is a preview based on published designs for 2027–28. Station and livery details are approximate. <a href="ski/sources.txt?v=3">Cabin and station references</a></p>
+<p>Chairlift stations have separate base and summit views. Their shapes, materials and machinery are based on photographs and terrain surveys. Dimensions and moving parts are approximate. See the references for <a href="ski/chairs-brevent.txt">Brévent and Flégère</a>, <a href="ski/chairs-north.txt">Grands Montets and Balme</a> and <a href="ski/chairs-houches.txt">Les Houches</a>.</p>
+<h3>Reading the routes</h3><p>Switch cameras with the top-left buttons or V at any point, including during free skiing. On tours, use Next transition or press N to jump to the next activity. The chapter menu also includes kick turns.</p>
+<p>Short dashes show travel on foot. Closely spaced dots mark the illustrated rappels on ENSA, Tour des Périades and Col du Belvédère. Anchor positions and rope lengths are not shown.</p>
+<p>Expand the figures below a route to see its elevation profile. Distance follows the line on the map. Elevation gain and loss come from the terrain, smoothed to reduce small bumps. These are rounded estimates for the line shown, including shared sections. They exclude lift rides. Midi profiles start on the ridge below the summit terrace. Grands Mulets ends at the summit and includes the detour to the hut.</p>
+<p>The <a href="https://www.volopress.net/cotation-toponeige/">Toponeige scale</a> separates the technical difficulty of the skiing (1 to 5, with subdivisions) from exposure to obstacles in a fall (E1 to E4). Both increase with the number. The grades refer to published itineraries, which may have different starts or finishes. They do not measure avalanche or glacier hazards. The Vallée Blanche variants use descriptions from <a href="https://guides-mont-blanc.com/descente-de-la-vallee-blanche-a-chamonix/">local guides</a>.</p><p>These are historical illustrations in unpatrolled glacial terrain. Crevasses, avalanches and falling séracs can be fatal. Consult a local guide and check current conditions. Never navigate with this model.</p>
+<p>The <a href="https://www.guides-du-montblanc.com/fr/vallee-blanche-en-ski/non-classe-fr/">Vallée Blanche</a> starts with a ridge on foot. The classic and Moyen Envers finish on the glacier. Grand Envers continues on foot to Les Mottets and skis back to Chamonix via Les Planards in the illustrated snow conditions. The <a href="https://skitour.fr/topos/770">Grands Mulets</a> line follows the exposed <a href="https://www.chamonix-guides.com/fr/activites/details/ski-de-randonnee-mont-blanc">Plateaux variant</a> and finishes on foot along the Arête des Bosses. Its switchbacks illustrate the shape of the slopes. They do not show current glacier conditions.</p>
+<p>The west face lines interpret the historical <a href="https://skitour.fr/topos/3029">Couloir des Cosmiques</a> and <a href="https://www.planetmountain.com/en/routes/glacier-rond.html">Glacier Rond</a> itineraries. Both start at the upper station with a ridge on foot. The descents involve steep, exposed terrain and may require ropework. The shared traverse from the Glacier des Bossons to Plan de l’Aiguille includes uphill sections. The crossing may be impassable.</p>
+<p>Both La Flégère tours link the top of the Floria lift to Le Buet. Crochues – Bérard crosses the Col des Crochues and Col de Bérard. The Belvédère tour passes Lac Blanc and the Glacier de Bérard. Dots show sections on foot or on rope. The animated groups are fictional. Use Meet the ski tourers in Touring to follow a group, then pan to leave it.</p>
+<p>The <a href="https://skitour.fr/topos/716">Tour des Périades</a> shares the Vallée Blanche approach and lower glacier. It crosses the Périades ridge via Brèche Puiseux and returns by the Mont Mallet and Leschaux glaciers. This historical ski mountaineering route includes a steep climb on foot and a rappel. The switchbacks are drawn to fit this model. The flight shows no current conditions.</p>
+<h3>Terrain and ice</h3>
+<p>© <a href="https://geoservices.ign.fr/lidarhd">IGN LiDAR HD</a> surface data sampled at 4 m across the core, 2 m ground samples through Chamonix and the main route corridor and 1 m at the icefall, down to 50 cm in its centre and on the west face of the Aiguille du Midi. A 1.5 m grid covers the Midi north face and neighbouring walls. Slabs and cracks are modelled. The téléphérique uses three local surveys at 50–55 cm spacing. Its stations and pylons are reconstructed from LiDAR, IGN BD TOPO, OpenStreetMap footprints and photographs. RGE ALTI and Copernicus fill the background.</p>
+<p>A separate 50 cm IGN LiDAR HD survey covers the Mont Blanc summit. IGN orthophotography helps distinguish rock from ice on the flanks. The séracs are sculpted over older terrain surveys. The cracks, leaning slabs and snow overhangs draw on <a href="https://www.acamontagne.com/galeries/vallee-blanche-a-ski/">skiers’ photographs</a>. <a href="https://tc.copernicus.org/articles/13/1267/2019/">Field studies of wind-shaped snow</a> informed the drifts. Ski impressions, winter surfaces and lighting are illustrative. No live conditions are shown.</p>
+<p>Tree heights and positions are estimated from surface and ground returns. © <a href="https://geoservices.ign.fr/bdtopo">IGN BD TOPO</a> provides building outlines, roads, railway and waterways. In Chamonix, 4,595 building models use roofs fitted to survey returns. Branches, species, façades, terraces and cables are approximations.</p>
+<p>Italian ridges use resampled elevations from Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). <a href="https://doi.org/10.13127/tinitaly/1.1">TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)</a>. Istituto Nazionale di Geofisica e Vulcanologia (INGV), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+<p>Surrounding terrain and gaps produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+<p><a href="routes.json">Route data</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, adapted under <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Source notes</a> · <a href="three-license.txt">Three.js</a></p></div>
+<div data-help lang="fr"><h2>Mont Blanc · Atlas d’hiver</h2>
+<p>Faites glisser la vue pour tourner autour du relief. Utilisez la molette ou pincez l’écran pour zoomer. Double-cliquez sur une pente pour la centrer. Pour déplacer la vue, faites glisser deux doigts ou maintenez le bouton droit de la souris ou la touche Maj enfoncés. Touchez la boussole pour orienter la vue vers le nord.</p>
+<p>Explorer regroupe les points de vue par secteur. La touche / permet de rechercher une remontée, un glacier ou un itinéraire. Le menu Survols propose six parcours avec un sélecteur de chapitre et un réglage de la vitesse. Appuyez sur H pour masquer les commandes, puis sur H ou Échap pour les rétablir. Le menu de langue en haut à droite permet de choisir le français, l’anglais ou la langue du navigateur.</p>
+<p>Touchez le haut-parleur ou appuyez sur M pour écouter. Le curseur sous le haut-parleur règle le volume. Sur un télésiège, choisissez Pylône pour entendre chaque pince franchir les galets. L’atlas associe des effets créés avec OpenAI Sound à des extraits retravaillés de <a href="https://freesound.org/people/andriiperevodchyk/sounds/519459/">Passing Chairlift Tower</a> par andriiperevodchyk (CC0). La mise en pause d’un survol suspend aussi le son.</p>
+<p>Au départ d’un téléski, regardez le skieur prendre sa perche. Dans la vue Pylône, écoutez le ressort vibrer au passage de la perche sur les galets. Ces sons utilisent des extraits retravaillés d’enregistrements de <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) et de <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Crédits sonores</a></p>
+<h3>Les domaines skiables</h3>
+<p>Dans Pistes, choisissez un domaine, puis une remontée ou une piste. Vous pouvez voir la ligne, les sièges ou cabines et les gares modélisées, ou lancer un survol. Pour les pistes nommées, choisissez une vue d’ensemble ou un gros plan. Tracé met en évidence la piste sélectionnée. Sur les longues descentes, touchez Ski 1ʳᵉ pers. pour voir la piste à la première personne ou Ski 3ᵉ pers. pour observer le skieur de dos. Les virages et les vitesses sont simulés. Le plan des pistes indique leur difficulté par couleur. Ces données historiques ne renseignent ni sur l’ouverture des pistes ni sur leur sécurité.</p>
+<p>Dans les quatre domaines et le vallon de Bérard, le relief © IGN LiDAR HD se charge à la demande, avec un pas de 2 m près des pistes et des câbles et de 4 m ailleurs. Les gares, les véhicules, la hauteur des pylônes, la flèche des câbles, la largeur des pistes, les enneigeurs, les clôtures, le damage et les mouvements sont des illustrations. Les hauteurs des arbres et des toits proviennent des relevés de surface de l’IGN. Les remontées, les pistes et les emplacements des chalets sont adaptés des données © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a> sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Données des domaines et notes</a></p>
+<p>Les cabines du Panoramic Mont Blanc illustrent la liaison estivale à l’arrêt. La remontée vers le sommet des Grands Montets est une prévisualisation des plans publiés pour 2027–2028. Les détails des gares et des habillages sont approximatifs. <a href="ski/sources.txt?v=3">Références des cabines et des gares</a></p>
+<p>Les télésièges disposent de vues distinctes au départ et à l’arrivée. La forme des gares, les matériaux et les mécanismes s’inspirent de photographies et de relevés de terrain. Les dimensions et les pièces mobiles sont approximatives. Consultez les références pour <a href="ski/chairs-brevent.txt">Brévent et Flégère</a>, <a href="ski/chairs-north.txt">les Grands Montets et Balme</a> et <a href="ski/chairs-houches.txt">les Houches</a>.</p>
+<h3>Lire les itinéraires</h3><p>Changez de vue avec les boutons en haut à gauche ou la touche V, même en ski libre. En randonnée, utilisez Transition suivante ou la touche N pour passer à la prochaine activité. Le menu des chapitres inclut aussi les conversions.</p>
+<p>Les tirets courts indiquent les passages à pied. Les points serrés représentent les rappels sur les itinéraires de l’ENSA, des Périades et du col du Belvédère. Les relais et les longueurs de corde ne sont pas indiqués.</p>
+<p>Ouvrez les chiffres sous un itinéraire pour afficher son profil altimétrique. La distance suit le tracé en plan. Les dénivelés sont calculés sur le relief lissé pour atténuer les petites bosses. Les chiffres arrondis portent sur le seul tracé illustré, tronçons communs compris, hors remontées mécaniques. Au Midi, les profils commencent sur l’arête sous la terrasse sommitale. Le profil des Grands Mulets inclut le détour par le refuge et s’arrête au sommet.</p>
+<p>La <a href="https://www.volopress.net/cotation-toponeige/">cotation Toponeige</a> distingue la difficulté technique à ski (de 1 à 5, avec subdivisions) de l’exposition aux obstacles en cas de chute (de E1 à E4). Toutes deux augmentent avec le chiffre. Les cotations se rapportent aux itinéraires publiés, dont le départ ou l’arrivée peuvent différer. Elles n’évaluent ni le risque d’avalanche ni les dangers du glacier. Les descriptions des variantes de la Vallée Blanche s’appuient sur celles de <a href="https://guides-mont-blanc.com/descente-de-la-vallee-blanche-a-chamonix/">guides locaux</a>.</p>
+<p>Les tracés représentent des itinéraires historiques en haute montagne, sur des glaciers non sécurisés. Crevasses, avalanches et chutes de séracs peuvent être mortelles. Consultez un guide local et renseignez-vous sur les conditions du moment. N’utilisez jamais ce modèle pour vous orienter.</p>
+<p>La <a href="https://www.guides-du-montblanc.com/fr/vallee-blanche-en-ski/non-classe-fr/">Vallée Blanche</a> commence par une arête à pied. La classique et le Moyen Envers s’arrêtent sur le glacier. Avec l’enneigement illustré, le Grand Envers se poursuit à pied jusqu’aux Mottets puis à ski jusqu’à Chamonix par les Planards. L’itinéraire des <a href="https://skitour.fr/topos/770">Grands Mulets</a> emprunte la <a href="https://www.chamonix-guides.com/fr/activites/details/ski-de-randonnee-mont-blanc">variante des Plateaux</a>, exposée aux chutes de séracs, puis suit à pied l’arête des Bosses. Les conversions illustrent le relief et ne tiennent pas compte de l’état actuel des glaciers.</p>
+<p>En face ouest, les tracés s’inspirent des itinéraires historiques du <a href="https://skitour.fr/topos/3029">couloir des Cosmiques</a> et du <a href="https://www.planetmountain.com/en/routes/glacier-rond.html">glacier Rond</a>. Tous deux partent de la gare supérieure par une arête à pied. Les descentes raides et exposées peuvent nécessiter des manœuvres de corde. La traversée commune du glacier des Bossons au Plan de l’Aiguille comporte des remontées et peut être impraticable.</p>
+<p>Les deux randonnées au départ de la Flégère relient le haut de la remontée de la Floria au Buet. Crochues – Bérard franchit les cols des Crochues et de Bérard. Le tour du Belvédère passe par le lac Blanc et le glacier de Bérard. Les pointillés indiquent des passages à pied ou sur corde. Les groupes animés sont fictifs. Dans Randonnée, choisissez Rejoindre les randonneurs pour suivre un groupe. Déplacez la vue pour le quitter.</p>
+<p>Le <a href="https://skitour.fr/topos/716">tour des Périades</a> partage avec la Vallée Blanche l’approche et le bas du glacier. Il franchit la crête des Périades à la brèche Puiseux puis rejoint les glaciers du Mont Mallet et de Leschaux. Cet itinéraire historique de ski-alpinisme comprend une montée raide à pied et un rappel. Les conversions sont adaptées au relief du modèle. Le survol ne montre pas les conditions actuelles.</p>
+<h3>Relief et glace</h3>
+<p>Les données © <a href="https://geoservices.ign.fr/lidarhd">IGN LiDAR HD</a> sont échantillonnées tous les 4 m en surface dans le secteur central, tous les 2 m au sol dans Chamonix et le long de l’itinéraire principal, tous les mètres dans la chute de séracs et jusqu’à 50 cm en son centre et sur la face ouest de l’aiguille du Midi. Une grille de 1,5 m couvre la face nord et les parois voisines. Les dalles et les fissures sont modélisées. Le téléphérique repose sur trois relevés locaux au pas de 50 à 55 cm. Les gares et les pylônes sont reconstitués à partir du LiDAR, de la BD TOPO de l’IGN, des emprises OpenStreetMap et de photographies. Le RGE ALTI et Copernicus complètent l’arrière-plan.</p>
+<p>Un relevé IGN LiDAR HD distinct au pas de 50 cm couvre le sommet du mont Blanc. Les orthophotographies de l’IGN aident à distinguer la roche de la glace sur les versants. Les séracs sont sculptés sur des relevés plus anciens. Les crevasses, les blocs inclinés et les corniches s’inspirent de <a href="https://www.acamontagne.com/galeries/vallee-blanche-a-ski/">photos de skieurs</a>. Des <a href="https://tc.copernicus.org/articles/13/1267/2019/">études de terrain sur la neige façonnée par le vent</a> ont guidé la modélisation des accumulations. Les traces de ski, l’enneigement et l’éclairage sont illustratifs. Aucune condition en temps réel n’est représentée.</p>
+<p>Les positions et hauteurs des arbres sont estimées à partir des relevés de surface et du sol. La © <a href="https://geoservices.ign.fr/bdtopo">BD TOPO de l’IGN</a> fournit les contours des bâtiments, les routes, les voies ferrées et les cours d’eau. À Chamonix, les toits de 4 595 bâtiments ont été ajustés aux relevés. Les branches, les essences, les façades, les terrasses et les câbles sont approximatifs.</p>
+<p>Le relief des crêtes italiennes utilise les altitudes rééchantillonnées de Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). <a href="https://doi.org/10.13127/tinitaly/1.1">TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)</a>. Istituto Nazionale di Geofisica e Vulcanologia (INGV), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+<p>Le relief environnant et les zones sans données sont complétés par Copernicus WorldDEM-30 © DLR e.V. 2010–2014 et © Airbus Defence and Space GmbH 2014–2018, fourni dans le cadre de COPERNICUS par l’Union européenne et l’ESA. Tous droits réservés.</p>
+<p><a href="routes.json">Données des itinéraires</a> © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>, adaptées sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Notes sur les sources</a> · <a href="three-license.txt">Three.js</a></p></div>
+</dialog>
+<div id=load><small>WINTER ATLAS</small>Mont Blanc<div><i id=bar></i></div></div>
+<script src="app.js?v=snow-bends1"></script></body></html>

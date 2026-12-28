@@ -1,0 +1,13 @@
+{
+  "name": "mont-blanc-winter-atlas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=dist/app.js",
+    "test": "node tools/check-tours.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.171.0"
+  }
+}

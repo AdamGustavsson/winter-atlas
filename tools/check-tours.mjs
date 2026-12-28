@@ -1,0 +1,281 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import * as T from 'three'
+import {kickTurn,wrap,STANCE} from '../kickturn.js'
+import {outing} from '../outing.js'
+import {tourers,puiseux} from '../tourers.js'
+import {looks,skier} from '../skier.js'
+// The kick turn on its own: smooth, feet apart, one ski on the snow at all
+// times, and ending exactly in the stance of the next traverse.
+const local=(f,yaw)=>[f.at[0]*Math.cos(yaw)-f.at[1]*Math.sin(yaw),f.at[0]*Math.sin(yaw)+f.at[1]*Math.cos(yaw)]
+for(const yaw of [0,1.3,-2.8])for(const deg of [-175,-150,-120,-70,70,110,150,175]){
+ const delta=deg*Math.PI/180;let last
+ // The trailing boot hinges before the plank moves. The heel closes
+ // against the binding and the tip pops before the main sweep.
+ const trailing=p=>kickTurn(p,yaw,delta).feet[-Math.sign(delta)]
+ const ready=trailing(.55),strike=trailing(.571),peak=trailing(.59)
+ assert.ok(ready.heel>.35&&ready.lift>.23&&ready.tip<-.2)
+ assert.ok(strike.heel<.04&&strike.tip<0)
+ assert.ok(peak.tip>.4&&Math.abs(peak.yaw-yaw)<.1*Math.abs(delta))
+ assert.ok(trailing(.8).tip===0&&trailing(.8).lift>0)
+ for(let i=0;i<=740;i++){
+  const k=kickTurn(i/740,yaw,delta),[l,r]=[k.feet[1],k.feet[-1]]
+  assert.ok(Math.min(l.lift,r.lift)<1e-9,'one foot must stand')
+  assert.ok(Math.hypot(l.at[0]-r.at[0],l.at[1]-r.at[1])>.13,'boots collide at '+deg+' '+i)
+  const outer=k.feet[-Math.sign(delta)]
+  assert.ok(outer.lift+1e-8>=Math.max(.86*Math.sin(outer.tip),-.98*Math.sin(outer.tip)),'ski below level snow')
+  if(last)for(const s of [1,-1]){
+   const a=k.feet[s],b=last.feet[s]
+   assert.ok(Math.hypot(a.at[0]+k.hip[0]-b.at[0]-last.hip[0],a.at[1]+k.hip[1]-b.at[1]-last.hip[1])<.03)
+   if(a.lift<1e-9&&b.lift<1e-9)assert.ok(Math.abs(a.yaw-b.yaw)<1e-6,'a standing ski may not swivel')
+  }
+  last=k
+ }
+ for(const [p,y] of [[0,yaw],[1,yaw+delta]]){
+  const k=kickTurn(p,yaw,delta);assert.ok(Math.abs(wrap(k.yaw-y))<1e-6)
+  for(const s of [1,-1]){const [x,z]=local(k.feet[s],y);assert.ok(Math.abs(x-s*STANCE)<1e-6&&Math.abs(z)<1e-6)}
+ }
+}
+// Whole tours, over a plain slope instead of the survey.
+const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
+globalThis.document={createElement:()=>any}
+const read=f=>JSON.parse(readFileSync(new URL('../dist/'+f,import.meta.url)))
+const periades=read('periades.json'),mulets=read('mulets-track.json'),tours=read('tours.json')
+const mode=m=>m==='ski'||m==='link'?undefined:m
+const routes=[
+ {ids:[6],pieces:[{points:periades.glacier,kind:'skin'},...puiseux(periades.crossing),{points:periades.descent}]},
+ {ids:[3],glacier:true,pieces:mulets.map(l=>({points:l.points,kind:mode(l.mode)}))},
+ ...tours.map((t,i)=>({ids:[7+i],pieces:t.legs.map(l=>({points:l.points,kind:mode(l.mode)}))}))]
+const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null},reach:{value:1},time:{value:0}}
+const height=(x,z)=>1000-.05*x+.03*z
+const scene=new T.Scene()
+const crowd=tourers({scene,camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes,draw(){}})
+// One guide leads every background party, including in the rope and distant models.
+const palette=crowd.meshes.ski.material.uniforms.palette.value
+const green=new T.Color().setHex(looks.guide.coat,T.LinearSRGBColorSpace)
+const guideIndex=palette.findIndex((c,i)=>i%5===0&&c.x===green.r&&c.y===green.g&&c.z===green.b)/5
+assert.ok(guideIndex>=0)
+assert.ok(green.g>green.r&&palette[guideIndex*5+1].length()<.4,'guide wears green and dark trousers')
+for(const group of new Set(crowd.people.map(p=>p.group))){
+ assert.equal(group.harness,[3,6,8].includes(group.ids[0]))
+ assert.deepEqual(group.people.filter(p=>p.outfit===guideIndex).map(p=>p.k),[0])
+}
+const report={}
+for(const {ids:[id]} of routes){
+ const trip=crowd.depart(id,12345),a={},b={};let kicks=0,was,top=0,spin=0
+ crowd.ride({});assert.equal(crowd.rider.harness,[3,6,8].includes(id));crowd.ride(null)
+ const guides=scene.children.filter(g=>g.isGroup&&g.children.some(m=>m.material?.defines?.GUIDE))
+ assert.equal(guides.length,1,'one close-up guide per departure')
+ if(id===6||id===8)assert.equal(trip.chapters.filter(c=>c[1]==='rope').length,1)
+ const near=Math.min(trip.duration,9000)
+ for(let t=0;t<near;t+=.1){
+  trip.at(t,a);trip.at(t+.02,b)
+  assert.ok(a.stretch,'someone is always there')
+  if(!b.stretch)break
+  const v=Math.hypot(a.x-b.x,a.z-b.z)/.02,w=Math.abs(wrap(a.yaw-b.yaw))/.02
+  if(a.kind==='skin'){assert.ok(v<1.6,'skinning at '+v+' m/s');if(b.kind==='skin'&&a.go>.99)spin=Math.max(spin,w)}
+  if(a.kind==='kick'){assert.ok(v<1.2&&w<2.6,'kick '+v+' '+w);if(was!=='kick')kicks++}
+  if(b.kind===a.kind)top=Math.max(top,v)
+  was=a.kind
+ }
+ const jumps={}
+ for(const view of ['follow','ski']){
+  const film=outing(trip,{view,height});let last,pan=0
+  for(const [t] of trip.chapters){
+   const before=film.frame(t).rider
+   film.view=view==='ski'?'follow':'ski'
+   const after=film.frame(t).rider
+   if(before){
+    assert.equal(after.own,!before.own)
+    for(const k of ['x','z','yaw','speed'])assert.equal(after[k],before[k])
+   }
+   film.view=view
+   for(const offset of [0,.02])assert.ok(film.frame(t+offset,1.6).shot.every(Number.isFinite),'Invalid '+view+' chapter on '+id+' at '+t)
+  }
+  for(let t=0;t<Math.min(near,2500);t+=1/30){
+   const {shot:s}=film.frame(t,1.6);assert.ok(s.every(Number.isFinite))
+   if(last){const y=Math.atan2(s[3]-s[0],s[5]-s[2]);pan=Math.max(pan,Math.abs(wrap(y-last))*30);last=y}else last=Math.atan2(s[3]-s[0],s[5]-s[2])
+  }
+  jumps[view]=+pan.toFixed(2)
+ }
+ assert.ok(jumps.follow<.8&&jumps.ski<2.2,JSON.stringify(jumps))
+ crowd.arrive()
+ report[id]={hours:+(trip.duration/3600).toFixed(2),kicks,top:+top.toFixed(1),spin:+spin.toFixed(2),pan:jumps,chapters:trip.chapters.length}
+}
+assert.ok(Object.values(report).every(r=>r.kicks>5))
+console.log(report)
+// A slot between 3 m samples, followed by a long flat and a short rise.
+// A fixed descent must go around the slot on skis, without a hidden crossing.
+{
+ const slot=(x,z)=>2500-.2*Math.min(z,180)+.03*Math.max(0,z-330)-5*Math.max(0,1-Math.abs(z-91.5))*Math.min(1,Math.max(0,6-Math.abs(x)))
+ for(const kind of ['ski','skin','foot']){
+  const points=[[0,0],[0,450]]
+  const hill=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height:slot,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{kind,points}]}],draw(){}})
+  const trip=hill.depart(0,0),o={}
+  let crossing=false,flat=false
+  for(let t=0;t<trip.duration;t+=.015){
+   trip.at(t,o)
+   if(Math.abs(o.z-91.5)<.5){
+    crossing=true
+    assert.ok(Math.abs(o.x)>=6&&o.cover===1,`pass the end of the opening ${kind} ${o.x} ${o.cover}`)
+   }
+   if(kind==='ski'&&o.z>200&&o.z<410){
+    flat=true
+    assert.equal(o.kind,'ski')
+    assert.ok(!o.skid,'glide through the flat')
+   }
+  }
+  assert.ok(crossing&&(kind!=='ski'||flat))
+ }
+}
+// A descent on a real slope: fast, large turns that lean into the pull, with
+// a stop that brings the skis across, and never a jump.
+{
+ const steep=(x,z)=>3000-.33*z,line=[];for(let z=0;z<=1500;z+=20)line.push([30*Math.sin(z/400),z])
+ const hill=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height:steep,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:line}]}],draw(){}})
+ const trip=hill.depart(0,99),a={},b={};let top=0,lean=0,wide=0,skid=0
+ for(let t=0;t<trip.duration-.1;t+=.05){
+  trip.at(t,a);trip.at(t+.05,b);if(a.kind!=='ski'||b.kind!=='ski')continue
+  const v=Math.hypot(a.x-b.x,a.z-b.z)/.05;top=Math.max(top,v);assert.ok(v<26,'jump '+v)
+  assert.ok(Math.abs(a.lean-b.lean)<.2&&Math.abs(wrap(a.yaw-b.yaw))<.25,'jerk at '+t+' '+(a.lean-b.lean)+' '+wrap(a.yaw-b.yaw))
+  // Leaning right, the way bends to the right (yaw falls).
+  if(Math.abs(a.lean)>.4&&!a.skid)assert.ok(wrap(b.yaw-a.yaw)*a.lean<=1e-6,'leans out of the turn')
+  lean=Math.max(lean,Math.abs(a.lean));wide=Math.max(wide,a.wide);skid=Math.max(skid,a.skid)
+ }
+ assert.ok(top>16&&lean>.6&&wide>9&&skid>.8,JSON.stringify({top,lean,wide,skid}))
+ console.log({descent:{top,lean,wide,skid}})
+}
+// Over a pass: everyone rests at the top, turned towards the way the ground
+// falls, and the camera stands behind them with all of them in the picture.
+{
+ const pass=(x,z)=>3000-.3*Math.abs(z)-.0004*x*x,up=[],down=[];for(let z=-700;z<=0;z+=20)up.push([0,z]);for(let z=0;z<=700;z+=20)down.push([0,z])
+ const hill=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height:pass,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:up,kind:'skin'},{points:down}]}],draw(){}})
+ for(const woman of [true,false]){
+  const trip=hill.depart(0,99,woman),top=trip.chapters.filter(c=>c[1]==='rest'),film=outing(trip,{view:'follow',height:pass})
+  assert.equal(top.length,1,'one rest at the top')
+  // 210 m of height at a pace that people can keep up.
+  const rate=210/(top[0][0]/3600);assert.ok(rate>200&&rate<400,'climbs '+rate+' m an hour')
+  let live;for(let t=top[0][0]-20;t<top[0][0]+30;t+=1/20)live=film.frame(t,1.6)
+  const {shot:[x,y,z,X,Y,Z],rider:r}=live,face=Math.atan2(X-x,Z-z)
+  assert.equal(live.kind,'rest');assert.ok(Math.abs(wrap(face-r.yaw))<.6,'the camera looks where they look')
+  assert.ok(pass(r.x+300*Math.sin(r.yaw),r.z+300*Math.cos(r.yaw))<pass(r.x,r.z)-30,'they face the open side')
+  const side=Math.abs(wrap(Math.atan2(r.x-x,r.z-z)-face)),low=Math.atan2(pass(r.x,r.z)-y,Math.hypot(r.x-x,r.z-z))-Math.atan2(Y-y,Math.hypot(X-x,Z-z))
+  assert.ok(side<.4&&low>-.39,'skier in the picture '+side+' '+low)
+ }
+}
+// One body serves pistes and tours. Through the skier's own eyes it must be
+// hidden, and Three.js only hides what is exactly false.
+const guest=skier({scene:new T.Scene(),u,extra:{},air:'',snow:height}),eye=new T.Vector3(0,1001.6,0)
+const base={x:0,z:0,yaw:0,lean:.1,tuck:0,skid:0,speed:5,gaze:0,dip:0,roll:0,skis:undefined}
+const gait=kind=>({kind,phase:1,go:1,kick:null}),turned=kickTurn(.3,0,2)
+for(const woman of [true,false])for(const own of [true,false])for(const tour of [undefined,...['ski','skin','boot','stand','change'].map(gait),{...gait('kick'),kick:turned}]){
+ for(let i=0;i<60;i++)guest.update({...base,woman,own,tour,harness:!!tour},eye,1,i/30)
+ for(const [name,mesh] of Object.entries(guest.parts)){
+  if(name==='rack'||name.startsWith('web'))assert.equal(mesh.visible,!!tour&&!own)
+  assert.equal(typeof mesh.visible,'boolean',name)
+  if(own&&/^(head|coat|pack|hips|hood|arm|hand|braid)/.test(name))assert.equal(mesh.visible,false,name+' blocks the view')
+  assert.ok(mesh.matrix.elements.every(Number.isFinite),name+' '+tour?.kind)
+ }
+}
+// Steep first-person descents must leave the line of sight clear, as on piste.
+{
+ const slope=(x,z)=>1000-z,trip={at(t,o){Object.assign(o,base,gait('ski'),{stretch:true,lean:0,z:8*t})}}
+ const {shot,rider}=outing(trip,{view:'ski',height:slope}).frame(0)
+ const camera=new T.PerspectiveCamera(74,1.56,.01,100)
+ camera.position.fromArray(shot)
+ camera.lookAt(new T.Vector3().fromArray(shot,3))
+ camera.updateMatrixWorld()
+ guest.update(rider,camera.position,1,10)
+ for(const side of [-1,1]){
+  const grip=new T.Vector3().setFromMatrixPosition(guest.parts['grip'+side].matrix)
+  grip.y+=slope(rider.x,rider.z)
+  grip.project(camera)
+  assert.ok(grip.y> -1&&grip.y<-.25,'keep downhill grips in the lower frame, got '+grip.y)
+ }
+}
+// The light passes through a day without a jump and is the still light at its marks.
+{
+ const {daylight,sunWay}=await import('../daylight.js'),m=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3()
+ let old=null,sky
+ for(let h=0;h<24;h+=1/240){
+  sky=daylight(h,m);const sum=m.x+m.y+m.z
+  assert.ok(sum>=0&&sum<=1.0001&&Math.min(m.x,m.y,m.z)>=0&&sky.night>=0&&sky.night<=1,'light at '+h)
+  if(old)assert.ok(Math.abs(m.x-old.m.x)+Math.abs(m.y-old.m.y)+Math.abs(m.z-old.m.z)<.02&&Math.abs(sky.night-old.night)<.01,'the light jumps at '+h)
+  sunWay(m,b);assert.ok(b.y>0&&Math.abs(b.length()-1)<1e-6)
+  if(old&&sum>.05)assert.ok(a.angleTo(b)<.03,'the sun jumps at '+h)
+  a.copy(b);old={m:m.clone(),night:sky.night}
+ }
+ for(const [i,want] of [[1,.74,.34],[-1,.57,0],[-1,.255,.32]].entries()){m.set(+(i===0),+(i===1),+(i===2));assert.ok(sunWay(m).angleTo(new T.Vector3(...want))<.001)}
+ assert.equal(daylight(2,m).night,1);assert.equal(daylight(12,m).night,0)
+}
+// With a night at the hut: there by alpenglow, away in the dark with lamps on.
+{
+ const slope=(x,z)=>2000-.3*z,first=[],second=[];for(let z=0;z>=-400;z-=20)first.push([0,z]);for(let z=-400;z>=-900;z-=20)second.push([0,z])
+ const mode=new T.Vector3(),hut=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u:{...u,mode:{value:mode}},extra:{},air:'',height:slope,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:first,kind:'foot'},{points:second,kind:'foot',night:[0,-500]}]}],draw(){}})
+ const trip=hut.depart(0,99,true),o={};let last=null,slept=0
+ for(let t=.2;t<trip.duration;t+=.25){
+  trip.at(t,o)
+  if(last!==null&&Math.abs(o.hour-last)>.01){slept++;assert.ok(o.dark>.98,'the clock moves on only while it is dark');assert.ok(last>17&&last<18.3&&o.hour<2)}
+  last=o.hour
+ }
+ assert.equal(slept,1)
+}
+
+// Boot separation alone misses the tail crossing the standing shin and
+// the lifted knee folding through its own ski. Test the animated meshes
+// in the plank's local coordinates, including its length and waist scale.
+{
+ let grade=0
+ const model=skier({scene:new T.Scene(),u,extra:{},air:'',snow:x=>grade*x})
+ const point=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4()
+ for(const deg of [-175,-120,-70,61,110,155,180])for(grade of [0,.32,.6]){
+  const delta=deg*Math.PI/180
+  for(let i=10;i<=83;i++){
+   const kick=kickTurn(i/100,(Math.PI-delta)/2,delta),[x,z]=kick.hip
+   model.update({...base,x,z,yaw:kick.yaw,gaze:kick.yaw,lean:0,speed:0,tour:{kind:'kick',phase:0,go:0,kick}},eye,1,i/10)
+   const side=Math.sign(delta)*(i<45?1:-1)
+   inverse.copy(model.parts['skiPlank'+side].matrix).invert()
+   for(const name of ['boot'+(-side),'cuff'+(-side),'leg'+(-side),'leg'+side]){
+    const mesh=model.parts[name],pos=mesh.geometry.attributes.position
+    relative.multiplyMatrices(inverse,mesh.matrix)
+    for(let j=0;j<pos.count;j++){
+     point.fromBufferAttribute(pos,j).applyMatrix4(relative)
+     if(Math.abs(point.x)>.072||point.z<-.86||point.z>.98)continue
+     assert.ok(point.y<-.005||point.y>.03,'ski intersects '+name+' at '+[deg,grade,i])
+    }
+   }
+  }
+ }
+}
+
+// The Grand Envers return crosses the survey seam on a narrow snow bed.
+{
+ const {installMottets,trailHeight,onTrail}=await import('../mottets.js')
+ const {gunzipSync}=await import('node:zlib')
+ const {decode}=await import('../dist/ski/decode.js')
+ const {localHeight}=await import('../valley.js')
+ const bytes=f=>gunzipSync(readFileSync(new URL('../dist/'+f,import.meta.url)))
+ installMottets(bytes('mottets.dat'))
+ const raw=bytes('ski/brevent.dat'),data=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))
+ const area={...data,data},pieces=read('mottets.json'),[boot,run]=pieces
+ assert.deepEqual(boot.points[0],read('lines.json')['Vallée Blanche classique'].at(-1))
+ assert.deepEqual(boot.points.at(-1),run.points[0])
+ const height=(x,z)=>trailHeight(x,z,x<2500?localHeight(area,x,z):1525)
+ const climb=height(...run.points[0])-height(...boot.points[0])
+ assert(climb>90&&climb<110)
+ const group=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[2],pieces}],draw(){}})
+ const trip=group.depart(2,0),o={}
+ assert.deepEqual(trip.chapters.map(c=>c[1]),['boot','rest','ski'])
+ const follow=outing(trip,{view:'follow',height})
+ let clearance=Infinity
+ for(let t=trip.chapters.at(-1)[0];t<trip.duration;t+=.1){
+  trip.at(t,o)
+  assert.equal(o.kind,'ski')
+  if(o.x>1030)assert(onTrail(o.x,o.z),'Skiing outside the forest cut at '+o.x)
+  const {shot:[x,y,z]}=follow.frame(t)
+  clearance=Math.min(clearance,y-height(x,z))
+ }
+ assert(clearance>.3,'Camera clearance '+clearance)
+ assert(Math.hypot(o.x-514,o.z+3420)<3,'Finish at Les Planards')
+ console.log({climb,clearance,finish:height(o.x,o.z)})
+}

@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict'
+import {readFileSync,statSync,readdirSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+import {execFileSync} from 'node:child_process'
+import {landscape,midiLines} from '../acoustics.js'
+import {joinLoop,loops,passPlayer} from '../soundscape.js'
+import {passage,leadTime,wheelTrain,wheelOffset,wheelCount} from '../sheaves.js'
+import {liftPath} from '../lifts.js'
+import {regions} from '../valley.js'
+import {closeViews} from '../close.js'
+
+const asset=f=>fileURLToPath(new URL('../dist/'+f,import.meta.url))
+const read=f=>JSON.parse(readFileSync(asset(f+'.json')))
+const listen=([x,y,z],opts={})=>landscape({eye:{x,y,z},rx:1,rz:0,ground:y-5,height:()=>y-5,...opts})
+function validate(mix){
+ for(const [name,v] of Object.entries(mix)){
+  assert.ok(v.gain>=0&&v.gain<=1,name+' gain')
+  assert.ok(Math.abs(v.pan??0)<=1,name+' pan')
+  assert.ok((v.speed??1)>0&&(v.speed??1)<2,name+' pitch')
+  assert.ok((v.cutoff??1)>0,name+' filter')
+ }
+}
+const ridge=[0,3700,0],low=[0,1400,0]
+const open=listen(ridge),lee=listen(ridge,{height:()=>4050})
+const trees=listen(low,{canopy:{width:1,height:1,data:[200,0,0,0]}})
+assert.ok(lee.wind.gain<open.wind.gain*.5&&lee.wind.cutoff<open.wind.cutoff)
+assert.ok(trees.spruce.gain>.35&&trees.wind.gain<listen(low).wind.gain*.5)
+assert.equal(listen(ridge,{canopy:{width:1,height:1,data:[230,0,0,0]}}).spruce.gain,0)
+const close=name=>closeViews.find(r=>r[0]===name).slice(1,4)
+const ice=listen(close('Beside the séracs')),town=listen(close('Chamonix rooftops'))
+assert.ok(ice.ice.gain>.5&&ice.bell.gain===0)
+assert.ok(town.valley.gain>.3&&town.bell.gain>.25&&town.ice.gain===0)
+assert.equal(listen([4982,3900,946],{ground:2335}).ice.gain,0)
+const person={visible:true,count:1,instanceMatrix:{array:[1,0,0,0,0,1,0,0,0,0,1,0,9,1400,0,1]}}
+const skiing=()=>listen(low,{people:{ski:person}}).edges
+const straight=skiing()
+assert.ok(straight.gain>.4&&straight.pan>.5)
+assert.equal(listen(low,{people:{ski:person},still:true}).edges.gain,0)
+assert.ok(listen(low,{people:{skin:person}}).steps.gain>.3)
+person.instanceMatrix.array[1]=.5
+assert.ok(skiing().gain>straight.gain)
+person.instanceColor={array:[0,0,1]}
+assert.equal(skiing().gain,0)
+person.instanceColor.array[0]=1
+assert.ok(skiing().gain>straight.gain)
+person.visible=false
+assert.equal(skiing().gain,0)
+
+const ride=(speed,lean=0,skid=0,own=true)=>listen(low,{rider:{speed,lean,skid,own,x:-5,z:0},flight:true})
+assert.equal(ride(0).edges.gain,0)
+for(const own of [false,true]){
+ const wind=speed=>ride(speed,0,0,own).wind
+ assert.deepEqual(wind(0),listen(low,{flight:true}).wind)
+ for(const key of ['gain','speed','cutoff']){
+  for(const speed of [7,14,21,28])assert.ok(wind(speed)[key]>wind(speed-7)[key])
+ }
+ assert.ok(wind(21).gain-wind(7).gain>.25)
+ validate(listen(ridge,{flight:true,rider:{own,speed:28,lean:0,skid:0,x:0,z:0}}))
+}
+assert.ok(ride(21).wind.gain>ride(21,0,0,false).wind.gain)
+assert.ok(ride(20,.6).edges.gain>ride(20).edges.gain)
+assert.equal(ride(20,.6).edges.pan,0)
+assert.ok(ride(20,.6,0,false).edges.pan<0)
+assert.equal(ride(20).brake.gain,0)
+assert.ok(ride(7,.6,.8).brake.gain>.7)
+validate(ride(28,.7))
+for(const own of [false,true]){
+ const walking=listen(low,{rider:{speed:1.5,lean:0,skid:0,own,x:-5,z:0,tour:{kind:'skin',go:1,phase:0}}})
+ assert.ok(walking.steps.gain>.45&&(own?walking.steps.pan===0:walking.steps.pan<0))
+ assert.equal(walking.edges.gain,0)
+ validate(walking)
+}
+let lifts=0,chairs=0,towers=0
+function checkWheels(l,x,z,w){
+ const sector={x,z,w,amount:1,scene:{paths:[l]}}
+ const hear=(p,gripTime,rate=1)=>listen([p.x,p.y,p.z],{sectors:[{...sector,gripTime}],rate})
+ assert.equal(l.towers.length,l.pts.length-2)
+ for(const [i,tower] of l.towers.entries()){
+  towers++
+  for(const lane of tower.lanes){
+   const {point:p,distance,side,id}=lane
+   const [X,Y,Z]=l.pts[i+1]
+   assert.ok(Math.abs(Math.hypot(X-p.x,Z-p.z)-l.gauge)<1e-5&&Math.abs(Y-p.y)<1e-6)
+   // Independent forward animation of a particular grip at each contact,
+   // across a complete loop, including the slow turnaround at the station.
+   const lap=l.route/l.speed,chair=Math.floor(l.count*.37)
+   const hit=lap*(2+distance/l.route-l.id%963/963-chair/l.count)
+   for(let j=0;j<wheelCount;j++){
+    const t=hit+wheelOffset(j)/l.speed
+    const f=(chair+(t/lap+l.id%963/963)*l.count)%l.count/l.count
+    const m=l.travel(l.route*f,side).metres
+    assert.ok(Math.abs(m-tower.metres-side*wheelOffset(j))<1e-6,l.name)
+    assert.ok(Math.abs(passage(l,lane,t).age*l.speed-wheelOffset(j))<1e-6)
+   }
+   for(const rate of [1,1.5,2]){
+    const mix=hear(p,hit,rate)
+    assert.equal(mix.rollers.gain,0,'No generic camera-triggered impact')
+    const event=mix.haul.passes.find(e=>e.id===id)
+    assert.ok(event&&event.gain>.95&&event.speed===l.speed*rate,l.name)
+    // The correction is a display delay in real seconds. It must not
+    // stretch in slow motion or shift from one wheel to the next.
+    const arrival=leadTime(event.speed)
+    assert.ok(Math.abs(event.offset+.110-arrival)<1e-6)
+    const listener={...p,y:p.y+12}
+    const atEar=hear(listener,hit+rate*(.110+12/338),rate).haul.passes.find(e=>e.id===id)
+    assert.ok(Math.abs(atEar.offset-arrival)<1e-6)
+   }
+   const gap=lap/l.count
+   assert.equal(passage(l,lane,hit+gap).number,passage(l,lane,hit).number+1)
+   assert.ok(!hear(p,hit+gap/2).haul.passes.some(e=>e.id===id))
+   assert.equal(hear(p,null).haul.passes.length,0)
+   assert.equal(hear({...p,y:p.y+110},hit).haul.passes.length,0)
+  }
+ }
+}
+for(const [key,x,z,w] of regions){
+ const paths=read('ski/'+key).lifts.map(liftPath)
+ const sectors=[{x,z,w,amount:1,scene:{paths}}]
+ for(const l of paths){
+  if(l.seat){chairs++;checkWheels(l,x,z,w)}
+  for(const p of [l.pts[0],l.pts.at(-1)]){
+   const m=listen(p,{sectors})
+   validate(m)
+   const key=l.button?p===l.pts[0]?'bullwheel':'haul':'drive'
+   assert.ok(m[key].gain>.25,l.name+' machinery')
+   assert.equal(listen(p,{sectors:[{...sectors[0],amount:0}]})[key].gain,0)
+  }
+  lifts++
+ }
+}
+assert.equal(lifts,69)
+assert.equal(chairs,22)
+console.log(chairs+' chairlifts, '+towers+' pylons, '+towers*2*wheelCount+' wheel centres in both directions passed')
+const high=midiLines(read('station').cables)
+assert.deepEqual(high.map(p=>p.pts.length),[5,2])
+const [x,y,z]=high[0].pts[1]
+const right=listen([x-15,y,z],{high}),left=listen([x-15,y,z],{high,rx:-1})
+assert.ok(right.rollers.gain>.4&&right.rollers.pan>.6&&left.rollers.pan<-.6)
+assert.equal(right.rollers.gain,left.rollers.gain)
+assert.ok(right.wire.speed<.5)
+const flight=read('tram').map(p=>listen(p,{high,flight:true}))
+flight.forEach(validate)
+for(const key of ['drive','rollers','wire'])assert.ok(flight.some(m=>m[key].gain>.16),key)
+
+// Check the shipped files after MP3 decoding and resampling. At the wrap
+// the very first loop sample should follow the last sample, per channel.
+const tracks=[...Object.keys(loops),'grip','ice','bell','brake','sheaves','buttons']
+assert.deepEqual(readdirSync(asset('sound')).filter(s=>!s.startsWith('.')).sort(),tracks.map(s=>s+'.mp3').sort())
+let bytes=0
+for(const name of tracks){
+ const file=asset('sound/'+name+'.mp3')
+ bytes+=statSync(file).size
+ const hz=44100
+ const decoded=execFileSync('ffmpeg',['-v','error','-i',file,'-ac','2','-ar',String(hz),'-f','f32le','-'],{maxBuffer:16*1024*1024})
+ const pcm=new Float32Array(decoded.buffer,decoded.byteOffset,decoded.length/4)
+ let sum=0,peak=0
+ for(const x of pcm){sum+=x*x;peak=Math.max(peak,Math.abs(x))}
+ assert.ok(peak<1&&Math.sqrt(sum/pcm.length)>.023,name+' levels')
+ if(name==='sheaves')checkSheet(Float32Array.from({length:pcm.length/2},(_,i)=>pcm[2*i]),hz)
+ if(!loops[name])continue
+ const channels=[0,1].map(j=>Float32Array.from({length:pcm.length/2},(_,i)=>pcm[i*2+j]))
+ const {loopStart,loopEnd}=joinLoop({sampleRate:hz,numberOfChannels:2,length:pcm.length/2,getChannelData:j=>channels[j]},loops[name])
+ const a=Math.round(loopStart*hz),b=Math.round(loopEnd*hz)
+ for(const [j,c] of channels.entries()){
+  assert.equal(c[a],pcm[b*2+j],name+' loop join')
+  assert.equal(c[b-1],pcm[(b-1)*2+j],name+' unaltered tail')
+ }
+}
+function checkSheet(samples,hz){
+ const sheet={sampleRate:hz,getChannelData:()=>samples}
+ const peak=pcm=>pcm.reduce((a,x)=>Math.max(a,Math.abs(x)),0)
+ for(const speed of [2.35,4.3])for(const rate of [1,1.5,2])for(let seed=0;seed<12;seed++){
+  const v=speed*rate,lead=leadTime(v),pcm=wheelTrain(samples,hz,v,seed)
+  assert.ok(peak(pcm)<.98,'headroom')
+  assert.ok(peak(pcm.subarray(0,20))<.002&&peak(pcm.subarray(-20))<.002,'no edge clicks')
+  for(let i=0;i<wheelCount;i++)for(const jaw of [-.111,.111]){
+   const at=Math.round((lead+(wheelOffset(i)+jaw)/v)*hz)
+   assert.ok(peak(pcm.subarray(at-360,at+580))>.04,'missing grip impact')
+  }
+ }
+ const starts=[],stops=[],gain={setTargetAtTime(){}}
+ const ctx={currentTime:0,createBuffer:(_,n)=>({getChannelData:()=>new Float32Array(n)})}
+ const fake=()=>({gain,tone:{},src:{playbackRate:gain,start:(t,offset)=>starts.push(offset),stop:t=>stops.push(t)}})
+ const player=passPlayer(ctx,fake,()=>{})
+ const play=(offset,id='up')=>({offset,id,speed:4.3,seed:1,number:4})
+ for(const step of [.03,.11,.08,.063,.021,.127]){
+  ctx.currentTime+=step
+  player.update([play(.19+ctx.currentTime)],sheet)
+ }
+ assert.deepEqual(starts,[.22])
+ player.update([play(1.7),play(.41,'down')],sheet)
+ assert.equal(player.lanes.size,2)
+ assert.equal(stops.length,1)
+ player.update([])
+ assert.equal(stops.length,3)
+ assert.equal(player.lanes.size,0)
+ player.update([play(.39)],sheet)
+ assert.equal(starts.at(-1),.39)
+ for(let tick=1;tick<=40;tick++){
+  // The lift film caps a step at 50 ms even at 8 fps. Duplicating
+  // a contact when the camera drops frames is especially audible.
+  ctx.currentTime+=.125
+  const offset=.39+tick*.05
+  player.update([play(offset)],sheet)
+  assert.equal(starts.length,4)
+  if(tick>14)assert.ok(Math.abs(player.lanes.get('up').offset-offset)<.015)
+ }
+}
+const towBytes=['bullwheel','buttons'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
+assert.ok(bytes-towBytes<1300000&&towBytes<170000)
+console.log(lifts*2+' lift stations, three Midi towers, '+flight.length+' flight frames, wind shelter, canopy, ice, villages and ski turns passed')
+console.log(tracks.length+' decoded tracks, '+Object.keys(loops).length+' continuous loop joins, '+bytes+' bytes')

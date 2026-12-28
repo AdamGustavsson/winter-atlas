@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.env
+.env.*
+.DS_Store
+__pycache__/
+
+.openai/
+.dev.vars*

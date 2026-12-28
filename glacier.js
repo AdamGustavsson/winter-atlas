@@ -1,0 +1,122 @@
+// Fit the animated track to the snow surface in the illustration. Metres in
+// the atlas mesh only. This is not a glacier conditions or navigation model.
+const sq=x=>x*x
+const fractions=[.25,.5,.75]
+export function detours(s,height,solid){
+ const {xs,zs,step}=s,n=xs.length
+ if(s.kind==='rope'||n<8)return
+ const skip=Math.max(1,Math.round(3/step)),h=xs.map((x,i)=>height(x,zs[i]))
+ const rough=new Uint8Array(n),narrow=new Float32Array(n)
+ // Test between survey vertices too. A thin slot may fit entirely between
+ // two consecutive samples of the track.
+ for(let i=skip;i<n-skip;i++){
+  let dip=(h[i-skip]+h[i+skip])*.5-h[i]
+  if(step>=2){
+   for(const f of fractions){
+    const x=xs[i]+(xs[i+1]-xs[i])*f,z=zs[i]+(zs[i+1]-zs[i])*f
+    dip=Math.max(dip,h[i]+(h[i+1]-h[i])*f-height(x,z)+.23)
+   }
+  }
+  const sag=r=>i>=r&&i<n-r?(h[i-r]+h[i+r])*.5-h[i]:0
+  if(dip>.54||(i>=6&&i<n-6&&s.open[i])||sag(2*skip)>1.2||sag(4*skip)>2.6)rough[i]=1
+ }
+ // Join nearby hollows into a single bend. Each row of candidates spans
+ // the track normal. Minimise roughness, sideways motion and extra distance.
+ const pad=Math.ceil(21/step)
+ for(let i=1;i<n-1;i++){
+  if(!rough[i])continue
+  let end=i
+  for(let j=i+1;j<Math.min(n-1,end+2*pad);j++)if(rough[j])end=j
+  const a=Math.max(0,i-pad),b=Math.min(n-1,end+pad)
+  i=end
+  let prior=[]
+  for(let j=a;j<=b;j++){
+   const lo=Math.max(0,j-skip),hi=Math.min(n-1,j+skip)
+   const dx=xs[hi]-xs[lo],dz=zs[hi]-zs[lo],l=Math.hypot(dx,dz)||1
+   const span=Math.min(25,Math.floor(Math.min(j-a,b-j)*step*.85),Math.floor(l*4))
+   const row=[]
+   for(let k=-span;k<=span;k++){
+    const x=xs[j]+k*dz/l,z=zs[j]-k*dx/l,y=height(x,z)
+    const hollow=Math.max((height(x-3,z)+height(x+3,z))/2-y,(height(x,z-3)+height(x,z+3))/2-y)
+    const bowl=(height(x-9,z)+height(x+9,z)+height(x,z-9)+height(x,z+9))/4-y
+    const cost=.009*k*k+4*sq(Math.max(0,bowl-1))+5*sq(Math.max(0,hollow-.45))+(k&&solid(x,z,1)>y+1?1e5:0)
+    let prev=null,best=j===a?0:Infinity
+    const center=k+(prior.length-1)/2,reach=Math.ceil(step*.95)
+    for(let index=Math.max(0,center-reach);index<=Math.min(prior.length-1,center+reach);index++){
+     const p=prior[index]
+     const u=x-p.x,v=z-p.z,d=Math.hypot(u,v),rise=y-p.y
+     let score=p.cost+.55*sq(k-p.k)+sq(d-step)+9*sq(Math.max(0,Math.abs(rise)-.65*d))
+     if(p.prev)score+=1.3*(sq(u-p.x+p.prev.x)+sq(v-p.z+p.prev.z))+65*sq(Math.max(0,rise-p.y+p.prev.y-.42))
+     if(p.prev?.prev?.prev)score+=6*sq(Math.max(0,(y+p.prev.prev.prev.y)*.5-p.prev.y-1))
+     if(score>=best)continue
+     if(step>1)for(const f of fractions){
+      const X=p.x+u*f,Z=p.z+v*f,H=p.y+rise*f
+      score+=100*sq(Math.max(0,H-height(X,Z)-.1))
+      // Give both skis room at the lip, not just the centre of the track.
+      if(f===.5&&score<best){
+       const dxSide=.85*dz/l,dzSide=.85*dx/l
+       const edge=Math.min(height(X+dxSide,Z-dzSide),height(X-dxSide,Z+dzSide))
+       score+=15*sq(Math.max(0,H-edge-.8))
+      }
+     }
+     if(score<best){best=score;prev=p}
+    }
+    row.push({x,z,y,k,cost:cost+best,prev})
+   }
+   prior=row
+  }
+  let p=prior[0]
+  for(let j=b;j>=a;j--,p=p.prev){xs[j]=p.x;zs[j]=p.z;s.open[j]=0}
+  refine(s,a,b,height,solid)
+  for(let j=Math.max(0,a-pad);j<=Math.min(n-1,b+pad);j++)narrow[j]=Math.max(narrow[j],Math.min(1,1+Math.min(j-a,b-j)/pad))
+ }
+ return narrow
+}
+
+// Recheck the fitted line at sub-metre intervals. Refine the bend in both
+// directions when the best crossing lies between the lateral candidates.
+function refine(s,a,b,height,solid){
+ const {xs,zs,step}=s
+ if(step<2)return
+ // Cache all unchanged samples. Moving one point affects only two spans.
+ const floor=new Float64Array(4*(xs.length-1)+1)
+ function sample(j){
+  const x=xs[j],z=zs[j],u=xs[j+1]-x,w=zs[j+1]-z
+  for(let f=0;f<1;f+=.25)floor[4*j+4*f]=height(x+u*f,z+w*f)
+ }
+ for(let j=Math.max(0,a-5);j<Math.min(xs.length-1,b+5);j++)sample(j)
+ floor[floor.length-1]=height(xs.at(-1),zs.at(-1))
+ function score(i){
+  const first=Math.max(0,i-5),last=Math.min(xs.length-1,i+5)
+  sample(i-1);sample(i)
+  let v=0
+  for(let j=first;j<last;j++){
+   const x=xs[j],z=zs[j],u=xs[j+1]-x,w=zs[j+1]-z
+   v+=sq(Math.hypot(u,w)-step)
+   if(j>first)v+=.55*(sq(u-x+xs[j-1])+sq(w-z+zs[j-1]))
+  }
+  for(let j=4*first+1;j<4*last;j++){
+   v+=3*sq(Math.max(0,Math.abs(floor[j]-floor[j-1])-.49))
+   for(let r=1;r<=Math.min(16,j-4*first,4*last-j);r*=2){
+    const dip=(floor[j+r]+floor[j-r])*.5-floor[j]
+    v+=(r<=4?160:18)*sq(Math.max(0,dip-.16*r))
+   }
+  }
+  return v
+ }
+ for(const stride of [1.5,.75,.375]){
+  for(let i=a+1;i<b;i++){
+   let best=score(i)
+   if(best<4)continue
+   const x=xs[i],z=zs[i]
+   let X=x,Z=z
+   for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+    if(!u&&!v)continue
+    xs[i]=x+u*stride;zs[i]=z+v*stride
+    const c=score(i)
+    if(c<best&&solid(xs[i],zs[i],1)<=height(xs[i],zs[i])+1){best=c;X=xs[i];Z=zs[i]}
+   }
+   xs[i]=X;zs[i]=Z;sample(i-1);sample(i)
+  }
+ }
+}

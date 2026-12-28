@@ -1,0 +1,125 @@
+﻿Mont Blanc Winter Atlas · Chamonix ski areas
+December 2026 edition
+
+Historical landscape illustration only. The model shows no live operations,
+closures or trail conditions. Never use these lines for navigation.
+
+Data
+© OpenStreetMap contributors. The adapted ski mapping and chalet database
+are available under the Open Database License 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Lift and piste lines, building footprints and some pylon locations come from
+the OpenStreetMap API. The six downloadable area pairs are relative to this file.
+Brévent–Flégère and Chamonix town      brevent.json   brevent.dat
+Grands Montets and Les Chosalets      montets.json   montets.dat
+Balme, Vallorcine and nearby slopes   balme.json     balme.dat
+Les Houches and Le Tourchet           houches.json   houches.dat
+Bérard valley (ski touring, no lifts) berard.json    berard.dat
+Mer de Glace – Montenvers            montenvers.json montenvers.dat
+
+Montenvers uses OpenStreetMap way 1183440386. The operator describes
+16 detachable cabins with ten seats each.
+https://www.montblancnaturalresort.com/fr/actualites/un-nouvel-elan-pour-le-site-du-montenvers
+
+The JSON lists "lifts" as [way id, name, type, seats, half-spacing,
+[x, cable elevation, z, ground elevation] points, span sags] and "runs" as
+[way id, name, colour class, estimated half-width, [x, z] points,
+optional array of local half-widths in metres at those same points].
+Classes 0–3 correspond to green, blue, red and black. A piste may comprise
+several ways. Unknown difficulty defaults to blue in this visualisation.
+Piste polygons may contribute to the snow surface without a centre line.
+
+Coordinates use Lambert-93 (EPSG:2154) metres. Easting = x + 1,000,000.
+Northing = 6,540,000 − z. Heights and lengths are in metres.
+The .dat files are gzip streams. The first four uncompressed bytes give
+the length (unsigned little endian) of a UTF-8 JSON header. Its "lodges"
+array stores [x, ground elevation, z, length, width, angle in radians, height].
+See decode.js for the 2 m and 4 m terrain, canopy, trail and light fields.
+
+© IGN LiDAR HD MNT and MNS, sampled through Géoplateforme.
+Licence Ouverte / Open Licence 2.0
+https://geoservices.ign.fr/lidarhd
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+Narrow pistes use an estimate of the width of the shelf between banks,
+informed by cross-slope and canopy height. The fit is smoothed along each way.
+On the Vallorcine return, Belle Place Bas (258170324) ends at the junction
+with Forêt Verte. The shared descent is drawn once using ways 1220285512,
+123620945, 1220285511 and 364907688. The run names prefer piste:name there.
+https://www.openstreetmap.org/way/258170324
+https://www.openstreetmap.org/way/123620945
+
+The ski surface smooths short variations in the ground survey. Tree positions
+and heights use differences between surface and ground. Lighting is simulated.
+Gaps at the Swiss border use Copernicus WorldDEM-30 © DLR e.V. 2010–2014
+and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS
+by the European Union and ESA. All rights reserved.
+
+Interpretation
+The Brévent cable car takes its profile and double track ropes from the
+manufacturer's account. Planpraz also includes the inclined Funi 2000.
+https://membres.remontees-mecaniques.net/monchu/pdf/brevent.pdf
+https://data.bartholet.swiss/2021-11/2020%20-Referenzbroschuere%20-%2001%20low.pdf#page=124
+https://mnd.com/service-operation-de-maintenance-a-chamonix-mont-blanc/
+
+The model illustrates one snapshot of Grands Montets during redevelopment.
+https://www.montblancnaturalresort.com/en/news/grands-montets-project
+https://www.rpbw.com/project/new-grands-montets-cable-car-stations
+https://www.remontees-mecaniques.net/bdd/reportage-tcd16-de-bochard-doppelmayr-276.html
+The 3S lift from Lognan to the summit is due in winter 2027-28 and is drawn
+before its opening. Its two towers and rope profile are estimates. It uses
+the OpenStreetMap way 1447084429. The Bochard and Plan Joran cabins were
+modelled by eye from photographs. The skiers are invented.
+
+Tower placement where unsurveyed, structural details, cabin design,
+capacity, speed, sag, trail widths, grooming, nets and snowmaking are
+estimates. The decoded survey and these estimates are unsuitable for
+engineering, route planning or judging whether slopes are open.
+
+Carrier and terminal visual references
+The models use original geometry and drawn lettering. The references informed
+proportions, windows, colours and suspension. They span different seasons and
+years. Individual cabin numbers, dimensions, station finishes and equipment
+details are illustrative. No photographs are embedded in the models.
+
+Brévent
+https://commons.wikimedia.org/wiki/File%3AT%C3%A9l%C3%A9ph%C3%A9rique_du_Br%C3%A9vent_%40_Br%C3%A9vent_03.jpg
+Planpraz and the Brévent–Flégère liaison
+https://www.skiresort.com/en/ski-resort/brevent-flegere-chamonix/ski-lifts/l88549/
+https://www.skiresort.com/en/ski-resort/brevent-flegere-chamonix/ski-lifts/l88553/
+Flégère
+https://commons.wikimedia.org/wiki/File%3AT%C3%A9l%C3%A9cabine_de_la_Fl%C3%A9g%C3%A8re_%40_Les_Praz_de_Chamonix.jpg
+Funi 2000
+https://forum.stationsdeski.net/t3301-ascenseur-incline-funi-2000
+
+Prarion
+https://www.ledauphine.com/economie/2026/12/19/nouvelle-telecabine-du-prarion-une-modernisation-sans-tout-changer
+Bellevue
+https://www.datocms-assets.com/144588/1730302012-home_les-houches-saint-gervais-ete2.webp
+https://references.caue74.fr/wp-content/uploads/2018/03/DIV07-sce001-1.pdf#page=2
+
+Vallorcine
+https://forum.stationsdeski.net/t1344-telecabine-a-attache-debrayable-8-places-tcd8-de-vallorcine
+Charamillon
+https://www.ledauphine.com/environnement/2022/12/16/la-nouvelle-telecabine-de-charamillon-prete-pour-transporter-les-skieurs
+https://www.doppelmayr.com/wp-content/uploads/2023/07/Yearbook_2023_ENG_web.pdf#page=37
+
+Plan Joran
+https://www.poma.net/realisation/telecabine-plan-joran/
+https://cdn.chamonixallyear.com/cay-media/uploads/2018/10/Telecabine-Plan-Joran-Grands-Montets.jpg
+Bochard
+https://forum.stationsdeski.net/t3828-telecabine-debrayable-12-places-tcd12-de-bochard
+Lognan
+https://planetski.eu/2026/12/19/planetski-visits-argentiere-as-grand-montets-lift-partly-reopens/
+https://www.skiresort.info/ski-resort/grands-montets-argentiere-chamonix/ski-lifts/l110026/
+Grands Montets summit 3S, design preview
+https://www.skiresort.com/en/ski-resort/grands-montets-argentiere-chamonix/ski-lifts/l108809/
+https://www.rpbw.com/journal/chamonix-experience
+
+Aiguille du Midi, both stages
+https://www.chamonix.net/english/leisure/sightseeing/aiguille-du-midi
+https://www.ledauphine.com/economie/2023/03/15/l-aiguille-du-midi-doit-rouvrir-ce-jeudi
+Panoramic Mont Blanc, static groups of three
+https://forum.stationsdeski.net/t1467-telecabine-bicable-pulse-12-places-tcp-12-panoramic-mont-blanc
+https://www.bea-tt.developpement-durable.gouv.fr/IMG/pdf/rapport_beatt_2016-007.pdf#page=19

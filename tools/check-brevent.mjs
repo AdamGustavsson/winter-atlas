@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import * as T from 'three'
+import {decode} from '../dist/ski/decode.js'
+import {localHeight} from '../valley.js'
+import {tourers} from '../tourers.js'
+import {outing} from '../outing.js'
+
+const read=f=>readFileSync(new URL('../dist/'+f,import.meta.url))
+const buffer=gunzipSync(read('ski/brevent.dat'))
+const data=decode(buffer.buffer.slice(buffer.byteOffset,buffer.byteOffset+buffer.byteLength))
+const s={...data,data},height=(x,z)=>localHeight(s,x,z)
+const routes=JSON.parse(read('brevent-lines.json')).map(({legs},k)=>({pieces:legs,ids:[9+k]}))
+const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
+globalThis.document={createElement:()=>any}
+const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null},reach:{value:1},time:{value:0}}
+const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes,draw(){}})
+for(const {ids:[id],pieces} of routes){
+ const trip=crowd.depart(id,12345,false,pieces)
+ assert.deepEqual(trip.chapters.map(c=>c[1]).filter(k=>k!=='rest'),id===9?['ski','rope','ski']:['ski','boot','ski'])
+ if(id===10){
+  const length=({points})=>points.slice(1).reduce((sum,[x,z],i)=>sum+Math.hypot(x-points[i][0],z-points[i][1]),0)
+  assert.ok(length(pieces[0])>1250&&length(pieces[1])<850,'Keep skis on across the high traverse')
+  const change=trip.chapters[1][0]
+  assert.equal(trip.at(change+.1).kind,'boot')
+  assert.ok(trip.at(change+.1).z < -5300)
+ }
+ let last=null,worst=0,where=[],low=1
+ for(let t=0;t<trip.duration;t+=.05){
+  const o=trip.at(t),y=height(o.x,o.z)
+  if(o.kind==='ski'){
+   if(t>2&&o.d>4&&o.left>2)low=Math.min(low,o.cover)
+   if(last){
+    const d=Math.hypot(last.x-o.x,last.z-o.z)
+    if(d>2){
+     const grade=(last.y-y)/d
+     if(grade>worst){worst=grade;where=[o.x,o.z,t]}
+     last=null
+    }
+   }
+   last??={x:o.x,z:o.z,y}
+  }else last=null
+ }
+ assert.ok(worst<1.22,'Unexpected drop on '+id+' at '+where)
+ assert.ok(low>.99)
+ console.log(id,trip.chapters,worst,where,low)
+ for(const view of ['follow','ski']){
+  const film=outing(trip,{view,height})
+  for(const [t] of trip.chapters)assert.ok(film.frame(t,1.5).shot.every(Number.isFinite))
+  for(let t=0;t<trip.duration;t+=.33)assert.ok(film.frame(t,1.5).shot.every(Number.isFinite))
+ }
+ if(id===9){
+  const film=outing(trip,{view:'follow',height})
+  const start=trip.chapters[1][0]
+  const resume=trip.chapters[2][0]
+  const [footX,footZ]=pieces[1].points.at(-1)
+  let progress=0
+  for(let t=resume+.01;t<trip.duration;t+=.05){
+   const o=trip.at(t)
+   assert.equal(o.kind,'ski')
+   assert.ok(o.x-footX>=progress-.1&&Math.abs(o.z-footZ)<4,'ENSA traverses after the rappel')
+   progress=o.x-footX
+   if(progress>=20)break
+  }
+  assert.ok(progress>=20)
+  for(let t=start;t<resume;t+=.05){
+   const o=trip.at(t),{shot:[x,y,z]}=film.frame(t,1.5)
+   if(o.kind!=='rope')continue
+   const target=height(o.x,o.z)+.9
+   for(let f=.05;f<=1;f+=.05){
+    const floor=height(o.x+(x-o.x)*f,o.z+(z-o.z)*f)
+    assert.ok(target+(y-target)*f>floor+.15,'Blocked rope view at '+t)
+   }
+  }
+ }
+ crowd.arrive()
+}

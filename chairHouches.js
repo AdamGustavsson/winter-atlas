@@ -1,0 +1,27 @@
+// Paired terminal references and interpretation in dist/ski/chairs-houches.txt.
+export const houchesChairs={
+ 23575292:{name:'COUPE DU MONDE',chairs:4,fixed:true,family:'open',paint:0x9ca7aa,trim:0x69787e,pad:0x272d33,
+  base:{hut:'none'},
+  top:{hut:'wood',side:1,roof:'mono',rim:0x637b72}},
+ 23575304:{name:'MAISON NEUVE',chairs:4,fixed:true,family:'open',paint:0xd9dede,trim:0x8e9da0,pad:0x232933,
+  base:{family:'shed',motor:'trapezoid',hut:'wood',side:-1,roof:'gable',rim:0xe4e7e5},
+  top:{hut:'wood',side:1,roof:'gable',trim:0x758186}},
+ 201248180:{name:'SCHUSS DES DAMES',chairs:4,fixed:true,family:'open',paint:0xaab5ad,trim:0x667469,pad:0x232a2e,
+  base:{hut:'wood',side:-1,roof:'gable',trim:0x748087},
+  top:{motor:'drum',hut:'wood',side:1,roof:'gable',paint:0x788876}},
+ 23575295:{name:'CROZAT',chairs:4,fixed:true,family:'open',paint:0x9ea9ad,trim:0x68757e,pad:0x22262a,
+  base:{hut:'wood',side:-1,roof:'gable'},
+  top:{family:'shed',motor:'trapezoid',hut:'metal',side:1,roof:'flat',sign:'LE CROZAT',paint:0xdadfdf,trim:0x739185,rim:0xc2cbca}},
+ 23575308:{name:'KANDAHAR',chairs:4,fixed:true,family:'open',paint:0xa5afb4,trim:0x75848b,pad:0x222629,
+  base:{hut:'wood',side:-1,roof:'gable'},
+  top:{family:'shed',motor:'arched',hut:'glass',side:1,roof:'flat',paint:0xe0e4e1,trim:0x6d8d80,rim:0xcad3d1}},
+ 23575326:{name:'VOZA-PRARION',chairs:4,fixed:true,family:'open',paint:0xb5bfc1,trim:0x738083,pad:0x242931,
+  base:{hut:'wood',side:-1,roof:'gable'},
+  top:{motor:'drum',hut:'wood',side:1,roof:'gable',paint:0x919c98}},
+ 201275212:{name:'ÉCOLE',chairs:4,fixed:true,family:'open',paint:0x99a6a4,trim:0x7d8b8b,pad:0x252a32,
+  base:{motor:'drum',hut:'wood',side:-1,roof:'gable'},
+  top:{hut:'wood',side:1,roof:'gable',paint:0xc0caca,trim:0x899495}},
+ 375553933:{name:'LES MÉLÈZES',chairs:4,fixed:false,family:'vault',paint:0x9c6e4a,trim:0x28374a,pad:0x242832,
+  base:{length:20.8,hut:'wood',side:1,roof:'gable',rim:0x253448},
+  top:{family:'round',low:true,length:18.8,hut:'wood',side:-1,roof:'gable',paint:0xe2e5e3,trim:0xb93731,rim:0xd4d8d7,sign:'LES HOUCHES ST-GERVAIS'}}
+}

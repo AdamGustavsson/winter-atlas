@@ -1,0 +1,563 @@
+/* Mont Blanc · Winter Atlas */
+:root{
+ --paper:#f7fafb;--muted:#bad0df;--ink:#0b1c2a;--ember:#ff8858;
+ --border:1px solid #e8f5ff30;--edge:clamp(20px,2.4vw,48px);
+ --safe:max(0px,env(safe-area-inset-bottom));--dock:calc(52px + var(--safe));
+ --book:"Iowan Old Style",Charter,"Palatino Linotype",Georgia,serif;
+ --sans:"Avenir Next","Helvetica Neue",Helvetica,Arial,sans-serif;
+ --slab:rgba(13,31,46,.84);color-scheme:dark
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{background:#1b3347;color:var(--paper);font:500 15px/1.35 var(--sans);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit;outline-offset:3px;border:0;background:none;margin:0;padding:0;appearance:none;-webkit-tap-highlight-color:transparent}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:background .16s,color .16s,box-shadow .16s,transform .15s;border-radius:11px;font-weight:600}
+button:active{transform:scale(.972)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #ff996d}
+button svg,i svg,#chapter svg,.choice svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+i{display:inline-flex;align-items:center;justify-content:center;flex:none}
+h1,h2,h3,p{margin:0}
+a{color:inherit;text-underline-offset:3px}
+#world,#spots,#skiSpots,.shade{position:fixed;inset:0;width:100%;height:100%}
+#world{touch-action:none;cursor:grab}
+#world:active{cursor:grabbing}
+#spots,#skiSpots,.shade{pointer-events:none}
+.shade{background:linear-gradient(180deg,#06152385,transparent min(22vh,173px)),linear-gradient(0deg,#030f1de0,transparent min(34vh,248px))}
+.glass{background:var(--slab);box-shadow:0 6px 26px #03162829,inset 0 0 0 1px #e8f4ff35;backdrop-filter:blur(19px) saturate(1.25);-webkit-backdrop-filter:blur(19px) saturate(1.25)}
+header{position:fixed;top:max(env(safe-area-inset-top),24px);left:var(--edge);right:var(--edge);height:52px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;z-index:5}
+header>*{pointer-events:auto}
+#home{font:normal 30px/.99 var(--book);letter-spacing:-1.25px;text-align:left;gap:13px;border-radius:4px;text-shadow:0 1px 9px #102e475e}
+#home small{display:block;font:650 10px/1.1 var(--sans);letter-spacing:3.88px;margin:6px 0 0 2px}
+#home .brand{width:51px;height:auto;stroke:none;filter:drop-shadow(0 2px 6px #19324445)}
+#atlasNav,.tools,.side>div,#context{display:flex;padding:5px;border-radius:19px;gap:2px;align-items:center}
+#atlasNav{position:fixed;left:50%;transform:translateX(-50%);font-size:14px}
+#atlasNav button{height:42px;padding:0 17px;border-radius:14px;letter-spacing:-.25px}
+#atlasNav button[aria-expanded=true]{background:var(--paper);color:#132839}
+#atlasNav button:last-child{padding:0 13px;position:relative;margin-left:5px}
+#atlasNav button:last-child:before{content:"";position:absolute;left:-4px;height:20px;border-left:var(--border)}
+#atlasNav button:last-child span,#player,#restore{display:none}
+#routes.marked:after{content:"";width:6px;height:6px;background:var(--ember);border-radius:100%;margin-left:-3px}
+.tools{font-size:14px;border-radius:17px}
+.tools button,.side button{width:39px;height:39px;border-radius:12px}
+.locale{position:relative;display:flex;align-items:center;justify-content:center;min-width:45px;height:39px;gap:2px;border-radius:12px;font-size:12px;letter-spacing:.4px;font-weight:650}
+.locale svg{width:13px;height:13px}
+.locale:hover{background:#ffffff20}
+.locale:focus-within{outline:2px solid var(--ember)}
+#language{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+html:lang(fr) #about [lang=en],html:lang(en) #about [lang=fr]{display:none}
+html:lang(fr) #home small{letter-spacing:3.32px}
+#time{width:auto;padding:0 13px 0 9px}
+#time svg{color:#ffd093;fill:#ffd09327}
+#time.light2 svg{color:#ff996d}
+#names[aria-pressed=false]{opacity:.64}
+#names[aria-pressed=false]:after{content:"";width:22px;height:2px;background:white;transform:rotate(-46deg);position:absolute}
+button#time:after{content:"";height:19px;border-right:var(--border);position:relative;right:9px;order:-1;display:none}
+.side{position:fixed;right:var(--edge);top:47%;transform:translateY(-50%);display:flex;align-items:center;flex-direction:column;gap:10px}
+.side>div{flex-direction:column;padding:3px;border-radius:15px;gap:0}
+.side #north{width:51px;height:51px;border-radius:50%}
+#needle{width:44px;height:44px;display:grid;place-items:center;position:relative}
+#needle b{font:700 9px var(--sans);position:absolute;top:0}
+#needle svg{height:27px;width:27px;margin-top:3px;stroke:none}
+.side #clean,#restore{width:45px;height:45px;border-radius:15px}
+#restore{position:fixed;top:18px;right:18px}
+#sceneDock,#skiTools{position:fixed;bottom:var(--dock);display:flex;align-items:center;justify-content:space-between;left:var(--edge);right:var(--edge);gap:18px;pointer-events:none}
+#sceneDock>*,#skiTools>*{pointer-events:auto}
+#caption{display:flex;gap:21px;align-items:center}
+#caption>div:first-child,#selection{filter:drop-shadow(0 1px 8px #0e233b8c)}
+#eyebrow,#areaToggle,#filmName{display:flex;gap:9px;align-items:center;text-transform:uppercase;letter-spacing:2px;font:650 11px/1.3 var(--sans);color:var(--paper)}
+#eyebrow:before,#areaToggle:before{content:"";width:21px;height:2px;background:var(--ember);flex:none}
+h1{font:400 clamp(34px,3.8vw,60px)/1.07 var(--book);letter-spacing:-.037em;margin-top:5px}
+#viewArrows{display:flex;gap:6px;align-self:end;margin-bottom:4px}
+#viewArrows button{width:34px;height:34px;border-radius:50%;border:1px solid #eff7ff73;background:#0e28333d}
+.primary{border-radius:100px;padding:8px 19px 8px 8px;gap:11px;font:650 15px var(--sans);background:#f8fbfb;color:var(--ink);box-shadow:0 4px 20px #0001}
+.primary i,.film .glyph{background:var(--ember);color:var(--ink);border-radius:50%;width:35px;height:35px}
+.primary svg,.film .glyph svg{width:16px;height:16px;stroke-width:1}
+.primary small,.duration{font-size:12px;font-variant-numeric:tabular-nums;font-weight:600;color:#556471}
+footer{position:fixed;display:flex;align-items:center;justify-content:space-between;left:var(--edge);right:var(--edge);bottom:calc(13px + var(--safe));color:#d8e6ee;font:500 11px var(--sans);pointer-events:none;text-shadow:0 1px 3px #051423}
+footer{column-gap:9px}
+footer div{text-align:right}
+footer a{pointer-events:auto;text-decoration:none}
+footer a:hover{text-decoration:underline}
+
+/* The position of a label is its anchor on the rendered terrain. */
+.spot,.skiPin{position:absolute;pointer-events:auto;font:650 13px/1.16 var(--sans);letter-spacing:-.13px;transform:translate(-50%,-100%);display:block;text-align:center;padding:6px 10px 24px;text-shadow:0 1px 4px #001528,0 1px 5px #071a2a,0 0 10px #081c2c}
+.spot:active,.skiPin:active{transform:translate(-50%,-100%)}
+.spot small{display:block;font-weight:500;font-size:.88em;color:#fff;margin-top:2px}
+.spot>span{display:inline-block;font-size:.81em}
+.spot i:after,.skiPin:after{content:"";position:absolute;bottom:-3px;left:calc(50% - 3.5px);height:7px;width:7px;border-radius:100%;background:#fff;box-shadow:0 0 0 1px #183548b3,0 2px 6px #11294170}
+.spot:before{content:"";position:absolute;bottom:4px;left:50%;width:1px;height:16px;background:white;box-shadow:0 0 3px #052536}
+.spot.tourLabel i:after,.spot.hutLabel i:after,.spot.westLabel i:after{background:var(--route,#ffbe46)}
+.skiPin{background:#0b2335d9;padding:6px 10px 7px;font-size:12px;border-radius:8px;box-shadow:inset 0 0 0 1px #fff3,0 3px 8px #10263f30}
+.skiPin:after{background:var(--ember)}
+.spot:hover i:after,.skiPin:hover:after{background:var(--ember);box-shadow:0 0 0 4px #ff875873}
+.spot:hover{color:#ffe0cc}
+#skiUI:not(.inArea),body:has(#skiUI.inArea) #sceneDock{display:none}
+#skiStatus,#filmError{position:fixed;bottom:16%;left:50%;transform:translateX(-50%);padding:12px 19px;background:var(--ink);border-radius:15px;font-size:14px;z-index:5}
+#selection{min-width:0}
+#areaToggle{padding:4px 0;letter-spacing:1.7px;max-width:100%}
+#areaToggle svg{width:14px;height:14px}
+#areaTitle{overflow:hidden;text-overflow:ellipsis}
+.choice{position:relative;display:flex;align-items:center;width:fit-content;max-width:100%}
+#liftSelect{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.choice:focus-within{outline:2px solid var(--ember);outline-offset:3px;border-radius:4px}
+#liftName{display:block;overflow:hidden;min-width:0;max-width:100%;text-overflow:ellipsis;white-space:nowrap;padding:1px 28px 3px 0;font:400 clamp(22px,2vw,34px)/1.28 var(--book);letter-spacing:-.6px}
+option{background:#142c3d;color:#eef6fa}
+.choice>i,#chapter>i{position:absolute;right:0;pointer-events:none}
+#context{pointer-events:auto;font-size:14px;flex-shrink:0}
+#context button{height:41px;padding:0 13px;gap:6px}
+#stationRow:not([hidden]){display:contents}
+#context button[aria-pressed=true]{color:white;background:#ffffff24;box-shadow:inset 0 0 0 1px #ffffff24}
+#context :is(#rideLift,#followPiste){padding:4px 14px 4px 6px;font-size:14px;border-radius:14px;margin-left:4px}
+:is(#rideLift,#followPiste) i{width:27px;height:27px}
+:is(#rideLift,#followPiste) svg{width:13px;height:13px}
+#context #skiLines[aria-pressed=true]{color:#ffbc99}
+#closeArea{width:33px;height:33px;border-radius:50%;flex:none}
+#pisteKey:not([hidden]){position:absolute;right:51px;bottom:calc(100% + 9px);display:flex;align-items:center;gap:13px;background:#0a1c2edb;border-radius:13px;padding:9px 14px;font-size:12px}
+#pisteKey span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#1acd8e;margin-right:5px}
+#pisteKey span:nth-child(2):before{background:#2995ff}
+#pisteKey span:nth-child(3):before{background:#fb3641}
+#pisteKey span:nth-child(4):before{background:#11101a;box-shadow:0 0 0 1px #ffffffb3}
+#pisteKey span:nth-child(5):before{background:#ffbd36}
+/* One directory for all modes, with the terrain available alongside. */
+#drawer{position:fixed;left:var(--edge);top:98px;width:min(368px,100vw - 32px);max-height:calc(100dvh - 125px - var(--safe));z-index:6;border-radius:22px;display:flex;flex-direction:column;background:#0c1e2fee;overflow:hidden}
+.browsing #sceneDock,.browsing #skiUI{visibility:hidden}
+.drawerHead{display:flex;flex:none;align-items:center;gap:7px;padding:18px 17px 13px 22px}
+h2{font:400 29px/1.1 var(--book);letter-spacing:-.7px}
+.drawerHead button,#close{width:33px;height:33px;background:#d4eeff16;border-radius:50%;flex:none}
+#hide{margin-left:auto}
+#scroll{padding:0 12px 14px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#fff3 transparent}
+#scroll h3{margin:18px 10px 6px;font-size:10.5px;font-weight:650;letter-spacing:1.75px;text-transform:uppercase;color:var(--muted)}
+#scroll section>h3:first-child,#resorts h3:first-child{margin-top:5px}
+#searchBox{display:flex;align-items:center;gap:9px;margin:1px 17px 10px;border:var(--border);background:#05121c66;border-radius:12px;padding:0 12px;color:#c7dce9}
+#searchBox:focus-within{border-color:var(--ember)}
+#searchBox svg{width:17px}
+#query{min-width:0;flex:1;height:42px;font-size:14px;outline:none;color:var(--paper)}
+#query::placeholder{color:#bbceda}
+kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px}
+#query:not(:placeholder-shown)+kbd{display:none}
+#landmarks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.landmark{position:relative;overflow:hidden;isolation:isolate;height:76px;font-weight:600;justify-content:start;align-items:end;padding:10px 12px;border:1px solid transparent;text-shadow:0 1px 3px #0f1721;font-size:14px}
+.landmark canvas,.landmark:before{object-fit:cover;position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.landmark:before{content:"";z-index:-1;background:linear-gradient(180deg,#0f243512,#0c1e324d 38%,#08182dea)}
+.landmark.on{border-color:var(--ember)}
+.item,.lineName{white-space:normal;display:flex;text-align:left;width:100%;padding:11px 10px;justify-content:start;gap:12px;letter-spacing:-.08px;font-size:14px}
+.item .arrow{margin-left:auto;color:#adc2d4}
+.item .arrow svg{width:17px;height:17px}
+.item small{font-size:12px;display:block;font-weight:500;letter-spacing:0;color:var(--muted);margin-top:3px}
+.item .glyph{color:#b6cddb}
+.item.on,.item.on .glyph{color:var(--ember)}
+.catalogSwitch{display:flex;margin:7px 5px 10px;padding:4px;background:#06131f99;border-radius:13px;gap:4px}
+.catalogSwitch button{flex:1;font-size:13px;height:34px;color:var(--muted)}
+.catalogSwitch button[aria-pressed="true"]{background:#32485b;color:white;box-shadow:0 1px 5px #0001}
+#majorAreas canvas{width:68px;height:46px;object-fit:cover;border-radius:8px}
+#majorAreas .item{padding:7px;font-size:15px}
+#majorAreas .item small{font-size:12px}
+#smallAreas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#smallAreas .glyph{display:none}
+#smallAreas .item{font-size:13px;gap:4px;padding-block:10px}
+.trail,.guide,.actions{display:flex;align-items:center}
+.trail{gap:4px;padding-right:10px}
+.lineName i{width:16px;height:3px;border-radius:2px;background:var(--c)}
+.routeFacts{margin:-7px 9px 5px;font-size:12px;font-variant-numeric:tabular-nums}
+.routeFacts summary{list-style:none;cursor:pointer;min-height:33px;padding:4px 3px 4px 28px;color:var(--muted);display:flex;align-items:center;gap:11px;border-radius:7px;line-height:1.28}
+.routeFacts summary::-webkit-details-marker{display:none}
+.routeFacts summary:hover{background:#ffffff0b}
+.routeFacts summary:focus-visible,.elevation:focus-within{outline:2px solid var(--ember)}
+.routeFacts summary strong{font-weight:600;color:var(--paper)}
+.routeFacts summary span+span{padding-left:11px;border-left:var(--border)}
+.routeFacts summary i{margin-left:auto}
+.routeFacts summary svg{width:16px;height:16px}
+.routeFacts[open] summary svg{transform:rotate(180deg)}
+.routeFacts[open]{margin-bottom:11px;background:#06131f6b;padding:0 12px 12px;border-radius:13px}
+.routeFacts[open] summary{padding:10px 0}
+.routeFacts dl,.distanceReadout{display:flex;justify-content:space-between}
+.routeFacts dl{padding-top:10px;border-top:var(--border);margin:0 0 6px}
+.routeFacts dd,.routeFacts dt{margin:0}
+.routeFacts dt{font-size:11px;color:var(--muted)}
+.routeFacts dd{font-size:16px;font-weight:600}
+.elevation{position:relative;height:67px;color:var(--route-color);background:repeating-linear-gradient(#acc6da25 0 1px,transparent 1px 22px)}
+.elevation svg,.elevation input{width:100%;height:100%;position:absolute;inset:0}
+.elevation input{opacity:0;cursor:ew-resize}
+.elevation i{position:absolute;background:var(--paper);width:8px;height:8px;border-radius:100%;box-shadow:0 0 0 2px var(--route-color),0 1px 5px #071622;transform:translate(-50%,-50%)}
+.distanceReadout{font-size:11px;color:var(--muted);margin:3px 0 12px}
+.distanceReadout strong{color:var(--route-color)}
+.routeFacts p{margin:5px 0 7px;line-height:1.5;color:#e3edf4}
+.routeFacts small{display:block;color:var(--muted);font-size:11px;line-height:1.45}
+.routeFacts a{white-space:nowrap;color:#ffb38b;text-decoration:underline;text-underline-offset:2px}
+.trail label{cursor:pointer;display:flex;padding:7px 0}
+.trail input{height:21px;width:34px;border-radius:14px;background:#71829261;cursor:pointer;position:relative}
+.trail input:before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#c9d6de;position:absolute;left:3px;top:3px;transition:transform .15s}
+.trail input:checked{background:var(--c)}
+.trail input:checked:before{background:#122435;transform:translateX(13px)}
+.actions{gap:5px;font-size:12px;margin:1px 9px 10px}
+.actions button{background:#ffffff12;flex:1;gap:4px;height:33px;border-radius:8px}
+.actions button[data-film]{color:#ffb38b}
+.actions svg{width:12px;height:12px}
+.note,.guide{font-size:12px;color:#b8cddb;margin:8px 10px 1px;line-height:1.52}
+.guide{margin-top:0;justify-content:space-between}
+#toggleAll{padding:6px;color:#ffb18e}
+.item.film{display:grid;grid-template-columns:35px 1fr 36px;column-gap:11px;row-gap:7px;padding:15px 11px}
+.film .glyph{color:var(--ink)}
+.film .itemText{font-size:16px}
+.item .duration{font-variant-numeric:tabular-nums;align-self:start;margin-top:3px;text-align:right}
+.profile{grid-column:1/-1;height:33px;background:linear-gradient(0deg,#bdd9f526 1px,transparent 1px) left bottom/100% 11px}
+.profile svg{width:100%;height:100%;stroke:none;fill:#9ac2e52e}
+.profile polyline{stroke:#b8d7f0;stroke-width:1.4px;vector-effect:non-scaling-stroke;fill:none}
+.item.film:hover polyline{stroke:var(--ember)}
+#about{background:#102638;color:#eef6fa;border:var(--border);padding:28px 30px 34px;border-radius:24px;width:min(620px,93vw);max-height:82dvh;user-select:text;overscroll-behavior:contain}
+#about::backdrop{background:#040e19a8;backdrop-filter:blur(5px)}
+#about #close{position:sticky;float:right;top:0;background:#304759;font-size:22px}
+#about p{margin:12px 0;color:#d4e4ee;line-height:1.63;font-size:14px}
+#about h3{font-size:18px;margin-top:24px}
+#about a{color:#ffba97}
+#load{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 29% 15%,#25455e,#0c1f30 76%);display:flex;align-items:center;justify-content:center;flex-direction:column;font:normal 40px var(--book);letter-spacing:-.035em;text-align:center;padding:24px}
+#load small{font:650 10px var(--sans);letter-spacing:4.7px;margin-bottom:10px}
+#load div{width:157px;height:2px;background:#ffffff2e;margin-top:18px}
+#bar{width:0;height:100%;background:var(--ember);display:block;transition:width .25s ease}
+.quiet :is(header,.side,#skiUI,#sceneDock,#spots,#skiSpots,.shade),.cinema :is(.side,#skiUI,#sceneDock,#spots,#skiSpots,footer){display:none}
+.quiet #restore{display:inline-flex;opacity:.63}
+.quiet footer{opacity:.68}
+.cinema .shade{background:linear-gradient(0deg,#03122275,transparent 140px)}
+.cinema #player{display:flex;align-items:center;gap:14px;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(28px + var(--safe));border-radius:22px;width:min(calc(100vw - 38px),820px);padding:12px 14px;font-size:14px}
+#play{width:40px;height:40px;background:var(--paper);color:var(--ink);border-radius:50%;font-weight:700}
+#chapter{display:flex;flex-direction:column;position:relative;width:min(204px,29vw);gap:3px}
+#chapter i{bottom:1px}
+#chapter svg{width:14px;height:14px}
+#filmName{font-size:9px;letter-spacing:1.36px;color:#ffb690}
+#sceneName{font-size:14px;font-weight:600;padding-right:18px;text-overflow:ellipsis}
+#timeline{position:relative;display:flex;align-items:center;flex:1;height:34px}
+#seek{width:100%;position:relative;cursor:pointer}
+#seek::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--ember) var(--pos),#fff4 var(--pos));height:4px;border-radius:5px}
+#seek::-webkit-slider-thumb{appearance:none;background:white;width:13px;height:13px;border-radius:50%;margin-top:-4px;box-shadow:0 0 0 2px #17273645}
+#seek::-moz-range-track{background:#fff4;height:4px;border-radius:5px}
+#seek::-moz-range-progress{background:var(--ember)}
+#ticks{position:absolute;height:4px;inset:calc(50% - 2px) 7px;pointer-events:none}
+#ticks i{position:absolute;width:2px;height:100%;background:#0d243c88}
+#elapsed,#total{font-variant-numeric:tabular-nums;font-size:13px}
+#total{margin-left:-10px;color:var(--muted)}
+#rate,#exit{padding:8px}
+#rate{background:#ffffff17;width:46px}
+@media(hover:hover){
+ #atlasNav button[aria-expanded=false]:hover,.tools button:hover,.side button:hover,#context button:hover,.item:hover,.lineName:hover,.actions button:hover,#viewArrows button:hover,#exit:hover{background:#ffffff20}
+ .primary:hover,#context :is(#rideLift,#followPiste):hover{background:#ffdfcd}
+ #home:hover,.landmark:hover{border-color:#fff}
+ #restore:hover{opacity:1}
+}
+@media(max-width:1290px){
+ #atlasNav button{padding-inline:12px}
+ #context button{padding-inline:10px}
+ #time span{display:none}
+ #time{width:39px;padding:0}
+ #home{font-size:26px;gap:8px}
+ #home small{font-size:9px;letter-spacing:3.26px}
+ #home .brand{width:45px}
+}
+@media(min-width:961px) and (max-width:1030px){
+ #atlasNav{margin-left:-14px}
+ #atlasNav button{padding-inline:9px;gap:5px}
+}
+@media(max-width:960px){
+ .locale{min-width:41px;height:35px}
+ html:lang(fr) #home small{letter-spacing:2.9px}
+ :root{--edge:17px;--dock:calc(107px + var(--safe))}
+ header{top:max(14px,env(safe-area-inset-top));height:44px}
+ #atlasNav{bottom:calc(32px + var(--safe));width:min(490px,100vw - 28px);gap:0;justify-content:space-between}
+ #atlasNav button{flex:1;padding:0 6px;gap:6px;min-width:0;height:47px;font-size:13px}
+ #atlasNav button:last-child{padding:0 7px;flex:0 0 49px}
+ .tools{padding:4px;gap:1px}
+ .tools button,#time{width:35px;height:35px}
+ #drawer{top:auto;bottom:calc(100px + var(--safe));max-height:calc(100dvh - 174px - var(--safe));left:50%;transform:translateX(-50%);animation:none;width:min(462px,100vw - 28px)}
+ .browsing .side{visibility:hidden}
+ h1{font-size:clamp(23px,5.3vw,34px)}
+ #eyebrow,#areaToggle{font-size:10px;letter-spacing:1.55px;gap:6px}
+ #eyebrow:before,#areaToggle:before{width:13px}
+ #caption{gap:14px}
+ #viewArrows{margin:0}
+ #viewArrows button{width:29px;height:29px}
+ .primary{padding:7px 14px 7px 7px;font-size:14px;gap:8px}
+ .primary i{width:31px;height:31px}
+ #skiTools{flex-wrap:wrap;gap:6px}
+ #context{order:3;max-width:100%;width:min(100%,615px);height:46px;padding:4px}
+ #context button{flex:1;height:37px;padding:0 7px;font-size:13px}
+ #context :is(#rideLift,#followPiste){margin:0;flex:0 0 auto}
+ #selection{max-width:calc(100% - 51px)}
+ #liftName{font-size:24px}
+ #pisteKey:not([hidden]){left:0;right:auto}
+ footer{bottom:calc(9px + var(--safe));font-size:10px}
+ .side{right:12px;gap:7px;top:44%}
+ .side #north{width:43px;height:43px}
+ .side #clean,.side>div{width:38px;border-radius:13px}
+ .side #clean{height:38px}
+ .side button{width:32px;height:34px}
+ #needle{width:39px;height:39px}
+ #needle svg{height:23px}
+ #needle b{font-size:8px}
+ .spot,.skiPin{font-size:12px}
+ .spot{padding-inline:4px}
+ .spot:before{height:15px}
+}
+@media(min-width:541px) and (max-width:960px){
+ html:lang(fr) #atlasNav button:not(:last-child){flex:1 1 auto;padding-inline:7px}
+}
+@media(max-width:685px){
+ html:lang(fr) #home small{letter-spacing:2.5px}
+ html:lang(fr) footer span{max-width:41%}
+ html:lang(fr) #tour small{display:none}
+ #viewArrows,.primary small{display:none}
+ #context #skiLines span,#context #skiReset span{display:none}
+ #context :is(#skiLines,#skiReset){flex:0 0 34px;padding:0}
+ #context :is(#rideLift,#followPiste){font-size:12px;padding:0 9px 0 5px}
+ :is(#rideLift,#followPiste) i{width:24px;height:24px}
+ #context{gap:1px}
+ #context button{font-size:12px;padding:0 5px}
+ #home{font-size:24px}
+ #home .brand{width:39px}
+ #home small{font-size:8px;letter-spacing:3.12px;margin:4px 0 0 1px}
+ #query{font-size:16px}
+ .cinema #player{display:grid;grid-template-columns:37px 1fr auto auto auto auto;gap:5px 8px;padding:12px 12px 6px;width:calc(100vw - 24px)}
+ #timeline{grid-column:1/-1;grid-row:2;height:25px}
+ #play{width:35px;height:35px;font-size:13px}
+ #chapter{min-width:0;width:100%}
+ #sceneName{font-size:13px}
+ #filmName{font-size:8px;letter-spacing:.72px}
+ #total{margin-left:-5px}
+ #elapsed,#total{font-size:11px}
+ #exit{padding:5px}
+ #rate{width:39px;font-size:12px}
+}
+@media(max-width:540px){
+ :root{--edge:14px;--dock:calc(110px + var(--safe))}
+ #atlasNav{padding:5px;bottom:calc(30px + var(--safe))}
+ #atlasNav button,#atlasNav button:last-child{height:53px;flex-direction:column;gap:3px;padding:0 3px;flex:1;font-size:11px;letter-spacing:0}
+ #atlasNav button:last-child span{display:inline}
+ #atlasNav button:last-child{margin-left:0}
+ #atlasNav button:last-child:before{display:none}
+ #routes.marked{position:relative}
+ #routes.marked:after{position:absolute;top:6px;right:calc(50% - 17px)}
+ #sceneDock{gap:9px}
+ h1{line-height:1.04;font-size:clamp(23px,6.6vw,32px)}
+ #eyebrow{letter-spacing:1px;font-size:9px}
+ #time,#names,#info,#full{width:34px;height:34px}
+ #context :is(#rideLift,#followPiste) span{display:none}
+ #context :is(#rideLift,#followPiste){padding:4px;width:34px;height:34px;border-radius:11px}
+ :is(#rideLift,#followPiste) i{background:none}
+ #context button{padding:0 3px}
+ #skiTools,#sceneDock{bottom:calc(104px + var(--safe))}
+ #skiTools{gap:5px}
+ #liftName{font-size:22px}
+ #context{height:43px;border-radius:16px}
+ #context button{height:35px}
+ #drawer{bottom:calc(100px + var(--safe));width:calc(100vw - 20px)}
+ .primary{font-size:13px;padding:5px 10px 5px 5px;gap:5px}
+ footer{font-size:8px;letter-spacing:-.08px}
+ #about{padding:22px}
+ #about h2{font-size:25px}
+}
+@media(max-width:455px){
+ #home .brand,#viewArrows{display:none}
+ #pisteKey:not([hidden]){max-width:100%;gap:8px;padding:7px 8px;font-size:11px}
+ html:lang(fr) #tour{max-width:42%;white-space:normal}
+ html:lang(fr) #tour i{flex:none}
+ html:lang(fr) #context button{font-size:11px}
+}
+@media(max-width:395px){
+ #total,#home .brand{display:none}
+ .cinema #player{grid-template-columns:35px 1fr auto auto auto}
+ #context button{font-size:11px}
+ #context :is(#skiReset,#skiLines){flex-basis:28px}
+ #context svg{width:16px}
+ .tools{gap:0}
+ footer{font-size:7.7px}
+}
+@media(max-width:370px){
+ html:lang(fr) #context button{padding-inline:1px;font-size:10px}
+ #context :is(#rideLift,#followPiste){width:29px;height:29px}
+ #home small,html:lang(fr) #home small{letter-spacing:1.75px}
+ #home{font-size:20px}
+}
+@media(max-width:360px){
+ .locale{min-width:32px}
+ .locale i{display:none}
+ html:lang(fr) #atlasNav button{font-size:10px}
+ #context button{font-size:10px;padding-inline:1px}
+ #pisteKey:not([hidden]){gap:6px;padding:7px 6px;font-size:10px}
+ .routeFacts summary{padding-left:8px}
+ .routeFacts dd{font-size:14px}
+}
+@media(max-width:315px){
+ #full{display:none}
+ html:lang(fr) #atlasNav button{font-size:9px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .locale{min-width:34px;height:30px;font-size:11px}
+ .locale i,#atlasNav button:last-child span{display:none}
+ #atlasNav{left:calc(50% - 33px)}
+ html:lang(fr) #home small{letter-spacing:2px}
+ :root{--edge:12px;--dock:calc(27px + var(--safe))}
+ #home .brand,#viewArrows,#time span,.primary small{display:none}
+ #home{font-size:21px}
+ #home small{font-size:7px;letter-spacing:2.71px}
+ header{top:8px;height:40px}
+ #atlasNav{top:8px;bottom:auto;width:min(415px,100vw - 328px);padding:3px;border-radius:14px}
+ #atlasNav button,#atlasNav button:last-child{flex:1;font-size:11px;gap:4px;height:34px;padding:0 6px;border-radius:10px}
+ #atlasNav button:last-child{flex:0 0 32px}
+ #atlasNav button svg{width:15px}
+ #time,.tools button{width:30px;height:30px}
+ #drawer{top:54px;bottom:auto;left:var(--edge);max-height:calc(100dvh - 65px);transform:none;width:min(350px,100vw - 36px)}
+ #sceneDock h1{font-size:24px}
+ #skiTools{flex-wrap:nowrap;gap:7px;bottom:calc(27px + var(--safe))}
+ #liftName{font-size:17px}
+ #areaToggle{font-size:8px}
+ #context{width:fit-content}
+ #context button{font-size:11px;padding:0 7px}
+ #context :is(#skiReset,#skiLines) span,#closeArea,#context :is(#rideLift,#followPiste) span{display:none}
+ #context :is(#rideLift,#followPiste){padding:3px}
+ footer{font-size:9px;bottom:calc(6px + var(--safe))}
+ .side{gap:4px;top:49%;transform:translateY(-50%) scale(.86)}
+ .shade{background:linear-gradient(180deg,#06152396,transparent 71px),linear-gradient(0deg,#030f1de0,transparent 105px)}
+}
+@media(max-width:735px) and (max-height:530px) and (orientation:landscape){
+ #atlasNav button:not(:last-child) svg{display:none}
+ #atlasNav{width:calc(100vw - 282px)}
+ #context :is(#skiReset,#skiLines){flex-basis:24px}
+ #context button{padding:0 4px}
+}
+@media(max-width:735px) and (max-height:530px) and (orientation:landscape){
+ #atlasNav{width:calc(100vw - 304px)}
+ #atlasNav button:not(:last-child){padding-inline:2px;flex:auto}
+}
+@media(max-width:620px) and (max-height:530px) and (orientation:landscape){
+ #home{display:none}
+ header{justify-content:end}
+ #atlasNav{transform:none;left:var(--edge);width:calc(100vw - 204px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Accessible in both the directory and full-screen flights. */
+#soundDock{position:relative}
+#sound[aria-pressed=false] [data-icon=sound],#sound[aria-pressed=true] [data-icon=muted]{display:none}
+#sound[aria-pressed=true]{color:#ffb48e;background:#ff8c571a}
+#soundPanel{position:absolute;top:calc(100% + 15px);right:-80px;width:210px;padding:13px 15px 7px;border-radius:16px;background:rgba(13,31,46,.96)}
+#soundPanel>div{display:flex;justify-content:space-between;font-size:13px;gap:8px;align-items:center;font-weight:600}
+#soundLevel{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+#volume{width:100%;height:30px;cursor:pointer;display:block;touch-action:none}
+#volume::-webkit-slider-runnable-track{height:4px;background:linear-gradient(to right,var(--ember) var(--level),#ffffff36 var(--level));border-radius:8px}
+#volume::-webkit-slider-thumb{appearance:none;background:var(--paper);width:14px;height:14px;margin-top:-5px;border-radius:50%;box-shadow:0 0 0 2px #17273645}
+#volume::-moz-range-track{height:4px;background:#ffffff36;border-radius:8px}
+#volume::-moz-range-progress{height:4px;background:var(--ember);border-radius:8px}
+#volume::-moz-range-thumb{width:14px;height:14px;background:var(--paper);border:0;border-radius:50%}
+.cinema header{justify-content:flex-end}
+.cinema header :is(#home,#atlasNav),.cinema .tools>:not(#soundDock){display:none}
+.cinema #soundPanel{right:-4px}
+.cinema .tools{border-radius:15px}
+@media(min-width:961px) and (max-width:1110px){
+ #atlasNav{margin-left:-30px}
+ #atlasNav button{padding-inline:7px;gap:5px}
+ .tools button,#time{width:34px}
+}
+@media(max-width:455px){
+ #soundPanel{right:-68px}
+ #sound{height:34px;width:34px}
+}
+@media(max-width:353px){
+ #full{display:none}
+}
+@media(max-width:620px) and (max-height:530px) and (orientation:landscape){
+ #atlasNav{width:calc(100vw - 236px)}
+}
+@media(min-width:621px) and (max-width:860px) and (max-height:530px) and (orientation:landscape){
+ #atlasNav{left:calc(50% - 53px);width:calc(100vw - 351px)}
+ #atlasNav button:not(:last-child){padding-inline:2px;flex:auto}
+}
+
+#pisteTools{margin-top:8px;padding-top:1px;border-top:1px solid #ffffff24}
+/* Keep the first-person action explicit when the other camera is present. */
+@media(max-width:520px){
+ #context #followPiste span{display:inline}
+ #context #followPiste{width:auto;padding-inline:9px;gap:4px}
+ #context #followPiste i{display:none}
+}
+
+/* The way to the summit goes by the name of its hut. */
+.lineName[data-show="3"]:after{content:"Mont Blanc";font-size:12px;color:#ffffffa6}
+#night{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:#060d18;color:#dfe8f2;font:300 clamp(22px,4vw,38px)/1.2 var(--book);pointer-events:none;opacity:0}
+#night[hidden]{display:none}
+/* A tour in real time also serves as a screen saver. */
+.actions [data-along]{color:#a9e2ff}
+.cinema :is(#player,header){transition:opacity .6s}
+.resting,.resting *{cursor:none!important}
+.resting :is(#player,header){opacity:0;pointer-events:none}
+
+/* Paired trail signs lead the directory. */
+#atlasNav .discipline{background:#aee3ff;color:var(--ink);font-weight:750}
+#atlasNav #routes{background:#ffab80;color:var(--ink);margin-right:5px}
+#atlasNav .discipline span{display:grid;text-align:left;line-height:1.13}
+#atlasNav .discipline small{font-size:10px;font-weight:550;letter-spacing:.1px}
+#atlasNav .discipline:is(:hover,[aria-expanded=true]),#atlasNav #routes:is(:hover,[aria-expanded=true]){background:var(--paper)}
+#atlasNav .discipline[aria-expanded=true]{box-shadow:inset 0 -3px #68c7ff}
+#atlasNav #routes[aria-expanded=true]{box-shadow:inset 0 -3px var(--ember)}
+.actions.along button{height:38px;font-size:13px}
+.actions.along [data-along=follow]{background:#ffab80;color:var(--ink)}
+.actions.along [data-along=follow]:hover,#nextTransition:hover{background:#ffcbab}
+#nextTransition{position:absolute;bottom:calc(100% + 9px);left:0;max-width:100%;height:44px;padding:0 14px;background:#ffab80;color:var(--ink);box-shadow:0 3px 14px #06131f40;font-size:13px}
+#nextTransition strong{border-left:1px solid #14273855;padding-left:9px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#nextTransition kbd{border-color:#14273855}
+#filmName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:960px){
+ @media (min-height:531px), (orientation:portrait){#atlasNav{width:min(560px,100vw - 28px)}}
+ #atlasNav .discipline{flex:1.3}
+ #atlasNav #routes{margin:0 0 0 3px}
+}
+@media(max-width:600px){
+ #atlasNav .discipline{flex:1.24;flex-direction:column;gap:2px}
+ #atlasNav .discipline span{text-align:center;font-size:11px}
+ #atlasNav .discipline small{font-size:9px}
+ #atlasNav .discipline svg{width:16px;height:16px}
+ #nextTransition{gap:6px;padding:0 10px;font-size:12px}
+ #nextTransition kbd{display:none}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #atlasNav .discipline{flex-direction:row}
+ #atlasNav .discipline span{font-size:10px}
+ #atlasNav .discipline small{font-size:9px}
+}
+@media(max-width:360px){
+ html:lang(fr) #atlasNav .discipline span{font-size:10px}
+}
+@media(max-width:600px), (max-height:530px) and (orientation:landscape){
+ #context :is(#followPiste,#skiPiste){flex:1 1 82px;min-width:0;width:auto;padding-inline:3px;white-space:normal;line-height:1.12;text-wrap:balance}
+ #context #followPiste span{display:inline}
+ #context #followPiste i{display:none}
+}
+
+#skiControls{position:fixed;top:var(--edge);left:var(--edge);border-radius:16px;display:flex;align-items:center;padding:5px;gap:4px;font-size:13px}
+#skiControls button,#steer button{padding:0 12px;min-height:40px}
+#freeToggle,#steer button.active{background:var(--ember);color:var(--ink)}
+#skiControls output{padding:0 8px;font-variant-numeric:tabular-nums}
+#steer{position:fixed;bottom:calc(24px + var(--safe));left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:6px;border-radius:17px;touch-action:none}
+#steer button{min-width:52px;min-height:50px;background:#ffffff14;touch-action:none}
+.resting #skiControls,.cinema.manual #player{display:none}
+@media(max-width:600px){
+ #skiControls{top:12px;left:10px;font-size:12px;gap:0}
+ #skiControls button,#steer button{padding:0 8px}
+ #steer{font-size:13px}
+}
+
+#context #followPiste{background:#ffab80;color:var(--ink)}
+#context #followPiste:hover{background:#ffcbab}
+#context #followPiste i{background:transparent}
+#skiCamera{display:flex;gap:2px}
+#skiCamera button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+#skiCamera [data-camera=follow][aria-pressed=true]{background:#ffab80}
+#skiCamera button[aria-pressed=false]:hover,#centerLook:hover{background:#ffffff24}
+#skiControls #freeToggle{background:#ffffff18;color:var(--paper)}
+#skiControls #freeToggle:hover{background:#ffffff30}
+@media(max-width:540px){
+ #skiControls{flex-wrap:wrap;width:280px;max-width:calc(100vw - 80px);gap:3px}
+ #skiCamera{flex:1 0 100%}
+ #skiCamera button,#skiControls #freeToggle,#centerLook{flex:1 0 auto}
+ #skiControls button{min-height:36px;padding:0 6px}
+ #skiControls output{padding:0 3px}
+}
