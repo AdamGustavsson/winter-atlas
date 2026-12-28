@@ -1,6 +1,7 @@
 // The rebuilt Grands Montets: glazed lattice halls, their timber blocks, the
 // launching ramp, see-through cabins and skiers. Metres, measured from the rope.
 // Proportions follow the architects' published views; details are estimates.
+import {passingSkier} from './pisteModels.js'
 import {passenger} from './carriers.js'
 const frame=0xdde4e8,steel=0x74848f,dark=0x17242d,rubber=0x12202b,concrete=0x9b9b97,
  white=0xeef3f6,ply=0xcda87a,oak=0xb98f62,warm=0xe8b872,snow=0xf6faff,yellow=0xf2b21b,pane=0x8fb3c4
@@ -370,11 +371,12 @@ function saddle(R,fine){
  }
  if(fine){b(yellow,0,-.72,0,.9,.6,1.3);b(steel,0,.4,-.8,.1,2.6,.1);b(steel,0,1.5,-.8,.9,.06,.06)}
 }
-function skier(R,k,far){
+function skier(R,k,level){
  const {block:b,rod:r,roundBox:soft}=R
  const [coat,legs,hat,ski]=[[0xd8402f,0x1d2b38,0xf2f4f5,0x2c2f36],[0x2787cf,0xe3b43a,0x22303c,0xe94a3c],[0xe9b72f,0x2b3c4c,0x3a8f63,0x3b7fc4],[0x2f9a74,0x39424c,0xe65539,0xf0f2f4],[0x8253a8,0x222b36,0xf1c13e,0x27313c]][k]
+ if(level&&level!=='far')return passingSkier(R,level,coat,legs,hat,ski)
  // The distant batch shares one mesh. The shader supplies each jacket colour.
- if(far){
+ if(level==='far'){
   for(const s of signs){
    b(0x282f39,s*.15,.04,.08,.09,.04,1.7)
    b(0x253346,s*.13,.47,.02,.17,.85,.23)
@@ -398,7 +400,7 @@ export function montetsShape(part,type,version,level,R){
  const fine=level==='1',clear=part==='panes'||level==='clear'
  if(part==='car'&&version==='tricable')tricable(R,clear,fine)
  else if(part==='head'&&type==='tricable')saddle(R,fine)
- else if(part==='skier')skier(R,+version,level==='far')
+ else if(part==='skier')skier(R,+version,level)
  else if(part==='hall'||part==='panes'){
   if(type==='lognan')lognan(R,clear,fine)
   else if(type==='summit')summit(R,clear,fine)

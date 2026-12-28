@@ -29,7 +29,9 @@ export function restraint(metres,length){
 // to the height of the deck, then round the snow back into the hillside.
 // Edit the decoded sector once, before the CPU and GPU share this grid.
 export const chairDeck=-3.48
-export function prepareChairSnow({field,n,x,z},paths){
+export function prepareChairSnow(data,paths){
+ const {field,n,x,z}=data
+ if(data.cells)for(const l of paths)if(l.id===23575292||l.id===252860370)clearCorridor(data,l)
  for(const l of paths)if(l.seat)for(const top of [false,true]){
   const [X,Y,Z]=l.pts.at(top?-1:0)
   const {straight,side,roof,hut,garage,rearHall}=chairLayout(l.id,top)
@@ -58,4 +60,37 @@ export function prepareChairSnow({field,n,x,z},paths){
     field[k+3]=Math.max(field[k+3],Math.round(w*151))
    }
  }
+}
+
+// The Coupe du Monde chairs and Baby Chosalets turnaround intersect firs.
+// Trim only conflicting stems, preserving cell offsets for the renderer
+// and sharing the same forest with camera and obstacle queries.
+function clearCorridor(data,l){
+ const {stems,cells,field,x,z,n}=data
+ let out=0
+ for(const cell of cells){
+  const [X,Z,,,start,end]=cell
+  cell[4]=out
+  const spans=l.spans.filter(({a,b})=>X>=Math.min(a[0],b[0])-110&&X<=Math.max(a[0],b[0])+110&&Z>=Math.min(a[2],b[2])-110&&Z<=Math.max(a[2],b[2])+110)
+  for(let i=start;i<end;i+=3){
+   const u=stems[i],v=stems[i+1],h=stems[i+2]/20
+   let conflict=false
+   for(const s of spans){
+    const dx=x+2*u-s.a[0],dz=z+2*v-s.a[2],ax=s.b[0]-s.a[0],az=s.b[2]-s.a[2]
+    const t=Math.max(0,Math.min(1,(dx*ax+dz*az)/(ax*ax+az*az)))
+    const k=4*(u+n*v),floor=(field[k]*256+field[k+1])*.1-.7
+    const low=s.a[1]+(s.b[1]-s.a[1])*t-4*s.dip*t*(1-t)-(l.button?2.85:3.8)-floor
+    if(low>h+.5)continue
+    // Allow for the carrier, tapered boughs and the lean of the trunk.
+    const radius=(l.button?.45:1.6)+.035*h+.31*Math.max(0,h-low)
+    // At the top of the tow the grips wrap behind the cable endpoints.
+    if(l.button&&t===1&&s===l.spans.at(-1)&&(dx-ax)**2+(dz-az)**2<(radius+l.gauge)**2){conflict=true;break}
+    const X=l.gauge*(s.x0+t*(s.x1-s.x0)),Z=l.gauge*(s.z0+t*(s.z1-s.z0))
+    if((dx-t*ax-X)**2+(dz-t*az-Z)**2<radius**2||(dx-t*ax+X)**2+(dz-t*az+Z)**2<radius**2){conflict=true;break}
+   }
+   if(!conflict){stems[out++]=u;stems[out++]=v;stems[out++]=stems[i+2]}
+  }
+  cell[5]=out
+ }
+ data.stems=stems.subarray(0,out);data.trees=out/3
 }

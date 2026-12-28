@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {hotelVertex} from './hotelRock.js'
 
 // A tile may split only where child vertices lie on its triangle planes.
 // The distance function is identical on every shared edge, even when
@@ -46,6 +47,7 @@ float correction(vec2 r){
  if(mod(floor(row),2.)>0.)pair=vec2(pair.g,textureLod(survey,q+vec2(0.,1./3072.),0.).r);
  return mix(pair.x,pair.y,fract(row));
 }
+${hotelVertex}
 vec3 terrainPoint(vec2 p){
  vec2 a=localUV(p),i=iceUV(p),m=macroUV(p),r=surveyUV(p),e=midiUV(p);
  float h=0.,weight=0.;
@@ -76,7 +78,7 @@ vec3 terrainPoint(vec2 p){
  float sw=sectorWeight(p),lane=0.;
  if(sw>0.){
    vec2 st=(p-sector.xy)/sector.z;
-   h=mix(h,sampleHeight(skiGround,st),sw);
+   h=mix(h,hotelHeight(p,sampleHeight(skiGround,st)),sw);
    lane=smoothstep(.14,.29,textureLod(skiGround,st+1./sector.z,0.).a)*sw;
  }
  vec4 shelf=mottets(p);

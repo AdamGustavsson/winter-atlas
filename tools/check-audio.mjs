@@ -128,7 +128,7 @@ for(const [key,x,z,w] of regions){
   lifts++
  }
 }
-assert.equal(lifts,69)
+assert.equal(lifts,70) // Includes the Montenvers gondola.
 assert.equal(chairs,22)
 console.log(chairs+' chairlifts, '+towers+' pylons, '+towers*2*wheelCount+' wheel centres in both directions passed')
 const high=midiLines(read('station').cables)

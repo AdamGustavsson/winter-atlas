@@ -1,6 +1,8 @@
 import profiles from './routeProfiles.json' with {type:'json'}
-import {put,pair} from './i18n.js'
+import {put,pair,french} from './i18n.js'
 
+// Stable profile keys also supply the English URL slugs, even at French startup.
+export const routeNames=Object.keys(profiles)
 const guides='https://guides-mont-blanc.com/descente-de-la-vallee-blanche-a-chamonix/'
 const ski=id=>'https://skitour.fr/topos/'+id
 const ice='Aiguille du Midi → Mer de Glace'
@@ -34,7 +36,7 @@ const facts={
  'Tour des Périades':[ice,'3.2 E2',ski(716),
   'The second peak on the profile is the Brèche Puiseux crossing at 3,432 m. A steep climb on foot and a rappel separate the Périades and Mont Mallet glaciers.',
   'Le second pic du profil correspond à la brèche Puiseux, à 3 432 m. Une montée raide à pied et un rappel séparent les glaciers des Périades et du Mont Mallet.'],
- 'Grands Mulets':['Plan de l’Aiguille → Mont Blanc','PD+',ski(770),
+ 'Grands Mulets':['Plan de l’Aiguille → Mont Blanc','PD+','https://www.chamonix-guides.com/fr/activites/details/ski-de-randonnee-mont-blanc',
   'The refuge stands on rock at 3,051 m, with about 1,750 vertical metres still above it. The historic Plateaux line is exposed to falling séracs. The final ridge is on foot.',
   'Le refuge est perché sur un éperon rocheux à 3 051 m, encore à près de 1 750 m sous le sommet. La voie historique des Plateaux est exposée aux chutes de séracs. L’arête finale se parcourt à pied.'],
  'Crochues – Bérard':[north,'2.2 E1',ski(7),
@@ -48,7 +50,7 @@ const km=m=>pair((m/1000).toFixed(1)+' km',(m/1000).toFixed(1).replace('.',',')+
 const metres=m=>m.toLocaleString('en-US')+' m'
 const high=pair('High point','Point haut'),gain=pair('Ascent','Montée'),loss=pair('Descent','Descente')
 export function routeDetails(button,chevron){
- const name=button.textContent.trim(),id=button.dataset.show
+ const id=button.dataset.show,name=routeNames[id]
  const [ends,grade,url,en,fr]=facts[name]
  const {metres:distance,up,down,peak,heights}=profiles[name]
  const create=(parent,tag,label)=>{
@@ -67,7 +69,7 @@ export function routeDetails(button,chevron){
  create(summary,'span',km(distance))
  create(summary,'span',rating)
  create(summary,'i').innerHTML=chevron
- put(summary,pair('Elevation profile · '+name,'Profil altimétrique · '+name),'title')
+ put(summary,pair('Elevation profile · '+name,'Profil altimétrique · '+french(name)),'title')
  const stats=create(box,'dl')
  for(const [label,n] of [[gain,up],[loss,down],[high,peak]]){
   const cell=create(stats,'div')
@@ -82,7 +84,7 @@ export function routeDetails(button,chevron){
  const marker=create(graph,'i')
  const slider=create(graph,'input')
  slider.type='range';slider.min=0;slider.max=100;slider.step=1
- put(slider,pair('Elevation along '+name,'Altitude sur le parcours · '+name),'aria-label')
+ put(slider,pair('Elevation along '+name,'Altitude sur le parcours · '+french(name)),'aria-label')
  const readout=create(box,'div');readout.className='distanceReadout'
  const position=create(readout,'span'),value=create(readout,'strong')
  function update(i){
@@ -99,7 +101,7 @@ export function routeDetails(button,chevron){
  create(note,'span',pair('Approximate model profile. ','Profil approximatif du modèle. '))
  if(ends===ice)create(note,'span',pair('Ends on the ice, no exit shown. ','Fin sur le glacier, sans sortie indiquée. '))
  if(rated)create(note,'span',isClimb?pair('PD+ grades the alpine ascent. ','PD+ cote la montée en alpinisme. '):pair('Higher ski grades mean harder skiing. E indicates fall exposure. ','La difficulté à ski augmente avec le chiffre. E indique l’exposition en cas de chute. '))
- const sourceLabel=url.startsWith(ski(''))?'Skitour ↗':url.startsWith('https://www.outdooractive.com/')?'Outdooractive ↗':pair('Local guides ↗','Guides locaux ↗')
+ const sourceLabel=url.includes('chamonix-guides.com/')?pair('Approach from Plan de l’Aiguille ↗','Accès depuis le Plan de l’Aiguille ↗'):url.startsWith(ski(''))?'Skitour ↗':url.startsWith('https://www.outdooractive.com/')?'Outdooractive ↗':pair('Local guides ↗','Guides locaux ↗')
  const source=create(note,'a',sourceLabel)
  source.href=url;source.target='_blank';source.rel='noopener'
  button.closest('.trail').after(box)

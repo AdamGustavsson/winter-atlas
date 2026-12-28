@@ -50,6 +50,11 @@ with Forêt Verte. The shared descent is drawn once using ways 1220285512,
 https://www.openstreetmap.org/way/258170324
 https://www.openstreetmap.org/way/123620945
 
+On Pente de l’Hôtel, a 16 m square of IGN LiDAR HD MNT retains the
+outcrop below the panorama. The viewer samples it at 0.5 m intervals,
+rounds elevations to decimetres and blends the edges into the 2 m grid.
+The source crop is stored in hotelRock.json and bundled into app.js.
+
 The ski surface smooths short variations in the ground survey. Tree positions
 and heights use differences between surface and ground. Lighting is simulated.
 Gaps at the Swiss border use Copernicus WorldDEM-30 © DLR e.V. 2010–2014

@@ -77,6 +77,23 @@ void main(){
    albedo=mix(vec3(.23,.18,.15),vec3(.86,.917,.96),1.-smoothstep(.18,.29,p.y));
  }else if(style==3.){
    albedo=vec3(.29,.25,.23);
+ }else if(style==10.){
+   // A high shelter has one inhabited floor over a stone foundation.
+   vec2 courses=p*vec2(1.3,3.8);
+   courses.x+=.43*floor(courses.y);
+   float stone=.88+.16*hash(floor(courses))-.18*step(.91,max(fract(courses.x),fract(courses.y)));
+   albedo=vec3(.39,.36,.33)*stone;
+   if(p.y>0.){
+    float seam=smoothstep(.35,.47,abs(fract(p.x*4.)-.5));
+    albedo=vec3(.42,.28,.19)*(.88+.21*texture2D(grain,p/6.).b-.26*seam);
+    // Timber shutters, a mullion and a snow-covered sill.
+    vec2 cell=vec2((fract(p.x/2.5)-.5)*2.5,p.y-1.36);
+    albedo=mix(albedo,vec3(.56,.17,.095),rect(vec2(abs(cell.x)-.72,cell.y),vec2(.16,.55),aa));
+    albedo=mix(albedo,vec3(.84,.78,.68),rect(cell,vec2(.55,.53),aa));
+    albedo=mix(albedo,vec3(.18,.29,.37),rect(cell,vec2(.46,.43),aa));
+    albedo=mix(albedo,vec3(.77,.79,.78),rect(cell,vec2(.03,.46),aa));
+    albedo=mix(albedo,vec3(.91,.95,.98),rect(cell+vec2(0.,.51),vec2(.6,.063),aa));
+   }
  }else if(style>=6.){
    albedo=style==6.?vec3(.226,.246,.254):style==7.?vec3(.71,.23,.093):style==8.?vec3(.76,.8,.81):vec3(.14,.28,.35);
  }else{
@@ -224,11 +241,59 @@ export function stationModel(obj,paths){
  }
  return false
 }
+// Two mapped roofs on the Abri Simond shoulder. The survey stores V
+// down from the eaves, including several metres of buried wall. Move
+// each roof and its gables together, keeping the original footprint.
+export function ridgeShelters(vertices,shells,ground){
+ const taken=new Set()
+ for(const shell of shells){
+  const {a,b,x,z,top}=shell
+  if(top<3500||Math.hypot(x-1220,z-2002)>16)continue
+  let eave=Infinity,high=-Infinity,scale=1
+  const footing=new Map(),key=i=>vertices[i]*65536+vertices[i+2]
+  // Each pair of wall triangles starts with its two upper corners.
+  // Sample the intervening snow too, so no gap opens under a long wall.
+  for(let i=a;i<b&&vertices[i+5]>>8===0;i+=36){
+   const j=i+6,X=vertices[i]/4,Z=vertices[i+2]/4
+   const dx=vertices[j]/4-X,dz=vertices[j+2]/4-Z
+   const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)*4))
+   // Fit whole windows to each face, including split gable ends.
+   if(vertices[i+3]===0){
+    let end=i+36
+    while(end<b&&vertices[end+5]>>8===0&&vertices[end+3]>0)end+=36
+    const width=vertices[end-36+6+3]
+    scale=20*Math.max(1,Math.round(width/20))/Math.max(width,1)
+   }
+   for(let v=i;v<i+36;v+=6)vertices[v+3]=Math.round(vertices[v+3]*scale)
+   eave=Math.min(eave,vertices[i+1],vertices[j+1])
+   let low=Infinity
+   for(let k=0;k<=n;k++){
+    const y=ground(X+dx*k/n,Z+dz*k/n)
+    low=Math.min(low,y);high=Math.max(high,y)
+   }
+   for(const at of [i,j])footing.set(key(at),Math.min(footing.get(key(at))??Infinity,Math.floor((low-1)*6)))
+  }
+  if(!Number.isFinite(eave))continue
+  // 17 sixths of a metre from the level floor to the eaves.
+  const floor=Math.round(high*6),shift=floor+17-eave
+  shell.top+=shift/6
+  taken.add(a)
+  for(let i=a;i<b;i+=6){
+   vertices[i+1]+=shift
+   if(vertices[i+5]>>8!==0)continue
+   if(vertices[i+4]>0)vertices[i+1]=footing.get(key(i))
+   vertices[i+4]=Math.round((vertices[i+1]-floor)*8/6)
+   vertices[i+5]=10*256+(vertices[i+5]&255)
+  }
+ }
+ return taken
+}
 export function structures(scene,camera,uniforms,buf,cells,extra,shells,ground) {
  const vertices=new Int16Array(buf)
  // The Montenvers hotel keeps its own granite front.
  const real=layFronts(vertices,ground)
- dress(vertices,o=>real.taken.has(o.a)||Math.abs(o.x-3408)<13&&Math.abs(o.z+4607)<17)
+ const shelters=ridgeShelters(vertices,shells,ground)
+ dress(vertices,o=>shelters.has(o.a)||real.taken.has(o.a)||Math.abs(o.x-3408)<13&&Math.abs(o.z+4607)<17)
  const stream=new T.InterleavedBuffer(vertices,6)
  // Restore the original buildings when the detailed station is evicted.
  let signature='',removed=[]

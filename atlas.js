@@ -1,5 +1,5 @@
 import {closeViews,tourForView} from './close.js'
-import {routeDetails} from './routeFacts.js'
+import {routeDetails,routeNames} from './routeFacts.js'
 import {namedPistes} from './pistes.js'
 import {destinations,areaIndex,liftRegions,typeNames,areaLines,chairLabel} from './valley.js'
 import {labels} from './outing.js'
@@ -143,7 +143,16 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   if(section==='find'){search();query.focus()}
   scroll.scrollTop=0
  }
- for(const b of tabs)b.onclick=()=>opened===b.dataset.section?close():open(b.dataset.section)
+ for(const b of tabs)b.onclick=e=>{
+  const section=b.dataset.section
+  if(opened===section)return close()
+  open(section)
+  // Keyboard and assistive activation enter the drawer directly. A tap
+  // on Pistes shouldn't summon the on-screen keyboard.
+  if(!e.detail&&opened===section&&section!=='find'){
+   (section==='areas'?query:$('hide')).focus({preventScroll:true})
+  }
+ }
  $('back').onclick=()=>open('areas')
  $('hide').onclick=()=>close(true)
  document.addEventListener('keydown',e=>{
@@ -179,7 +188,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   for(const i of items){
    const cabin=i===24?'gondola':i===10||i===23?'cable_car':null
    const icon=cabin||'target'
-   const fn=add(place(i),groupTitle(i),cabin?'lift':'target',()=>visit(i),closeViews[i][0],icon)
+   const fn=add(place(i),groupTitle(i),cabin?'lift':'target',()=>visit(i),place(i)==='Wind lips'?'Corniches de neige':closeViews[i][0],icon)
    const b=row(place(i),'',icon,fn);b.dataset.close=i
    $('details').append(b)
    if(cabin)$('aiguille').append(row(place(i),groupTitle(i),icon,fn))
@@ -297,7 +306,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  for(const button of document.querySelectorAll('[data-show]')){
   const id=+button.dataset.show
   routeDetails(button,svg('chevron'))
-  button.onclick=add(button.textContent,'Ski route','route',()=>changeRoute(id),id===11?'ski tour randonnée grands montets sommet summit argentière le tour col de passon':[3,6,7,8].includes(id)?'ski tour randonnée'+(id===3?' mont blanc summit sommet':'') :id===9?'descente brevent couloir de l ensa e n s a':id===10?'descente brevent hotel face autel pente d hotel pent dhotel':'descente')
+  button.onclick=add(routeNames[id],'Ski route','route',()=>changeRoute(id),id===11?'ski tour randonnée grands montets sommet summit argentière le tour col de passon':[3,6,7,8].includes(id)?'ski tour randonnée'+(id===3?' mont blanc summit sommet':'') :id===9?'descente brevent couloir de l ensa e n s a':id===10?'descente brevent hotel face autel pente d hotel pent dhotel':'descente')
  }
  for(const el of routeInputs)el.onchange=()=>{changeRoute(null);updateRoutes()}
  for(const b of document.querySelectorAll('[data-detail]'))b.onclick=()=>showDetail(+b.dataset.detail)
@@ -350,7 +359,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  function following(j,route,kind){
   locationView(0,j)
   activity(kind)
-  put($('eyebrow'),document.querySelector('[data-show="'+route+'"]').textContent)
+  put($('eyebrow'),routeNames[route])
  }
  function player(kind,stages,duration,view){
   close()

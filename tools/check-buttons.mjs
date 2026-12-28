@@ -5,6 +5,7 @@ import * as T from 'three'
 import {liftPath} from '../lifts.js'
 import {shape} from '../liftModels.js'
 import {buttonGrip,buttonRider,buttonSample,cueLead,frameLength} from '../buttons.js'
+import {buttonHand,buttonTip} from '../buttonModels.js'
 import {buttonTraffic} from '../buttonTraffic.js'
 import {landscape} from '../acoustics.js'
 import {buttonView,inspection,regions,localHeight,obstacles} from '../valley.js'
@@ -50,14 +51,47 @@ for(const [k] of regions.slice(0,4)){
    return m
   })
   const matrix=new T.Matrix4(),pt=new T.Vector3()
-  function has(part,target){
+  function find(part,target){
    const mesh=meshes['button:'+part+'::1']
    for(let i=0;i<mesh.count;i++){
     mesh.getMatrixAt(i,matrix)
     assert.ok(matrix.elements.every(Number.isFinite))
-    if(dist(pt.setFromMatrixPosition(matrix),target)<.005)return true
+    if(dist(pt.setFromMatrixPosition(matrix),target)<.005)return i
    }
-   return false
+   return -1
+  }
+  const has=(part,target)=>find(part,target)>=0
+  // At close range the glove, elbow, platter and sliding pole have their
+  // own transforms. Locate the same rider and overhead grip independently
+  // since the returning strand has poles without riders.
+  function transform(part,i){
+   const mesh=meshes['button:'+part+'::1'],m=new T.Matrix4()
+   assert.ok(i>=0&&i<mesh.count,l.name+' missing '+part)
+   mesh.getMatrixAt(i,m)
+   assert.ok(m.elements.every(Number.isFinite)&&m.determinant()>0,part)
+   return m
+  }
+  const at=(m,x=0,y=0,z=0)=>new T.Vector3(x,y,z).applyMatrix4(m)
+  const joined=(a,b,part)=>assert.ok(dist(a,b)<.003,l.name+' disconnected '+part)
+  for(const age of [-1.6,-.75,-.45,0,.72,b.release,b.release+.4,b.release+1.2]){
+   const rider=buttonRider(l,age,h),grip=buttonGrip(l,age)
+   update(first+age,grip,()=>true,1)
+   const i=find('rider',rider),j=find('grip',grip)
+   const body=transform('rider',i),glove=at(transform('glove',i))
+   const upper=transform('sleeve',2*i),forearm=transform('sleeve',2*i+1)
+   joined(at(upper),at(body,-.198,1.332,.042),'shoulder')
+   joined(at(upper,0,0,1),at(forearm),'elbow')
+   joined(at(forearm,0,0,1),glove,'wrist')
+   const disk=transform('disk',j),stem=transform('stem',j)
+   joined(at(disk,...buttonTip),at(stem),'lower pole')
+   joined(at(stem,0,0,1),at(transform('grip',j),.216,-.189,0),'upper pole')
+   const handle=at(disk,...buttonHand)
+   if(rider.load>=.41)joined(handle,glove,'hand')
+   if(rider.load===1){
+    const local=at(disk).applyMatrix4(body.invert())
+    assert.ok(Math.abs(local.x)<.01&&local.y>.65&&local.y<.71&&local.z<-.19&&local.z>-.27,l.name+' platter under seat')
+   }
+   if(!rider.load)assert.ok(dist(handle,glove)>.25,l.name+' platter should be free')
   }
   for(const n of slots){
    const at=b.departure(n)
