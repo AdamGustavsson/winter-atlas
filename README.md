@@ -4,6 +4,8 @@
 
 Explore the Mont Blanc massif in a WebGL2 browser. Follow ski tours, ride lifts or fly over the terrain. The routes and glacier features are illustrations. **Do not use the atlas for navigation or current mountain conditions.**
 
+[Report an issue](https://github.com/AdamGustavsson/winter-atlas/issues/new) · [Contribute](#contribute) · [Production releases](#production-releases)
+
 ## Run locally
 
 The complete viewer is checked into `dist/`. For a quick preview, run this from the repository root and open [localhost](http://127.0.0.1:8000/).
@@ -26,15 +28,26 @@ The build bundles `main.js` into `dist/app.js`. It reuses the checked-in terrain
 
 ## Contribute
 
-Fork [Winter Atlas](https://github.com/AdamGustavsson/winter-atlas), create a branch in your fork and open a pull request against `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the build and review process. Only the maintainer publishes the public site.
+Anyone can [report a problem or suggest an improvement](https://github.com/AdamGustavsson/winter-atlas/issues). For a visual bug, include the atlas link with its `#` view, a screenshot and the browser you used.
+
+1. [Fork Winter Atlas](https://github.com/AdamGustavsson/winter-atlas/fork) and create a branch from `main` in your fork.
+2. Make your changes. For viewer changes, [build and test](#build-and-test) locally and commit the rebuilt `dist/app.js` alongside the source. Documentation edits need no rebuild.
+3. [Open a pull request](https://github.com/AdamGustavsson/winter-atlas/compare) from your branch to `AdamGustavsson/winter-atlas:main`. Describe what changed and how you checked it.
+
+See the [contribution guide](CONTRIBUTING.md) for commands, terrain checks and asset credits. Contributors need no Cloudflare access. Opening a PR does not run the release workflow or publish a preview.
 
 ## Production releases
 
-[Publish Winter Atlas](https://github.com/AdamGustavsson/winter-atlas/actions/workflows/pages.yml) checks each update to `main` against GitHub’s merged PR record. Only a merge by [Adam Gustavsson](https://github.com/AdamGustavsson) can publish. Direct pushes, open PRs and forks cannot deploy through this workflow.
+**Merging starts the checks. Publishing requires a separate approval from [Adam Gustavsson](https://github.com/AdamGustavsson).** This applies to every merge, including documentation changes.
 
-The workflow rebuilds the viewer, checks that the committed bundle matches and runs the tour tests. A separate runner uploads only the committed `dist/` directory to Cloudflare Pages and compares the live HTML and JavaScript with that commit. The `production` environment is limited to `main` and holds `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Never commit these credentials.
+1. **Authorize.** When Adam merges a PR into `main`, [Publish Winter Atlas](https://github.com/AdamGustavsson/winter-atlas/actions/workflows/pages.yml) verifies the owner and the exact merge commit. Direct pushes and fork updates cannot publish the atlas.
+2. **Verify.** GitHub Actions runs `npm ci`, rebuilds the viewer, checks that tracked files in `dist/` still match the commit and runs `npm test`.
+3. **Approve.** The publish job waits for the owner. In the workflow run, select **Review deployments** → **production** → **Approve and deploy**. The public site stays on the previous release until the upload succeeds.
+4. **Publish.** A separate runner checks that the commit is still at the tip of `main`, uploads only the committed `dist/` files to Cloudflare Pages and compares the live HTML and JavaScript with the release.
 
-Before merging, review all changes to workflows, dependencies and public files. To retry a failed deployment, the owner can rerun **all jobs** for the latest merged commit. Older commits cannot replace a newer release.
+If a run fails, check the failed step in [Actions](https://github.com/AdamGustavsson/winter-atlas/actions/workflows/pages.yml). For a transient failure on the current commit, the owner can select **Re-run all jobs** and approve production again. If `main` has advanced, use the newer run.
+
+The [workflow](.github/workflows/pages.yml) reads `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` during upload. Store both as **environment secrets** in the `production` environment, which accepts only `main`. Keep credentials out of variables, commits and PRs.
 
 ## License and credits
 
