@@ -202,7 +202,7 @@ function skiers(eye,rx,rz,people,sectors){
  return {edge,step}
 }
 
-export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],people,flight=false,still=false,rider,rate=1}){
+export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],people,flight=false,still=false,rider,rate=1,rail=[]}){
  const {x,y,z}=eye,clear=Math.max(0,y-ground)
  const near=fade(410,clear),alpine=smooth(1300,3570,y)
  const trees=y<2410&&clear<410?treeCover(x,z,canopy,sectors)*near*(1-smooth(1910,2390,y)):0
@@ -217,6 +217,14 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
   if(q>ice){ice=q;icePan=pan(eye,rx,rz,a,c)}
  }
  const {motor,roller,wire,haul,bullwheel}=mechanisms(eye,rx,rz,sectors,high,rate)
+ let rack={gain:0}
+ for(const train of rail){
+  const {x,y,z,pace,tunnel}=train
+  const range=fade(203,dist(eye,x,y,z))
+  const gain=.64*range*pace*(tunnel?.22:1)
+  if(gain>rack.gain)rack={gain,pan:pan(eye,rx,rz,x,z),cutoff:tunnel?680:1200+5400*range,
+   speed:(.55+.45*pace)*(1+.09*(rate-1))}
+ }
  const {edge,step}=still?{edge:{gain:0},step:{gain:0}}:skiers(eye,rx,rz,people,sectors)
  // Leave the sound of the latch clear of skis passing the base.
  // Keep the first-person skier's own edges at full level.
@@ -249,6 +257,6 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
   wind:{gain:windGain,cutoff:1800+10000*open*(1-.72*trees)+3600*rush,speed:.9+.14*alpine+.26*rush},
   spruce:{gain:.45*trees},valley:{gain:.43*valley,pan:bearing*.35,cutoff:2900},
   bell:{gain:.35*valley,pan:bearing},ice:{gain:.62*ice,pan:icePan*.74},
-  drive:motor,rollers:roller,wire,haul,bullwheel,edges:edge,steps:step,brake
+  drive:motor,rollers:roller,wire,haul,bullwheel,rack,edges:edge,steps:step,brake
  }
 }

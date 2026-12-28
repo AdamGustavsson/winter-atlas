@@ -1,3 +1,4 @@
+import {onTrack,railHeight} from './montenversTrack.js'
 import {onTrail} from './mottets.js'
 import {sunAim} from './daylight.js'
 import {localLight} from './shadows.js'
@@ -176,7 +177,6 @@ void main(){
 }`
 const fragment=localLight+`
 uniform sampler2D branch;
-uniform vec4 sightline;
 uniform vec3 mode;
 varying vec3 at;
 varying vec2 st;
@@ -196,16 +196,6 @@ void main(){
  // so gaps in one crown do not cut holes through every tree behind it.
  float rand=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+fade.x*17.);
  if(fade.y>float(DETAIL)+rand||fade.y<=float(DETAIL)-1.+rand)discard;
- #endif
- #if !defined(BAKE) && DETAIL == 0
- // Thin only nearby branches between the lens and the skier, keeping
- // the original forest, its shadows and every other view intact.
- if(sightline.w>0.&&!shadowView&&d<55.){
-  vec3 ray=sightline.xyz-cameraPosition,offset=at-cameraPosition;
-  float t=clamp(dot(offset,ray)/max(.01,dot(ray,ray)),0.,1.);
-  float edge=min(length(offset)-2.4,length(offset-t*ray)-mix(2.1,.95,t));
-  if(edge<rand*.85)discard;
- }
  #endif
  vec3 color;
  #if DETAIL == 2
@@ -297,7 +287,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
  for(let k=0;k<raw.length;k+=3){
   const x=raw[k]/3-6000,z=raw[k+1]/3-8000,h=(raw[k+2]&32767)/20
   const i=Math.floor(x/160),j=Math.floor(z/160),key=i*1000+j
-  if(onTrail(x,z))continue
+  if(onTrail(x,z)||onTrack(x,z))continue
   const y=height(x,z)-.57
   if(last!==key){
    cell={x:i*160+80,z:j*160+80,lo:y,hi:y+h,data:[]}
@@ -321,7 +311,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
   const attr=new T.InstancedInterleavedBuffer(new Float32Array(cap*6),6).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('stem',new T.InterleavedBufferAttribute(attr,4,0))
   geometry.setAttribute('lod',new T.InterleavedBufferAttribute(attr,2,4))
-  const mat=new T.ShaderMaterial({defines:slot===3?{DETAIL:i,SUN_CROWN:1}:{DETAIL:i},side:T.DoubleSide,uniforms:{...extra,sightline:{value:camera.userData.sightline},mode:uniforms.mode,sunMap:uniforms.sunMap,branch:{value:i===2?crown:bough}},vertexShader:vertex,fragmentShader:fragment})
+  const mat=new T.ShaderMaterial({defines:slot===3?{DETAIL:i,SUN_CROWN:1}:{DETAIL:i},side:T.DoubleSide,uniforms:{...extra,mode:uniforms.mode,sunMap:uniforms.sunMap,branch:{value:i===2?crown:bough}},vertexShader:vertex,fragmentShader:fragment})
   const m=new T.Mesh(geometry,mat);m.frustumCulled=false
   if(slot===3)m.layers.set(1)
   scene.add(m)
@@ -371,13 +361,13 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
     for(let i=start;i<end;i+=3){
      const u=stems[i],v=stems[i+1],at=(v*n+u)*4
      const X=sec.x+u*2,Z=sec.z+v*2,Y=(field[at]*256+field[at+1])*.1
-     if(onTrail(X,Z))continue
+     if(onTrail(X,Z)||onTrack(X,Z))continue
      const d2=(X-pos.x)**2+(Y-pos.y)**2+(Z-pos.z)**2
      if(d2>=1740**2)continue
      const hash=variance(X,Z),seed=(hash&65535)/65536
      if(seed>sec.amount)continue
      const h=stems[i+2]/20
-     stem[0]=X;stem[1]=Y-.7;stem[2]=Z;stem[3]=(seed<.12&&Y<1610)?-h:h;stem[4]=seed
+     stem[0]=X;stem[1]=railHeight(X,Z,Y)-.7;stem[2]=Z;stem[3]=(seed<.12&&Y<1610)?-h:h;stem[4]=seed
      if(d2<320**2)insert(3,stem,0,2)
      if(!seen)continue
      const scale=T.MathUtils.clamp(.79+.011*h+((hash>>>16)/65536-.5)*.39,.68,1.3)

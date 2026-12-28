@@ -1,3 +1,4 @@
+import {railFilms,railProfile} from './railway.js'
 import {closeViews,tourForView} from './close.js'
 import {routeDetails,routeNames} from './routeFacts.js'
 import {namedPistes} from './pistes.js'
@@ -50,6 +51,8 @@ const titleCase=['Mont Blanc massif','Mer de Glace','Séracs du Géant','Mont Bl
 const subtitles=['Chamonix · France','Glacier · Montenvers','Géant icefall','Summit · 4,806 m','Valley · 1,035 m','Téléphérique · 3,842 m']
 const mainNames=['Massif','Mer de Glace','Icefall','Mont Blanc','Chamonix','Aiguille du Midi']
 const groups=[
+ ['Mountain railways',[50,52,42,51,53]],
+ ['Mountain huts & restaurants',[40,41,43,44,45,46,47,48,49]],
  ['Snow & ice',[7,2,38,11,22,16]],
  ['Aiguille du Midi',[39,8,9,23,3,10,4,6,24,21]],
  ['Chamonix valley',[1,30,31,32,33,29,0]],
@@ -61,6 +64,7 @@ const groups=[
 const otherTitles={2:'Glacier surface',7:'Beside the séracs',10:'Upper cabin',22:'Mont Blanc summit',23:'Lower cabin',24:'Panoramic Mont Blanc',25:'Crochues – Bérard',26:'Col des Crochues ascent',27:'Col du Belvédère',28:'Belvédère ascent'}
 const captions={7:'Séracs du Géant',8:'Téléphérique · Departure',9:'Chamonix to Plan',10:'Plan to Aiguille du Midi',23:'Chamonix to Plan',24:'Seasonal cabins · Static study',13:'Aiguille du Midi · West face',14:'Aiguille du Midi · West face',19:'Ski tour · Mont Blanc',20:'Ski tour · Mont Blanc'}
 const filmList=[
+ ...railFilms.map(f=>[f.kind,f.title,f.sub,Math.floor(f.duration/60)+':'+String(f.duration%60).padStart(2,'0'),f.stages.length]),
  ['flight','Massif flyover','Chamonix to Mont Blanc','2:15',7],
  ['tram','Aiguille du Midi','Cable car from Chamonix','1:36',7],
  ['tour','Tour des Périades','Brèche Puiseux to Mer de Glace','2:21',10],
@@ -331,7 +335,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   put(b,pair(chapters+' chapters',chapters+' chapitres'),'title')
   // Height of the camera along the film. Generated at build time from
   // samples of each track, so the index can open before any film streams.
-  const path=profiles[kind].map((h,i)=>i+','+h).join(' ')
+  const path=(profiles[kind]??railProfile(railFilms.find(f=>f.kind===kind))).map((h,i)=>i+','+h).join(' ')
   profile.innerHTML='<svg preserveAspectRatio="none" viewBox="0 0 119 35" aria-hidden="true"><polygon points="0,35 '+path+' 119,35"/><polyline points="'+path+'"/></svg>'
  }
  $('films').append(node('p','note','For a flight along a lift, choose it in Pistes and press Fly lift.'))
@@ -344,11 +348,11 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  function locationView(i,j=-1){
   close()
   context=Math.max(0,i);group=j
-  topic=tourForView(j)||([3,4,6,8,9,10,23].includes(j)||j<0&&i===5?'tram':'flight')
+  topic=[41,42,50,52].includes(j)?railFilms[0].kind:j===51||j===53?railFilms[1].kind:tourForView(j)||([3,4,6,8,9,10,23].includes(j)||j<0&&i===5?'tram':'flight')
   put($('placeName'),j>=0?place(j):titleCase[context])
   put($('eyebrow'),j>=0?groupTitle(j):subtitles[context])
   const passon=j===36||j===37||j===38
-  put($('tour').querySelector('span'),passon?'Ski 3rd person':({flight:'Fly over',tram:'Cable car',mulets:'Fly Mulets',tour:'Fly Périades',crochues:'Fly Crochues',belvedere:'Fly Belvédère'})[topic])
+  put($('tour').querySelector('span'),passon?'Ski 3rd person':({montenversTrain:'Follow train',montBlancTram:'Follow tram',flight:'Fly over',tram:'Cable car',mulets:'Fly Mulets',tour:'Fly Périades',crochues:'Fly Crochues',belvedere:'Fly Belvédère'})[topic])
   $('tour').querySelector('small').textContent=passon?'':filmList.find(t=>t[0]===topic)[3]
   for(const b of $('details').querySelectorAll('[data-close]'))b.classList.toggle('on',+b.dataset.close===j)
   updateRoutes()

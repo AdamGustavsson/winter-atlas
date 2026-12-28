@@ -3,7 +3,7 @@ import {localLight} from './shadows.js'
 import * as T from 'three'
 import {dress,eachBuilding,facadeKit} from './facades.js'
 import {layFronts,frontTable,drawSigns,frontKit} from './realFronts.js'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {mountainScene,replacesShell} from './mountainHomes.js'
 
 // Coordinates and wall distances are quantized independently. Each cell has
 // one draw range into the same GPU buffers, including snow overhangs.
@@ -86,19 +86,11 @@ void main(){
    if(p.y>0.){
     float seam=smoothstep(.35,.47,abs(fract(p.x*4.)-.5));
     albedo=vec3(.42,.28,.19)*(.88+.21*texture2D(grain,p/6.).b-.26*seam);
-    // Timber shutters, a mullion and a snow-covered sill.
-    vec2 cell=vec2((fract(p.x/2.5)-.5)*2.5,p.y-1.36);
-    albedo=mix(albedo,vec3(.56,.17,.095),rect(vec2(abs(cell.x)-.72,cell.y),vec2(.16,.55),aa));
-    albedo=mix(albedo,vec3(.84,.78,.68),rect(cell,vec2(.55,.53),aa));
-    albedo=mix(albedo,vec3(.18,.29,.37),rect(cell,vec2(.46,.43),aa));
-    albedo=mix(albedo,vec3(.77,.79,.78),rect(cell,vec2(.03,.46),aa));
-    albedo=mix(albedo,vec3(.91,.95,.98),rect(cell+vec2(0.,.51),vec2(.6,.063),aa));
    }
  }else if(style>=6.){
    albedo=style==6.?vec3(.226,.246,.254):style==7.?vec3(.71,.23,.093):style==8.?vec3(.76,.8,.81):vec3(.14,.28,.35);
  }else{
    bool lift=style==4.,hut=style==5.;
-   bool hotel=all(lessThan(abs(world.xz-vec2(3408.,-4607.)),vec2(13.,17.)));
    vec3 timber=mix(vec3(.25,.135,.077),vec3(.59,.359,.213),r);
    vec3 plaster=mix(vec3(.71,.67,.59),vec3(.92,.887,.80),r);
    if(lift)timber=vec3(.405,.389,.362);
@@ -119,14 +111,9 @@ void main(){
        albedo=vec3(.42,.397,.38)*(.87+.22*hash(floor(course))-.26*step(.91,max(fract(course.x),fract(course.y))));
      }
    }
-   if(hotel){
-     vec2 granite=p*vec2(1.75,3.5);
-     granite.x+=.45*floor(granite.y);
-     albedo=vec3(.59,.536,.494)*(.85+.26*hash(floor(granite))+.12*texture2D(grain,p/9.).b);
-   }
-   vec2 panel=hotel?vec2(2.94,3.31):lift?vec2(2.26,4.7):hut?vec2(2.16,2.95):vec2(2.35+r*1.6,2.88+fract(72.*r)*.64);
+   vec2 panel=lift?vec2(2.26,4.7):hut?vec2(2.16,2.95):vec2(2.35+r*1.6,2.88+fract(72.*r)*.64);
    vec2 tile=floor(p/panel),cell=(fract(p/panel)-.5)*panel;
-   vec2 halfSize=hotel?vec2(.52,.97):lift?vec2(1.,.85):hut?vec2(.57,.60):vec2(.61,.74);
+   vec2 halfSize=lift?vec2(1.,.85):hut?vec2(.57,.60):vec2(.61,.74);
    float windows=p.y>0. && (!hut||p.y<6.) && (!lift||p.y<9.)?1.-smoothstep(.43,1.9,aa):0.;
    if(windows>0.){
      float random=hash(tile+r);
@@ -138,11 +125,7 @@ void main(){
      if(!lift && (!hut||p.y<6.)){
        vec2 shutters=vec2(abs(cell.x)-.927,cell.y);
        vec3 finish=hut?vec3(.57,.131,.054):r<.54?vec3(.33,.145,.09):vec3(.092,.226,.194);
-       if(hotel){
-         shutters=vec2(abs(cell.x)-.836,cell.y);
-         finish=mix(vec3(.59,.091,.045),vec3(.94,.92,.876),step(.74,abs(shutters.y)));
-       }
-       if(hotel||hut||r>.3)albedo=mix(albedo,finish,rect(shutters,hotel?vec2(.21,1.):vec2(.186,.76),aa)*windows);
+       if(hut||r>.3)albedo=mix(albedo,finish,rect(shutters,vec2(.186,.76),aa)*windows);
      }
      albedo=mix(albedo,frame,windows*rect(cell,halfSize+.076,aa));
      albedo=mix(albedo,glass,windows*pane);
@@ -151,7 +134,7 @@ void main(){
      albedo=mix(albedo,frame,trim*windows);
      albedo=mix(albedo,vec3(.91,.967,1.),rect(cell-vec2(0.,halfSize.y+.05),vec2(halfSize.x+.142,.069),aa)*windows);
    }
-   if(!lift && !hut && !hotel && r>.44 && p.y>1.){
+   if(!lift && !hut && r>.44 && p.y>1.){
     float rail=smoothstep(.08,.14,fract(p.x*5.))*(1.-smoothstep(.19,.28,fract(p.x*5.)));
     float band=rect(vec2(0.,cell.y-.54),vec2(1.,.51),aa);
     float slat=rect(vec2(0.,cell.y-.12),vec2(1.,.056),aa);
@@ -166,50 +149,6 @@ void main(){
  // Alpha marks light of its own, which the night leaves alone.
  gl_FragColor=vec4(c,1.-(1.-${sunUp})*clamp(1.6*dot(glow,vec3(.4)),0.,1.));
 }`
-
-// Architectural details are illustrative. Site locations and exterior
-// envelopes come from the BD TOPO polygons and the IGN elevation grids.
-function landmarks(scene,mat) {
- const shapes=[]
- function beam(a,b,w,m){
-  const A=new T.Vector3(...a),B=new T.Vector3(...b),dir=B.clone().sub(A)
-  const g=new T.BoxGeometry(w,dir.length(),w).toNonIndexed()
-  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize()))
-  g.translate(...A.lerp(B,.5).toArray());append(g,m)
- }
- function block(x,y,z,w,h,d,m,rot=0){
-  const g=new T.BoxGeometry(w,h,d).toNonIndexed()
-  g.rotateY(rot);g.translate(x,y,z);append(g,m)
- }
- function append(g,m){
-  const p=g.attributes.position
-  const attr=new Float32Array(p.count*3)
-  for(let i=0;i<p.count;i++){
-   p.setXYZ(i,p.getX(i)*4,p.getY(i)*6,p.getZ(i)*4)
-   attr[3*i+2]=m*256+51
-  }
-  g.setAttribute('surface',new T.BufferAttribute(attr,3));shapes.push(g)
- }
- function rail(a,b){
-  const n=Math.ceil(Math.hypot(a[0]-b[0],a[2]-b[2])/2.3)
-  for(let j=0;j<=n;j++){
-   const p=a.map((v,k)=>v+(b[k]-v)*j/n)
-   beam(p,[p[0],p[1]+1.08,p[2]],.075,6)
-  }
-  for(const h of [.48,1.07])beam([a[0],a[1]+h,a[2]],[b[0],b[1]+h,b[2]],.064,6)
- }
- // Grands Mulets balcony and outcrop braces
- const hut=(x,y,z)=>[-563.1+.914*x-.406*z,y,3020.6+.406*x+.914*z]
- block(-563.1,3039.2,3020.6,7.8,14.4,19.5,3,-.418)
- for(let s of [-1,1]){
-  const a=hut(4.95*s,3049.35,0)
-  block(...a,1.95,.26,19.5,6,-.418)
-  rail(hut(5.85*s,3049.45,-9.6),hut(5.85*s,3049.45,9.6))
-  for(let i=-9;i<10;i+=3)beam(hut(4*s,3047.7,i),hut(5.7*s,3049.35,i),.14,6)
- }
- const mesh=new T.Mesh(mergeGeometries(shapes),mat)
- mesh.frustumCulled=false;mesh.layers.enable(1);scene.add(mesh)
-}
 
 // Each façade and its roof share a building seed. Share the roof envelopes
 // with the ride cameras so they clear the town buildings as well as the trees.
@@ -249,7 +188,7 @@ export function ridgeShelters(vertices,shells,ground){
  for(const shell of shells){
   const {a,b,x,z,top}=shell
   if(top<3500||Math.hypot(x-1220,z-2002)>16)continue
-  let eave=Infinity,high=-Infinity,scale=1
+  let eave=Infinity,high=-Infinity
   const footing=new Map(),key=i=>vertices[i]*65536+vertices[i+2]
   // Each pair of wall triangles starts with its two upper corners.
   // Sample the intervening snow too, so no gap opens under a long wall.
@@ -257,14 +196,6 @@ export function ridgeShelters(vertices,shells,ground){
    const j=i+6,X=vertices[i]/4,Z=vertices[i+2]/4
    const dx=vertices[j]/4-X,dz=vertices[j+2]/4-Z
    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)*4))
-   // Fit whole windows to each face, including split gable ends.
-   if(vertices[i+3]===0){
-    let end=i+36
-    while(end<b&&vertices[end+5]>>8===0&&vertices[end+3]>0)end+=36
-    const width=vertices[end-36+6+3]
-    scale=20*Math.max(1,Math.round(width/20))/Math.max(width,1)
-   }
-   for(let v=i;v<i+36;v+=6)vertices[v+3]=Math.round(vertices[v+3]*scale)
    eave=Math.min(eave,vertices[i+1],vertices[j+1])
    let low=Infinity
    for(let k=0;k<=n;k++){
@@ -276,6 +207,7 @@ export function ridgeShelters(vertices,shells,ground){
   if(!Number.isFinite(eave))continue
   // 17 sixths of a metre from the level floor to the eaves.
   const floor=Math.round(high*6),shift=floor+17-eave
+  shell.ridgeFloor=floor/6
   shell.top+=shift/6
   taken.add(a)
   for(let i=a;i<b;i+=6){
@@ -290,10 +222,9 @@ export function ridgeShelters(vertices,shells,ground){
 }
 export function structures(scene,camera,uniforms,buf,cells,extra,shells,ground) {
  const vertices=new Int16Array(buf)
- // The Montenvers hotel keeps its own granite front.
  const real=layFronts(vertices,ground)
  const shelters=ridgeShelters(vertices,shells,ground)
- dress(vertices,o=>shelters.has(o.a)||real.taken.has(o.a)||Math.abs(o.x-3408)<13&&Math.abs(o.z+4607)<17)
+ dress(vertices,o=>shelters.has(o.a)||real.taken.has(o.a)||replacesShell(o.x,o.z))
  const stream=new T.InterleavedBuffer(vertices,6)
  // Restore the original buildings when the detailed station is evicted.
  let signature='',removed=[]
@@ -332,13 +263,14 @@ export function structures(scene,camera,uniforms,buf,cells,extra,shells,ground) 
   const m=new T.Mesh(g,mat);m.frustumCulled=false;m.layers.enable(1);scene.add(m)
   return {m,box}
  })
- landmarks(scene,mat)
+ const mountains=mountainScene(scene,camera,uniforms,extra,vertices,shells,ground)
  const extras=new T.BufferGeometry()
  extras.setAttribute('position',new T.BufferAttribute(real.position,3))
  extras.setAttribute('surface',new T.BufferAttribute(real.surface,3))
  const fittings=new T.Mesh(extras,mat);fittings.frustumCulled=false;fittings.layers.enable(1);scene.add(fittings)
  const centre=new T.Vector3(-250,1050,-3150)
  return (frustum,areas)=>{
+  mountains()
   stations(areas)
   // Railings are thinner than a pixel from the far side of the valley.
   fittings.visible=camera.position.distanceTo(centre)<2600

@@ -9,6 +9,12 @@ Data
 are available under the Open Database License 1.0.
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
+The mapping also informed the second Lac Blanc hut and tramway stops.
+Railway alignments and Nid d’Aigle refuge outline © IGN, BD TOPO,
+Licence Ouverte 2.0. Routes and structures simplified for the illustration.
+https://geoservices.ign.fr/bdtopo
+https://www.montenverstrain.com/en/the-train-in-numbers/
+https://www.tramwaydumontblanc.fr/plan-de-la-ligne/
 
 Lift and piste lines, building footprints and some pylon locations come from
 the OpenStreetMap API. The six downloadable area pairs are relative to this file.

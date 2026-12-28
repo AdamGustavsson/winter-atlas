@@ -71,6 +71,10 @@ Use `/` to find a view, lift, piste, ski route or film. Searches ignore accents.
 
 The language picker follows the browser's preferred supported language (English or French) by default. An explicit selection is saved locally. Names, links and camera positions stay unchanged when switching. Expand a route profile to scrub its elevation, distance, ascent and descent. The grades and notes describe historical itineraries. The diagrams measure the illustrated lines. See [route notes](dist/routes.md).
 
+## Mountain railways
+
+Choose **Explore → Mountain railways** or open either journey in **Flights**. The red train runs from Chamonix to Montenvers. The Tramway du Mont-Blanc enters the map below Motivon and stops at Bellevue in winter. Its camera continues along the empty track to Nid d’Aigle. See [railway views, footage and survey notes](RAILWAYS.md) for links, chapters and limitations.
+
 ## Spatial sound
 
 Press `M` or tap the speaker to listen. Use the slider to adjust volume. With the speaker focused, Down opens the slider and Escape closes it. The atlas remembers a nonzero level but always opens muted. Audio loads only after activation. Pause a flight or leave the tab to fade and suspend playback.
@@ -105,6 +109,8 @@ Terrain detail varies with distance. Each vertex keeps its survey coordinates an
 The Italian side beyond French LiDAR coverage uses Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). [TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)](https://doi.org/10.13127/tinitaly/1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data were reprojected, resampled and blended into the existing 8 m grid. The renderer interpolates the 800 m tile errors from lod.bin to increase tessellation on distant ridges.
 
 House decoration lives in `facades.js` and is illustrative. Eight skins cover larch chalets, Savoyard houses, belle époque fronts, granite, apartment blocks, shops, mazots and contemporary timber. The town picks a skin from each building's size, height and surroundings and avoids repeating the last one chosen on the same 45 m plot. Piste chalets use their map position and size. Wall coordinates are rewritten once at load so every wall holds whole bays and storeys, and the skin travels in spare bits of the existing style value. Nearby windows trace an imaginary room behind the glass. Roofs shed snow on their sunny side.
+
+Open **Explore → Mountain huts & restaurants** for ten close-ups of buildings along the ski routes. [Mountain buildings and visual references](MOUNTAIN-HOMES.md) covers the 39 site models, the Montenvers railway approach, source footage and clearance checks.
 
 `townFronts.js` describes 98 individual buildings on Rue du Docteur Paccard, Place Balmat, Rue Joseph Vallot, Avenue Michel Croz, Rue des Moulins, Rue du Lyret and in Chamonix Sud. Each row is matched to its surveyed footprint. Colours, stonework, shutters, ground floors and balcony types were drawn from scratch after looking at street photographs on Wikimedia Commons. No photograph is used as a texture. Rows marked `~`, including most of Chamonix Sud, interpret the neighbourhood because no clear photograph was found. Signs are plain lettering and painted murals are left out. Window counts, storey heights and balcony positions are estimated from the wall size. `realFronts.js` counts storeys from the street surface and adds balconies, awnings, arcades and signs as one mesh. Street lines and place names are © OpenStreetMap contributors (ODbL). Views: `#rue-du-docteur-paccard`, `#place-balmat`, `#rue-des-moulins` and `#chamonix-sud`.
 
