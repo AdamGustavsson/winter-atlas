@@ -550,6 +550,14 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   }
   return {yaw,drop}
  }
+ // On steep ground plant both tails along the contour, within reach
+ // of the skier even when the approach cuts across a rock step.
+ function rackAt(x,z,yaw){
+  const dx=height(x+.5,z)-height(x-.5,z),dz=height(x,z+.5)-height(x,z-.5)
+  if(Math.abs(Math.cos(yaw)*dx-Math.sin(yaw)*dz)<.7)return yaw
+  const a=Math.atan2(dx,dz)
+  return Math.cos(a-yaw)<0?a+Math.PI:a
+ }
  const d=new V()
  // Is the mountain between this person and the sun?
  function sunlit(x,y,z){
@@ -738,8 +746,12 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    o.yaw=base+delta*turning
    // Give each person their own timing. Keep the parked kit in a fixed
    // compass direction while they turn to face the view.
+   if(one.rack?.next!==next||one.rack.rev!==revision){
+    one.rack={next,rev:revision,yaw:rackAt(o.x,o.z,seat?.yaw??next.view??(from+.5*wrap(to-from)))}
+   }
    o.pause={wait,remaining:all-wait,part,from:s.kind,to:next.kind,seed:one.k,gathered:wait-(2-one.k)*s.gap,
-    rack:seat?.yaw??next.view??(from+.5*wrap(to-from)),seat:o.rest&&!!seat}
+    rack:one.rack.yaw,seat:o.rest&&!!seat}
+   o.pause.sideOfRack=Math.cos((wait<all*.5?from:to)-o.pause.rack)<0?-1:1
    if(turning>0&&turning<1&&Math.abs(delta)>.14)o.pause.pivot={base,delta,turning}
    if(next.kind==='rope'&&all-wait<1.6)o.pause.line={stretch:next,d:0}
    if(s.kind==='rope'&&wait<1.6)o.pause.line={stretch:s,d:s.L}

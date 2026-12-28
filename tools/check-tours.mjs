@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {kickTurn,wrap,STANCE} from '../kickturn.js'
-import {tourPose,pivotStep} from '../motion.js'
+import {tourPose,pivotStep,gearCue} from '../motion.js'
 import {outing} from '../outing.js'
 import {tourers,puiseux} from '../tourers.js'
 import {looks,skier} from '../skier.js'
@@ -310,6 +310,27 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
  assert(parked.distanceTo(at('ski-1'))<.001&&Math.abs(at('ski1').y)<.001)
  pose(99.9,change(99.9))
  assert(Math.abs(at('ski-1').y)<.001&&at('hips').y>.85)
+ // Measure both bones on the rendered sleeve. The first and last
+ // thirds are straight, outside the rounded cloth at the elbow.
+ const checkArm=(k,t,holding)=>{
+  const mesh=model.parts['arm'+k].geometry.attributes.position
+  const centre=row=>new T.Vector3().fromBufferAttribute(mesh,row*21)
+   .lerp(new T.Vector3().fromBufferAttribute(mesh,row*21+10),.5)
+  const upper=centre(0).distanceTo(centre(10))*1.5
+  const lower=centre(20).distanceTo(centre(30))*1.5
+  assert(Math.abs(upper-.59*.52)<.001&&Math.abs(lower-.59*.48)<.001,'arm length at '+t)
+  if(holding){
+   const palm=at('hand'+k).applyMatrix4(model.parts['ski'+k].matrix.clone().invert())
+   assert(Math.hypot(palm.x,palm.y)<.055&&Math.abs(palm.z)<.72,'lost grip at '+t)
+  }
+ }
+ for(const [from,to,rack] of [['skin','rope',2.6],['boot','ski',-1.42]]){
+  for(const start of [true,false])for(let i=0;i<=55;i++){
+   const time=i/5,t=start?time:100-time
+   pose(t,tourPose({kind:'change',pause:{from,to,part:11,seed:1,wait:t,remaining:100-t,rack}}),{woman:start})
+   for(const k of [-1,1])checkArm(k,t,gearCue(time,k).reach===1)
+  }
+ }
  // Neither foot swivels under load while the party turns to face the view.
  for(const delta of [-2.9,-1.2,.3,1.8,3.1]){
   const last={}
