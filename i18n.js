@@ -1,7 +1,8 @@
 // English labels are also the source strings. Names and survey identifiers
 // stay intact, and formatted labels can provide a whole phrase per language.
 const fr={
- 'Rack railway':'Train à crémaillère','Mountain railways':'Trains à crémaillère','Chamonix to Montenvers':'De Chamonix au Montenvers',
+ 'Railway':'Chemin de fer','Les Houches to Vallorcine':'Des Houches à Vallorcine',
+ 'Rack railway':'Train à crémaillère','Mountain railways':'Trains de montagne','Chamonix to Montenvers':'De Chamonix au Montenvers',
  'Follow train':'Suivre le train','Follow tram':'Suivre le tramway','Towards Motivon':'Vers Motivon',
  'Winter train to Bellevue · Fly on to Nid d’Aigle':'Train vers Bellevue · Survol jusqu’au Nid d’Aigle',
  'Upper line · Aerial view':'Ligne supérieure · Survol','Bellevue · Winter terminus':'Bellevue · Terminus hivernal',

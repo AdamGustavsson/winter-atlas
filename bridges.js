@@ -85,6 +85,7 @@ export function bridges(scene,u,extra,height){
  const material=outdoorMaterial(u,extra)
  const parts=[],steel=0x536069,stone=0x939597,snow=0xf0f6ff,road=0xa4aab0
  for(const [x,z,X,Z,w,survey,rail] of spans){
+  if(rail)continue // The valley train now owns the full bridge deck and rails.
   const len=Math.hypot(X-x,Z-z),a=(X-x)/len,b=(Z-z)/len
   const mx=(x+X)/2,mz=(z+Z)/2,L=Math.max(9.8,len/2),W=w/2+.56
   const ground=(s,t)=>height(mx+a*s-b*t,mz+b*s+a*t)
@@ -111,7 +112,6 @@ export function bridges(scene,u,extra,height){
    box(0,.58,edge,2*L,.07,.07,steel)
    const posts=Math.ceil(L*2/1.9)
    for(let i=0;i<=posts;i++)box(L*(2*i/posts-1),.59,edge,.09,1,.09,steel)
-   if(rail)box(0,.07,side*.5,2*L,.14,.09,steel)
    box(side*(L-.75),-4.25,0,1.35,7.5,2*W-.35,stone)
    const run=6,drop=Math.max(.2,top-ground(side*(L+run),0)+.18)
    box(side*(L+run/2),-.32-drop/2,0,run,.64,2*W-.25,road,-side*drop)

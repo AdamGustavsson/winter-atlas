@@ -224,7 +224,15 @@ export function structures(scene,camera,uniforms,buf,cells,extra,shells,ground) 
  const vertices=new Int16Array(buf)
  const real=layFronts(vertices,ground)
  const shelters=ridgeShelters(vertices,shells,ground)
- dress(vertices,o=>shelters.has(o.a)||real.taken.has(o.a)||replacesShell(o.x,o.z))
+ dress(vertices,o=>{
+  // The two long Chamonix platform roofs are outside the ordinary
+  // house size range. Replace them with the continuous railway canopy.
+  if(o.x===116.25&&o.z===-3258.375||o.x===128&&o.z===-3251.625){
+   vertices.fill(0,o.a,o.b)
+   return true
+  }
+  return shelters.has(o.a)||real.taken.has(o.a)||replacesShell(o.x,o.z)
+ })
  const stream=new T.InterleavedBuffer(vertices,6)
  // Restore the original buildings when the detailed station is evicted.
  let signature='',removed=[]

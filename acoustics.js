@@ -222,8 +222,8 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
   const {x,y,z,pace,tunnel}=train
   const range=fade(203,dist(eye,x,y,z))
   const gain=.64*range*pace*(tunnel?.22:1)
-  if(gain>rack.gain)rack={gain,pan:pan(eye,rx,rz,x,z),cutoff:tunnel?680:1200+5400*range,
-   speed:(.55+.45*pace)*(1+.09*(rate-1))}
+  if(gain>rack.gain)rack={gain,pan:pan(eye,rx,rz,x,z),cutoff:tunnel?680:train.valley?950+2600*range:1200+5400*range,
+   speed:(train.valley?1.32:1)*(.55+.45*pace)*(1+.09*(rate-1))}
  }
  const {edge,step}=still?{edge:{gain:0},step:{gain:0}}:skiers(eye,rx,rz,people,sectors)
  // Leave the sound of the latch clear of skis passing the base.

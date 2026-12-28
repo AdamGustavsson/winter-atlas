@@ -1,3 +1,5 @@
+import {stations} from './express.js'
+import {expressPlatform} from './expressModels.js'
 import {drawing,stone,snow,planks,iron,wood,granite,slate,cream,white,umber} from './architecture.js'
 import {tracks,bellevueWinter} from './montenversTrack.js'
 const sides=[-1,1],half=Math.PI/2
@@ -6,7 +8,8 @@ const sleeper=0x594638,steel=0x919493,ballast=0x605852
 const stops=[
  [[156,'CHAMONIX • MONTENVERS',1],[1432,'LES PLANARDS',-1]],
  [[680,'MOTIVON',-1],[3798,'COL DE VOZA',-1],[bellevueWinter,'BELLEVUE',-1],
-  [5197,'BELLEVUE',-1],[6770,'MONT LACHAT',1],[8326,'NID D’AIGLE',1]]
+  [5197,'BELLEVUE',-1],[6770,'MONT LACHAT',1],[8326,'NID D’AIGLE',1]],
+ stations
 ]
 // End the cleared bed just beyond the nose of the stopped tram. A shallow
 // wind-scoured layer covers sleepers first, leaving most rail heads visible.
@@ -98,6 +101,7 @@ function arch(b,at,d0,d1){
 export function railSections(){
  const sections=[]
  for(const [index,{points,sample,length}] of tracks.entries()){
+  const valley=index===2
   for(let start=0;start<points.length-1;start+=32){
    const end=Math.min(start+32,points.length-1),origin=points[(start+end)>>1]
    const {x,y,z}=origin
@@ -108,8 +112,8 @@ export function railSections(){
     const at=(d,h,l)=>loc(sample(d),h,l)
     for(let i=start;i<end;i++){
      const p=points[i],q=points[i+1],bridge=p.type===1,tunnel=p.type===-1
-     const gallery=p.type===-2||index&&p.d>8072&&p.d<8172
-     const snowy=index&&!tunnel&&!gallery&&q.d>bellevueWinter+19
+     const gallery=p.type===-2||index===1&&p.d>8072&&p.d<8172
+     const snowy=index===1&&!tunnel&&!gallery&&q.d>bellevueWinter+19
      const span=(h,l,H,L,col,kind=0,lod=0)=>b.quad(loc(p,h,l),loc(q,h,l),loc(q,H,L),loc(p,H,L),col,kind,lod)
      span(0,-1.84,0,1.84,ballast)
      if(snowy){
@@ -130,7 +134,7 @@ export function railSections(){
       }
      }
      if(bridge)span(-.71,-1.84,-.71,1.84,slate)
-     for(const k of [-.5,0,.5]){
+     for(const k of valley?[-.5,.5]:[-.5,0,.5]){
       const r=k?.043:.079
       span(.18,k-r,.18,k+r,k?steel:0x88705c,0,1)
       span(.18,k-r,.057,k-r,iron,0,1)
@@ -159,6 +163,15 @@ export function railSections(){
        })
       }
      }
+     if(valley){
+      // The French valley line collects power from a side conductor.
+      // Keep that conductor opposite the boarding edge at platforms.
+      const k=-(stations.find(([d])=>Math.abs(p.d-d)<37)?.[2]??1)
+      span(.32,k*.99,.32,k*1.14,steel,0,1)
+      span(.32,k*1.09,.16,k*1.09,iron,0,1)
+      for(const f of [.25,.75])b.box(...at(p.d+f*(q.d-p.d),.13,k*1.06),.16,.25,.16,slate,0,2)
+      continue
+     }
      if(!index&&p.d>5240)continue
      b.beam(loc(p,4.49,0),loc(q,4.49,0),.038,iron,1)
      if(!tunnel&&!gallery&&i%5===0){
@@ -178,10 +191,10 @@ export function railSections(){
      for(let j=0;j<n;j++)if(near(lo+step*j))arch(b,at,lo+step*j,lo+step*(j+1))
     }
     for(const [d,name,k] of stops[index])if(near(d)){
-     b.at(...at(d,0,0),sample(d).a,()=>platform(b,name,k))
+     b.at(...at(d,0,0),sample(d).a,()=>valley?expressPlatform(b,name,k):platform(b,name,k))
     }
     // Snow-covered stone stair to the terrace beyond the buffer stop.
-    if(index&&near(8326)){
+    if(index===1&&near(8326)){
      const route=[[-5306.1,2412.29,4395.1],[-5305.9,2412.81,4399.6],
       [-5300.1,2413.69,4407],[-5297.8,2414.04,4415.5],[-5295,2414.31,4420.2]]
      for(let i=1;i<route.length;i++){
@@ -198,7 +211,7 @@ export function railSections(){
       })
      }
     }
-    for(const d of index?[length-2]:[2,length-2])if(near(d)){
+    if(!valley)for(const d of index?[length-2]:[2,length-2])if(near(d)){
      b.at(...at(d,0,0),sample(d).a,()=>{
       b.box(0,.91,0,.29,.26,2.18,0xb12e1e)
       for(const s of sides)b.box(0,.44,s*.53,.18,.88,.18,iron)

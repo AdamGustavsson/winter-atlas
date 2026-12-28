@@ -1,5 +1,6 @@
-// Two centre lines from IGN BD TOPO. Distances are horizontal metres.
+// Centre lines from IGN BD TOPO. Distances are horizontal metres.
 // Each record is [east, elevation, south, structure on the following span].
+import {stations} from './express.js'
 import lines from './railLines.json' with {type:'json'}
 const {hypot,min,max,floor}=Math
 function path(rows){
@@ -27,31 +28,30 @@ export const tracks=lines.map(path)
 // Along-track metres at the winter platform, shared by train, stop and snow.
 export const bellevueWinter=4925
 
-// A sparse grid of 32 m squares in one existing texture array layer.
-// The first 32 rows map cell to page. Duplicate the last sample on both
-// edges so the GPU can filter across page boundaries in a single lookup.
-const sheet=new Uint8Array(1024*1024*4)
+// A sparse 1 m terrain grid. Layer zero starts with a 512 × 640
+// directory of 32 m cells packed into 320 rows. Each resident page
+// stores its tile indices and layer, with a duplicated edge for filtering.
+export const railLayers=3
+const sheet=new Uint8Array(1024*1024*4*railLayers)
 let pages=0
-function cell(x,z){
- if(x>=0&&x<3584&&z>=-4864&&z< -2944)return ((x>>5)+((z+4864)>>5)*112)*4
- if(x>=-11328&&x< -5184&&z>=1664&&z<4544)return (7000+((x+11328)>>5)+((z-1664)>>5)*192)*4
- return -1
-}
 function page(x,z,create){
- const k=cell(x,z)
- if(k<0)return -1
+ const col=(x+11328)>>5,row=(z+15872)>>5
+ if(col<0||col>=512||row<0||row>=640)return -1
+ const k=(col+row*512)*4
  if(!sheet[k]){
   if(!create)return -1
-  if(pages>=930)throw Error('Rail survey exceeds texture page limit')
-  sheet[k]=1+pages%31;sheet[k+1]=floor(pages/31);pages++
+  const tile=310+pages++  // reserve ten tile rows for the directory
+  if(tile>=961*railLayers)throw Error('Rail survey exceeds texture page limit')
+  sheet[k]=1+tile%31;sheet[k+1]=floor(tile/31)%31;sheet[k+2]=floor(tile/961)
  }
- return 4*((sheet[k]-1)*33+(32+sheet[k+1]*33)*1024+(x&31)+(z&31)*1024)
+ return 4*((sheet[k]-1)*33+(sheet[k+1]*33+sheet[k+2]*1024)*1024+(x&31)+(z&31)*1024)
 }
 function bake(){
- const nearest=new Float32Array(1024*1024).fill(1e6)
- for(const {points} of tracks){
+ const nearest=new Float32Array(sheet.length/4).fill(1e6)
+ for(const [line,{points}] of tracks.entries()){
   for(let i=1;i<points.length;i++){
    const p=points[i-1],q=points[i],dx=q.x-p.x,dz=q.z-p.z,len=q.d-p.d
+   const platform=line===2&&stations.some(([d])=>Math.abs(p.d-d)<37)
    const middle=p.type===-1&&points[i-2]?.type===-1&&q.type===-1
    for(let z=floor(min(p.z,q.z))-11;z<=max(p.z,q.z)+11;z++){
     for(let x=floor(min(p.x,q.x))-11;x<=max(p.x,q.x)+11;x++){
@@ -62,23 +62,22 @@ function bake(){
      if(k<0||nearest[k/4]<=dist)continue
      nearest[k/4]=dist
      const h=Math.round((p.y+(q.y-p.y)*along-.36)*10)
-     const weight=min(1,max(0,(9-Math.sqrt(dist))/5.8))
+     // Keep a full bilinear sample of valid heights beyond the fade.
+     const weight=min(1,max(0,(9-Math.sqrt(dist))/(platform?3.5:5.8)))
      sheet[k]=h>>8;sheet[k+1]=h&255
      sheet[k+2]=middle||p.type===1?0:Math.round(255*weight*weight*(3-2*weight))
-     sheet[k+3]=!middle&&dist<(p.type===1?98:31)?255:0
+     sheet[k+3]=!middle&&dist<(platform?121:p.type===1?98:31)?255:0
     }
    }
   }
  }
- for(const [x0,z0,w,n] of [[0,-4864,112,60],[-11328,1664,192,90]]){
-  for(let x=x0;x<x0+w*32;x+=32)for(let z=z0;z<z0+n*32;z+=32){
+ for(let x=-11328;x<5056;x+=32)for(let z=-15872;z<4608;z+=32){
    const k=page(x,z)
    if(k<0)continue
    for(let j=0;j<=32;j++)for(const [u,v] of [[32,j],[j,32]]){
     const src=page(x+u,z+v)
     if(src>=0)sheet.copyWithin(k+4*(u+v*1024),src,src+4)
    }
-  }
  }
  return sheet
 }
@@ -98,14 +97,13 @@ export function railHeight(x,z,h){
 }
 export const railShader=`
 float railway(vec2 p,float h){
- vec2 a=p.x<0.?p-vec2(-11328.,1664.):p-vec2(0.,-4864.);
- vec2 size=p.x<0.?vec2(192.,90.):vec2(112.,60.);
- if(any(lessThan(a,vec2(0.)))||any(greaterThanEqual(a,size*32.)))return h;
+ vec2 a=p+vec2(11328.,15872.);
+ if(any(lessThan(a,vec2(0.)))||any(greaterThanEqual(a,vec2(16384.,20480.))))return h;
  ivec2 ij=ivec2(a/32.);
- int k=ij.x+ij.y*int(size.x)+(p.x<0.?7000:0);
- vec2 tile=round(texelFetch(materials,ivec3(k%1024,k/1024,20),0).rg*255.);
+ int k=ij.x+ij.y*512;
+ vec3 tile=round(texelFetch(materials,ivec3(k%1024,k/1024,20),0).rgb*255.);
  if(tile.x<.5)return h;
- vec2 uv=tile*33.+vec2(-33.,32.)+mod(a,32.)+.5;
- vec3 bed=textureLod(materials,vec3(uv/1024.,20.),0.).rgb;
+ vec2 uv=tile.xy*33.+vec2(-33.,0.)+mod(a,32.)+.5;
+ vec3 bed=textureLod(materials,vec3(uv/1024.,20.+tile.z),0.).rgb;
  return mix(h,dot(bed.rg,vec2(6528.,25.5)),bed.b);
 }`

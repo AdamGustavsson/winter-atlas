@@ -73,7 +73,7 @@ The language picker follows the browser's preferred supported language (English 
 
 ## Mountain railways
 
-Choose **Explore → Mountain railways** or open either journey in **Flights**. The red train runs from Chamonix to Montenvers. The Tramway du Mont-Blanc enters the map below Motivon and stops at Bellevue in winter. Its camera continues along the empty track to Nid d’Aigle. See [railway views, footage and survey notes](RAILWAYS.md) for links, chapters and limitations.
+Choose **Explore → Mountain railways** or open any of the three journeys in **Flights**. The [Mont-Blanc Express](https://mont-blanc-winter-atlas.pages.dev/#mont-blanc-express-flight) stops at 14 stations from Les Houches through Chamonix to Vallorcine. The red train runs from Chamonix to Montenvers. The Tramway du Mont-Blanc enters the map below Motivon and stops at Bellevue in winter. Its camera continues along the empty track to Nid d’Aigle. See [railway views, footage and survey notes](RAILWAYS.md) for links, chapters and limitations.
 
 ## Spatial sound
 
