@@ -78,6 +78,10 @@ export function localHeight(s,x,z){
  const base=lerp(lerp(h(q),h(q+4),i%1),lerp(h(q+4*n),h(q+4*n+4),i%1),j%1)*.1
  return hotelHeight(x,z,base)
 }
+export function localLane(s,x,z){
+ const {field,n}=s.data,k=4*(Math.round((z-s.z)*.5)*n+Math.round((x-s.x)*.5))+3
+ return smooth(field[k]/255,.14,.29)
+}
 function load(key){
  const worker=new Worker('ski/decode.js?v=arg2',{type:'module'})
  let timer
@@ -272,7 +276,7 @@ export function inspection(l,h,above){
  }
  return best
 }
-export function skiValley({scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still}){
+export function skiValley({scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still,snow}){
  const sectors=regions.map(([key,x,z,w])=>({key,x,z,w,amount:0,stamp:0,retry:0}))
  let active=null,index=-1,generation=0,highlight=false,mode='map',selected,focusTime=0
  const ui=$('skiUI'),panel=$('skiTools'),label=$('areaTitle'),status=$('skiStatus'),list=$('liftSelect')
@@ -342,8 +346,7 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  function lane(x,z){
   const s=sectors.find(s=>s.amount>0&&inside(s,x,z)>4)
   if(!s)return 0
-  const {field,n}=s.data,k=4*(Math.round((z-s.z)*.5)*n+Math.round((x-s.x)*.5))+3
-  return smooth(field[k]/255,.14,.29)*s.amount
+  return localLane(s,x,z)*s.amount
  }
  // Top of any roof or tree within r metres.
  const solid=(x,z,r)=>sectors.find(s=>s.data&&inside(s,x,z)>4)?.above?.(x,z,r)??-Infinity
@@ -450,7 +453,7 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
   if(!run||!active?.data)return
   const h=(x,z)=>localHeight(active,x,z)
   active.fenced??=fenced(active.above,active.scene.edges,h)
-  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew)
+  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above})
   // Every other ride is a woman's. Who goes first is left to chance.
   // The skis are drawn from the men's or the women's range.
   path.view=view;path.woman=woman=!woman;path.skis=drawSkis(woman)
@@ -697,5 +700,11 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  $('closeArea').onclick=()=>{clear();focus(null,'');draw()}
  list.onchange=()=>selected.parts?selectPiste(list.value):selectLift(+list.value)
  show.onclick=()=>overlay(!highlight)
- return {sectors,height,lane,solid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
+ function skiSolid(x,z,r){
+  const area=sectors.find(s=>s.data&&inside(s,x,z)>4)
+  if(!area)return -Infinity
+  area.fenced??=fenced(area.above,area.scene.edges,(a,b)=>localHeight(area,a,b))
+  return area.fenced(x,z,r)
+ }
+ return {sectors,height,lane,solid,skiSolid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
 }

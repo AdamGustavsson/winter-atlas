@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {launch,airPose} from '../airs.js'
+import {trailAirs} from '../trailAirs.js'
 import {freeRun} from '../freeride.js'
 import {skier} from '../skier.js'
 import {landscape} from '../acoustics.js'
@@ -13,7 +14,33 @@ assert.equal(launch(0,0,0,13,(x,z)=>roll(2.4)(x,z)-(z>5&&z<6?11:0),open),null)
 for(const obstacle of [7,16,21]){
  assert.equal(jump(2.4,0,(x,z)=>Math.abs(z-obstacle)<.4?3000:-Infinity),null)
 }
-assert.equal(jump(.5).trick,'straight')
+assert.equal(jump(.5).trick,'grab')
+assert.equal(jump(.5,1).trick,'tweak')
+for(const [v,expected] of [[8.99,'straight'],[9,'tweak'],[10,'grab'],[11,'360'],[12,'backflip']]){
+ const j=launch(0,0,0,v,roll(2.4),open)
+ assert.equal(j.trick,expected)
+}
+assert.equal(launch(0,0,0,8.9,roll(5),open).trick,'straight')
+// Sample angular speed through two drops. Leave at least a tenth of a
+// second for ski alignment without stopping the rotation high in the air.
+for(const axis of ['spin','flip']){
+ let previous=Infinity
+ for(const drop of [2.4,5]){
+  const j=jump(drop,axis==='spin'?1:0)
+  const angle=t=>Math.abs(airPose(j,t)[axis])
+  let max=0
+  for(let i=1;i<j.duration*240;i++){
+   const rate=(angle(i/240)-angle((i-1)/240))*240
+   assert(rate>=-1e-8)
+   max=Math.max(max,rate)
+  }
+  assert(max<previous&&max<2*Math.PI*1.1)
+  assert(angle(j.duration-.23)<Math.PI*1.98)
+  assert(Math.abs(angle(j.duration-.1)-Math.PI*2)<1e-8)
+  previous=max
+  console.log(axis,{drop:j.drop,duration:j.duration,peakDegrees:max*180/Math.PI})
+ }
+}
 assert.equal(jump(2.4).trick,'backflip')
 assert.equal(jump(2.4,1).trick,'360')
 assert(jump(5).drop>9.6&&jump(5).drop<=10)
@@ -63,7 +90,7 @@ for(const seq of [0,1]){
   for(const part of Object.values(rig.parts))assert(part.matrixWorld.elements.every(Number.isFinite))
   return {r,hip:pos('hips').y-snow(0,z),head:pos('head').y-snow(0,z)}
  }
- const load=frame(-.18),pop=frame(0),apex=frame(j.duration/2)
+ const load=frame(-.18),pop=frame(0),apex=frame(j.duration/2-.08)
  assert(pop.hip-load.hip>.21)
  assert.equal(apex.head<apex.hip,j.trick==='backflip')
  if(seq)assert(new T.Vector3(0,0,1).transformDirection(rig.parts.ski1.matrixWorld).z<-.9)
@@ -96,3 +123,50 @@ for(const seq of [0,1]){
  assert(lowest>-.01)
  console.log(j.trick,{extension:pop.hip-load.hip,absorption:contact.hip-deep.hip,lowest})
 }
+
+// Check the glove against the opposite ski on both sides and through
+// the helmet camera. The other hand and pole remain free for balance.
+for(const seq of [0,2,1,3]){
+ const j=jump(.5,seq),k=j.sign
+ const figure=skier({scene:new T.Scene(),u,extra:{},air:'',snow:roll(.5)})
+ const pose=airPose(j,j.duration*.5)
+ for(const own of [false,true]){
+  const z=j.speed*j.duration*.5
+  figure.update({own,x:0,z,yaw:0,gaze:0,dip:.24,lean:0,skid:0,speed:j.speed,tuck:0,air:pose},new T.Vector3(0,pose.y+1.5,z),1,0)
+  figure.group.updateMatrixWorld(true)
+  const ski=figure.parts['ski'+k].matrixWorld
+  if(j.trick==='grab'){
+   const hand=figure.parts[(own?'grip':'hand')+(-k)].matrixWorld
+   const local=new T.Vector3().setFromMatrixPosition(hand).applyMatrix4(ski.clone().invert())
+   assert(Math.abs(local.x+k*.08)<.035&&Math.abs(local.y-.04)<.04&&Math.abs(local.z-.34)<.04,local.toArray())
+  }else{
+   assert(k*new T.Vector3(0,0,1).transformDirection(ski).x>.6)
+  }
+ }
+ const ready=airPose(j,j.duration*.9)
+ assert(!ready.grab&&!ready.tweak&&ready.reach>.6)
+}
+
+// A shelf above ungroomed snow. One launch goes down and away,
+// the other comes back up. A wall under the bank cancels the pair.
+for(const side of [1,-1]){
+ const snow=(x,z)=>2000-.015*z-.35*Math.min(1.7,Math.max(0,side*x-3))
+ const lane=x=>+(Math.abs(x)<3)
+ const plan=(speed,solid)=>{
+  const xs=Array(180).fill(0),zs=xs.map((_,i)=>i*speed/10)
+  return trailAirs(xs,zs,165,snow,solid,lane)
+ }
+ const pair=plan(13,open)
+ assert.deepEqual(pair.map(j=>j.edge),['off','on'])
+ assert(pair[0].drop>0&&pair[1].drop<0)
+ assert.equal(plan(8.99,open).length,0)
+ assert.equal(plan(13,x=>side*x>3?3000:-Infinity).length,0)
+}
+const bank=(x,z)=>2000-.19*z-.35*Math.max(0,Math.min(x-2,1.8))
+const free=freeRun({x:0,z:0,yaw:0},bank,open,bank,x=>+(Math.abs(x)<2))
+const edges=new Set()
+for(let i=0;i<60*14;i++){
+ const {air}=free(1/60,{}).rider
+ if(air?.airborne)edges.add(air.edge)
+}
+assert.deepEqual([...edges],['off','on'])

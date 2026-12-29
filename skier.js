@@ -471,6 +471,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   lamp.value=light;const model=print.show(r.skis)
   // A tour crosses hidden crevasses on the level of the snow around them.
   const jump=r.air,flying=jump?.airborne,ready=jump?.ready||0
+  const grab=jump?.grab||0,tweak=jump?.tweak||0
   const surface=r.deck==null?(x,z)=>snow(x,z,eye):(x,z)=>Math.max(r.deck,snow(x,z,eye))
   const bed=surface(r.x,r.z)
   // In flight the running surfaces follow the skis, independent of the
@@ -583,12 +584,12 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   const camber=Math.atan(cross*normal.y)*moving
   const incline=clamp(lean-.58*camber,-.92,.92)
   const counter=clamp(camber*.42+bank*.16,-.32,.32)*moving*(1-tuck)
-  const face=yaw+counter+clamp(turn(r.gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
+  const face=yaw+counter-.36*tweak+.46*grab+clamp(turn(r.gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
   const D=v(Math.sin(face),0,Math.cos(face)),E=v(Math.cos(face),0,-Math.sin(face))
   // Retract at edge change, then reach out with the new outside ski.
   // Hinge at the hip in the snow frame, keeping the shins against the cuffs.
   const compress=.067*flex*(1-ready)+.084*release+.073*brake
-  const bendKnees=jump?.compression||0
+  const bendKnees=(jump?.compression||0)+.07*Math.abs(grab)
   const legLength=.77-.044*moving-.026*pressure-.14*tuck-compress-bendKnees
   const setback=.12+.085*moving+.033*pressure+.12*tuck+.88*compress+.65*bendKnees
   const hip=sum([U,blend(0,.93+.016*drop,.89+.02*drop,.95,.47)+.063*quiet-.105*load+.007*breath*stand],
@@ -620,9 +621,11 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
     +(jump ? .42*jump.load-.46*jump.extend+.52*jump.tuck+.53*jump.fold:0)
     +.54*load-.43*quiet+.66*brace+.09*sit+.014*breath*stand
   const spine=sum([sum([U,Math.cos(lean*.22)],[L,-Math.sin(lean*.22)]),.84],[D,bend],[normal,.36*glide],[U,-.36*glide]).normalize()
+  if(grab)spine.addScaledVector(U,-.42*Math.abs(grab)).normalize()
   if(sideReach)spine.addScaledVector(acrossRack,.22*sideOfRack*sideReach).normalize()
   if(lower)spine.lerp(sum([U],[F,-.31+.092*drop],[L,.054*weight]).normalize(),lower).normalize()
   const neck=sum([hip],[spine,.5],[D,-.02]),chest=sum([E,Math.cos(lean*.13)],[U,Math.sin(lean*.13)],[D,-.24*swing+.13*lower]).normalize()
+  if(grab)chest.addScaledVector(U,.48*grab).normalize()
   if(dipToSki)chest.addScaledVector(U,-3*Math.sign(binding)*dipToSki).normalize()
   // Keep the parked binding placement through gear changes. Blend into
   // edge contact as a touring or free skier starts moving.
@@ -674,6 +677,19 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
     const hold=planeHeight(r.x+L.x*side+F.x*toe,r.z+L.z*side+F.z*toe,25/64,snowAt)
     foot.lerp(sum([L,side],[F,toe-.157-.07*air],[U,hold-ground-.05+.1*air]),wall)
     along.lerp(sum([F],[U,.26]).normalize(),wall).normalize()
+   }
+   if(tweak){
+    // Pivot both skis together. Stagger the boots and let the existing
+    // knee solver take up the twist while the shoulders counter-rotate.
+    foot.applyAxisAngle(U,.85*tweak).addScaledVector(F,k*.105*tweak)
+    along.applyAxisAngle(U,.85*tweak)
+    foot.y+=.115*Math.max(0,k*tweak)
+    edge+=.32*tweak
+   }
+   if(k*grab>0){
+    foot.addScaledVector(U,.21*k*grab).addScaledVector(L,.04*grab)
+    along.applyAxisAngle(L,-.41*k*grab)
+    edge-=.27*grab
    }
    const lat=v().crossVectors(U,along).normalize(),up=v().crossVectors(along,lat),roll=sum([up,Math.cos(edge)],[lat,-Math.sin(edge)])
    const patch=patches[k],{position,uv}=patch.geometry.attributes
@@ -922,6 +938,18 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
      grip.lerp(target.addScaledVector(toward,.045),handlingSki)
      pole.lerp(axis,handlingSki).normalize()
     }
+   }
+   if(k*grab<0){
+    // Reach across to the inside edge of the opposite ski, ahead of
+    // the toe piece. Trail the pole through the gap between the boots.
+    const {foot,along,up,lat}=stance[-k],hold=-k*grab
+    const target=sum([foot],[along,.34],[lat,k*(model.waist/2000+.027)],[up,.04])
+    grip.lerp(target,hold)
+    pole.lerp(sum([along],[L,-k*.35],[U,-.43]).normalize(),hold).normalize()
+    fore.lerp(sum([U,-1],[L,-k*.55],[F,.28]).normalize(),hold).normalize()
+   }else if(grab||tweak){
+    grip.addScaledVector(B,k*(.22*Math.abs(grab)+.17*Math.abs(tweak)))
+     .addScaledVector(U,.18*Math.abs(grab)+.14*k*tweak)
    }
    const own=(q?'gripPole':'pole')+k
    let stick=grip,shaft=pole

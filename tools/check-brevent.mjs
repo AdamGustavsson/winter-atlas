@@ -52,7 +52,7 @@ for(const {ids:[id],pieces} of routes){
   }
   assert(jumps>0,'Every member gets air on '+id)
  }
- assert.deepEqual(tricks,new Set(['straight','360','backflip']))
+ assert.deepEqual(tricks,new Set(['straight','grab','tweak','360','backflip']))
  assert.deepEqual(trip.chapters.map(c=>c[1]).filter(k=>k!=='rest'),id===9?['ski','rope','ski']:['ski','boot','ski'])
  if(id===10){
   const length=({points})=>points.slice(1).reduce((sum,[x,z],i)=>sum+Math.hypot(x-points[i][0],z-points[i][1]),0)

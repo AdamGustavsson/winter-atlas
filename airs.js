@@ -8,16 +8,29 @@ const lerp=(a,b,t)=>a+(b-a)*t
 const gravity=9.81,limit=10
 const altitude=(jump,t)=>jump.y+t*(jump.vy-.5*gravity*t)
 
+// Horizontal speed at the lip, airtime and room to bring the skis
+// back underneath are independent requirements, even on a big drop.
+function trickFor(speed,duration,peak,sequence,edge){
+ if(!edge&&speed>=12&&duration>=1.03&&peak>1.25&&sequence%2===0)return 'backflip'
+ if(!edge&&speed>=11&&duration>=.9&&peak>.93)return '360'
+ if(speed>=10&&duration>=.74&&peak>.78&&sequence%2===0)return 'grab'
+ if(speed>=9&&duration>=.64&&peak>.6)return 'tweak'
+ return 'straight'
+}
+
 // Find the first intersection of a ballistic arc with the snow. Look for
 // convexity, not absolute steepness: a planar black run isn't a kicker.
-export function launch(x,z,yaw,speed,snow,solid,sequence=0){
+export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
  if(speed<7||speed>30)return null
  const X=sin(yaw),Z=cos(yaw)
  const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
  const y=bed(0),grade=(bed(-2.5)-y)/2.5
  const relief=y-bed(4)-4*grade
- if(!(relief>.32&&grade>-.38&&grade<.75&&bed(-6)>y-1.6))return null
- const pop=3.45+.65*smooth(relief,.32,1.8)
+ if(!(grade>-.38&&grade<.75&&bed(-6)>y-1.6))return null
+ if(edge){
+  if(speed<9||abs(grade)>.36)return null
+ }else if(relief<=.2)return null
+ const pop=edge==='on'?4.3:edge==='off'?3.3:3.1+.35*smooth(relief,.2,.4)+.65*smooth(relief,.32,1.8)
  const vy=pop-speed*grade
  // Sample the shoulders of the lip as well as the centre line.
  if(abs(bed(0,.5)-bed(0,-.5))>.62||solid(x,z,1)>y+.45)return null
@@ -29,7 +42,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0){
   const d=i*.25,t=d/speed,floor=bed(d),gap=altitude(jump,t)-floor
   if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>2.25||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
   if(gap<=0){
-   if(t<.55||peak<.46)return null
+   if(t<(edge ? .39 : .55)||peak<(edge ? .32 : .46))return null
    let a=t-.25/speed,b=t
    for(let j=0;j<12;j++){
     const m=(a+b)/2
@@ -39,7 +52,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0){
    const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
    const landing=(bed(end-1)-bed(end+1))/2
    const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
-   if(!(drop>=0&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
+   if(!(drop>=(edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
    // Need room to absorb the landing on both skis and glide out of it.
    let last=bed(end)
    for(let j=0;j<=16;j++){
@@ -48,14 +61,24 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0){
        solid(x+r*X,z+r*Z,1)>h+.45)return null
     last=h
    }
-   const trick=duration>=1.03&&peak>1.25&&sequence%2===0?'backflip':
-    duration>=.85&&peak>.93?'360':'straight'
-   return {...jump,drop,landing,impact,duration,peak,trick,sign:sequence%4<2?1:-1}
+   const trick=trickFor(speed,duration,peak,sequence,edge)
+   return {...jump,edge,drop,landing,impact,duration,peak,trick,sign:sequence%4<2?1:-1}
   }
   if(y-floor>limit)return null
   peak=max(peak,gap)
  }
  return null
+}
+
+// Integrate angular velocity, with a short ramp as the skis release,
+// a steady compact phase and a longer opening to spot the landing.
+// Use the actual time aloft. Even on a cliff the skier completes one turn.
+function rotation(t,duration){
+ const release=.1,open=.2,end=duration-.11
+ t=min(t,end)
+ const progress=t<release?t*t/(2*release):t-release/2
+ const opening=max(0,t-end+open)
+ return 2*PI*(progress-opening*opening/(2*open))/(end-(release+open)/2)
 }
 
 // A short loading phase and an explosive extension against the lip.
@@ -78,23 +101,47 @@ export function airPose(j,t){
  const sink=absorb(0,.115),fold=absorb(.032,.15),hands=absorb(.064,.16)
  const rebound=absorb(.27,.16)
  const compression=.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
- const angle=2*PI*smooth(u,.035,.965)
- return {airborne,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ // Pull the ski to the glove or swing the tails across the fall line.
+ // Let go and square up before extending for contact.
+ const hold=smooth(u,.1,.4)*(1-smooth(u,.57,.84))
+ const grab=j.trick==='grab'?j.sign*hold:0
+ const tweak=j.trick==='tweak'?j.sign*hold:0
+ const angle=airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration):0
+ return {airborne,edge:j.edge,grab,tweak,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,spin:airborne&&j.trick==='360'?angle*j.sign:0,
   flip:airborne&&j.trick==='backflip'?-angle:0}
 }
 
+// Cross a genuine groomed boundary. The ungroomed snow must be lower
+// beside the trail, even when both the trail and the landing run downhill.
+export function crossEdge(x,z,yaw,speed,snow,solid,lane,sequence,side){
+ const edge=lane(x,z)>.5?'off':'on'
+ const dir=edge==='off'?side:-side
+ const X=sin(yaw),Z=cos(yaw)
+ const inside=(d,w)=>lane(x+X*d+Z*w,z+Z*d-X*w)>.5
+ if(inside(0,dir*3)||!inside(0,-dir*3))return null
+ if(snow(x-Z*dir*2,z+X*dir*2)-snow(x+Z*dir*2,z-X*dir*2)<.22)return null
+ const j=launch(x,z,yaw,speed,snow,solid,sequence,edge)
+ if(!j)return null
+ const end=j.duration*speed
+ if([-.3,0,1.5].some(d=>inside(end+d,0)!==(edge==='on')))return null
+ return {...j,side}
+}
+
 // Look a little to either side of the current line. Only commit to a
 // feature after checking the whole flight, then check again at the lip.
-export function seekAir(x,z,yaw,speed,snow,solid,sequence){
+export function seekAir(x,z,yaw,speed,snow,solid,sequence,lane,returnSide=0){
  let best=null,score=0
- for(const angle of [0,.08,-.08,.16,-.16]){
+ const angles=returnSide?[.14,.18,.21,.24,.28,.32,.38,.45].map(a=>a*returnSide):[0,.08,-.08,.16,-.16]
+ for(const angle of angles){
   const dir=yaw+angle,X=sin(dir),Z=cos(dir)
-  for(let d=.59*speed;d<1.17*speed;d+=.85){
-   const jump=launch(x+d*X,z+d*Z,dir,speed,snow,solid,sequence)
-   if(!jump)continue
-   const value=jump.duration+.18*min(2,jump.relief)-1.4*abs(angle)-.02*d
+  for(let d=(returnSide?1.12:.59)*speed;d<(returnSide?1.85:1.17)*speed;d+=.85){
+   const u=x+d*X,v=z+d*Z,side=Math.sign(angle)
+   const edge=lane&&side&&speed>=9&&crossEdge(u,v,dir,speed,snow,solid,lane,sequence,side)
+   const jump=edge||(!returnSide&&launch(u,v,dir,speed,snow,solid,sequence))
+   if(!jump||returnSide&&jump.edge!=='on')continue
+   const value=jump.duration+(edge ? .55 : .18*min(2,jump.relief))-1.4*abs(angle)-.02*d
    if(value<=score)continue
    let clear=true
    for(let r=0;r<d;r+=.6){

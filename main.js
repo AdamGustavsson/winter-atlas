@@ -1029,7 +1029,7 @@ bridges(scene,u,lighting.extra,height)
 trains=railway(scene,camera,u,lighting.extra)
 vehicles=motorway(scene,camera,u,lighting.extra)
 const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
-resorts=skiValley({scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
+resorts=skiValley({snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
  focus(view,hash,direct,lightPreset=0){
    rememberView(hash)
    if(!view){go(0);return}
@@ -1895,7 +1895,7 @@ function place(request=true){
  if(sx!==undefined){
   const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
   anchor={x:sx,z:sz,yaw}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,air:flight.air?.(progress),elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
@@ -1962,7 +1962,7 @@ $('#centerLook').onclick=centerLook
 $('#freeToggle').onclick=()=>{
  if(manual)return leaveRun()
  if(!anchor)return
- manual={advance:freeRun(anchor,height,resorts.solid,(x,z)=>crowd.snow(x,z,{x,z})),playing,rate,elapsed:0}
+ manual={advance:freeRun(anchor,height,resorts.skiSolid,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane),playing,rate,elapsed:0}
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }

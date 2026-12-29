@@ -276,9 +276,13 @@ Choose **Free skiing** to leave the line at the current position. The skier star
 
 On open, non-glacier off-piste descents, the three riders look for nearby rolls and drops. Try [Pente de l’Hôtel](https://mont-blanc-winter-atlas.pages.dev/#follow-pente-de-l-hotel) in third person. In **Free skiing**, glide straight at speed to line up a nearby lip. Turning or braking cancels the approach. Once airborne the skier holds the line until touchdown. First person follows the rotation unless the device requests reduced motion.
 
-The simulation samples the snow along the flight and checks the landing and runout. Both the vertical drop from the lip and the sampled gap below the flight path are limited to 10 m. Small airs stay straight. Longer flights can include a 360 or backflip. Watch the knees load and extend on the lip, then flex more deeply on harder landings.
+The simulation samples the snow along the flight and checks the landing and runout. Both the vertical drop from the lip and the sampled gap below the flight path are limited to 10 m. Watch the knees load and extend on the lip, then flex more deeply on harder landings.
 
-Run `node tools/check-airs.mjs` for the flight, pop and impact checks and `node tools/check-brevent.mjs` to check ski clearance on the two Le Brévent routes. Run `node tools/check-freeride.mjs` to check movement, steering, braking and obstacle handling. The terrain and collision model are illustrative.
+Tricks depend on horizontal speed at takeoff, airtime and clearance. The simulation starts allowing tweaks at 9 m/s, cross-body grabs at 10 m/s, 360s at 11 m/s and backflips at 12 m/s. Slower airs stay straight. For a grab the rider pulls one ski up to the opposite glove, then lets go before landing. Longer drops spread one full rotation over the available airtime, leaving 0.11 s to align the skis before touchdown.
+
+On shallow groomed traverses, the followed rider can pop off a low bank, carve alongside the trail and jump back up onto it. Try La Louve in Balme around 16–20 seconds. Guided playback checks both jumps and the connecting turn before leaving the piste. In **Free skiing**, the rider looks for a return after landing. The available line and speed determine whether the return works. Turning or braking takes priority.
+
+Run `node tools/check-airs.mjs` for the flight, grab, rotation, impact and bank checks and `node tools/check-brevent.mjs` to check ski clearance on the two Le Brévent routes. Run `node tools/check-freeride.mjs` to check movement, steering, braking and obstacle handling and `node tools/check-ski.mjs` for piste playback in both cameras. The terrain and collision model are illustrative.
 
 ## Midi winter ridge
 
