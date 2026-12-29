@@ -270,7 +270,7 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
   const {own,x,z}=rider,walking=rider.tour&&rider.tour.kind!=='ski',speed=walking?0:rider.speed,turn=limit(Math.abs(rider.lean)*1.75),slide=limit(rider.skid)
   const direction=own?0:pan(eye,rx,rz,x,z)
   const kind=rider.tour?.kind
-  if(!still&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
+  if(!still&&!rider.air?.airborne&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
    const reach=own?1:.76*fade(40,Math.hypot(x-eye.x,z-eye.z))
    // A walking boot lands at π/2 and every half-cycle thereafter.
    // In free skiing both tips touch at 19% of the push animation.
@@ -286,9 +286,9 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
    const pulse=.35+.65*Math.abs(Math.cos(rider.tour.phase||0)),gain=(own?.62:.5)*rider.tour.go*pulse
    if(gain>step.gain){step.gain=gain;step.pan=direction;step.speed=.86;step.cutoff=8200}
   }
-  const moving=walking?0:smooth(.15,4,speed),pace=smooth(2,26,speed)
+  const moving=walking||rider.air?.airborne?0:smooth(.15,4,speed),pace=smooth(2,26,speed)
   rush=(own?1:.85)*smooth(0,28,speed)
-  const carve=(own?1:.75)*moving*(.39+.22*pace+.27*turn)*(1-.77*slide)
+  const carve=(own?1:.75)*moving*(.39+.22*pace+.27*turn+.27*(rider.air?.sink||0))*(1-.77*slide)
   if(carve>edge.gain){
    edge.gain=carve;edge.pan=direction;edge.speed=.83+.27*pace+.07*turn
    edge.cutoff=5400+5600*pace+4100*turn

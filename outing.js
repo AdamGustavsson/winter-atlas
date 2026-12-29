@@ -38,8 +38,8 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
   const cut=!at||t<.1||t<last||t-last>1.5,dt=cut?0:t-last,to=(a,b,time)=>cut?b:a+(b-a)*(1-exp(-dt/time)),round=(a,b,time)=>cut?b:a+wrap(b-a)*(1-exp(-dt/time))
   last=t
   const kind=o.rest?o.night?'night':'rest':o.kind,ski=kind==='ski',ground=height(o.x,o.z)
-  const deck=bridge(o,height)
-  const floor=deck??ground,turning=o.kick?.turning||0
+  const deck=bridge(o,height),air=o.air
+  const floor=air?.y??deck??(air?lerp(ground,snow(o.x,o.z,o),air.ready):ground),turning=o.kick?.turning||0
   // At a rock step the route direction can differ sharply from the
   // fall line. Use a short baseline on foot and a steadier one on rope.
   const rappel=kind==='rope'||!!o.pause?.line,walking=kind==='boot'||kind==='stand'||kind==='change',probe=rappel?3:1.6
@@ -73,9 +73,9 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    }
    gaze=rappel&&!at?.rider?.tour?.line?want:round(gaze,want,ski?.55:o.kick||wall||rappel?.5:1.3)
    const work=kind==='change'?changeover(tour).work:0
-   const eyeY=kind==='change'?1.64-.48*work:ski?1.62-.3*o.tuck-.2*S(Math.abs(o.lean),.2,.8)-.15*o.skid:1.64-.73*sit
+   const eyeY=kind==='change'?1.64-.48*work:ski?1.62-.3*o.tuck*(1-(air?.ready||0))-.2*S(Math.abs(o.lean),.2,.8)-.15*o.skid:1.64-.73*sit
    eyes=to(eyes,eyeY,ski||sit||kind==='change'?.29:.8);lift=to(lift,floor,ski?.12:.25)
-   const y=max(lift,floor-.13)+eyes+(kind==='skin'?.014*cos(2*o.phase)*o.go:kind==='boot'?.023*cos(2*o.phase)*o.go:rappel?.035*cos(2*o.phase):0)
+   const y=lerp(max(lift,floor-.13),floor,air?.ready||0)+eyes-(air?.compression||0)+(kind==='skin'?.014*cos(2*o.phase)*o.go:kind==='boot'?.023*cos(2*o.phase)*o.go:rappel?.035*cos(2*o.phase):0)
    const r=ski?12+speed:9,ahead=atan2(height(o.x+sin(gaze)*r,o.z+cos(gaze)*r)+1.1-y,r)
    // Down at the skis while they come round.
    elevation=to(elevation,rappel?-.37:wall?lerp(clamp(ahead,-.6,.32)-.2,.03,wall):kind==='change'?-.54-.69*work:o.rest?-.05:lerp(clamp(ahead,-.6,.32)-(ski||kind==='stand'?.1:.2),-.92,turning),kind==='change'?.34:o.kick?.5:1.1)
@@ -86,10 +86,10 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    shot=[x,y,z,x+c*sin(gaze),y+25*sin(elevation),z+c*cos(gaze)]
   }else{
    // Aim at where the skier is over a second or so, to ride out the steps.
-   let x=o.x,y=ground,z=o.z,n=1
-   for(const k of [-.6,-.3,.3,.6]){trip.at(max(0,t+k),p);if(p.stretch&&hypot(p.x-o.x,p.z-o.z)<14){x+=p.x;z+=p.z;y+=height(p.x,p.z);n++}}
+   let x=o.x,y=air?.y??ground,z=o.z,n=1
+   for(const k of [-.6,-.3,.3,.6]){trip.at(max(0,t+k),p);if(p.stretch&&hypot(p.x-o.x,p.z-o.z)<14){x+=p.x;z+=p.z;y+=p.air?.y??height(p.x,p.z);n++}}
    x/=n;y/=n;z/=n
-   lift=to(lift,max(y,floor)+(kind==='change'?.75:.95-.49*sit),ski?.25:.6);y=lift
+   lift=to(lift,max(y,floor)+(kind==='change'?.75:.95-.49*sit),ski?.25:.6);y=lift-(air?.compression||0)*.35
    // At rest the camera draws back behind the skier, low, so that the group
    // stands in front of the view they are looking at.
    const vista=o.view!==undefined
@@ -156,7 +156,7 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
   }
   // The skier measures dip down from horizontal, as on piste.
   at={kind,activity:kind==='boot'?o.stretch.activity:null,shot,roll,dark:o.dark,hour:o.hour,
-   rider:{x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
+   rider:{air,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
   return at
  }
  return {frame,get view(){return view},set view(next){

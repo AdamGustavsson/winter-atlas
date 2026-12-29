@@ -1962,7 +1962,7 @@ $('#centerLook').onclick=centerLook
 $('#freeToggle').onclick=()=>{
  if(manual)return leaveRun()
  if(!anchor)return
- manual={advance:freeRun(anchor,height,resorts.solid),playing,rate,elapsed:0}
+ manual={advance:freeRun(anchor,height,resorts.solid,(x,z)=>crowd.snow(x,z,{x,z})),playing,rate,elapsed:0}
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }
@@ -1976,7 +1976,7 @@ function skiStep(dt){
  state=run.state;roll=-run.rider.roll
  if(!povView()){
   // Follow the same free skier, lifting the camera over terrain and obstacles.
-  const y=height(x,z)+1.05,back=7+pace*.18
+  const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,back=7+pace*.18
   let rise=3
   for(const f of [.25,.5,.75,1]){
    const u=x-Math.sin(yaw)*back*f,v=z-Math.cos(yaw)*back*f

@@ -274,7 +274,11 @@ Start with **Ski 3rd person** or **Ski 1st person** on a tour or piste. Use the 
 
 Choose **Free skiing** to leave the line at the current position. The skier starts from rest and faces downhill if the tour was climbing. Use A/D to turn, W to push and S or Space to brake. Arrow keys and the on-screen buttons work too. **Back to route** or Escape restores the original position, playback speed and pause state. Free skiing is unavailable during the abseil and hut blackout.
 
-Run `node tools/check-freeride.mjs` to check movement, steering, braking and obstacle handling. The terrain and collision model are illustrative.
+On open, non-glacier off-piste descents, the three riders look for nearby rolls and drops. Try [Pente de l’Hôtel](https://mont-blanc-winter-atlas.pages.dev/#follow-pente-de-l-hotel) in third person. In **Free skiing**, glide straight at speed to line up a nearby lip. Turning or braking cancels the approach. Once airborne the skier holds the line until touchdown. First person follows the rotation unless the device requests reduced motion.
+
+The simulation samples the snow along the flight and checks the landing and runout. Both the vertical drop from the lip and the sampled gap below the flight path are limited to 10 m. Small airs stay straight. Longer flights can include a 360 or backflip. Watch the knees load and extend on the lip, then flex more deeply on harder landings.
+
+Run `node tools/check-airs.mjs` for the flight, pop and impact checks and `node tools/check-brevent.mjs` to check ski clearance on the two Le Brévent routes. Run `node tools/check-freeride.mjs` to check movement, steering, braking and obstacle handling. The terrain and collision model are illustrative.
 
 ## Midi winter ridge
 

@@ -1,0 +1,171 @@
+// Distances in metres, speed along the horizontal track in m/s.
+const {sin,cos,abs,min,max,exp,PI}=Math
+const smooth=(x,a,b)=>{
+ const t=max(0,min(1,(x-a)/(b-a)))
+ return t*t*(3-2*t)
+}
+const lerp=(a,b,t)=>a+(b-a)*t
+const gravity=9.81,limit=10
+const altitude=(jump,t)=>jump.y+t*(jump.vy-.5*gravity*t)
+
+// Find the first intersection of a ballistic arc with the snow. Look for
+// convexity, not absolute steepness: a planar black run isn't a kicker.
+export function launch(x,z,yaw,speed,snow,solid,sequence=0){
+ if(speed<7||speed>30)return null
+ const X=sin(yaw),Z=cos(yaw)
+ const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
+ const y=bed(0),grade=(bed(-2.5)-y)/2.5
+ const relief=y-bed(4)-4*grade
+ if(!(relief>.32&&grade>-.38&&grade<.75&&bed(-6)>y-1.6))return null
+ const pop=3.45+.65*smooth(relief,.32,1.8)
+ const vy=pop-speed*grade
+ // Sample the shoulders of the lip as well as the centre line.
+ if(abs(bed(0,.5)-bed(0,-.5))>.62||solid(x,z,1)>y+.45)return null
+ const jump={x,z,y,yaw,speed,vy,grade,relief}
+ let peak=0
+ // Bound both the terrain drop and the space under the skis, even over
+ // a hollow that rises again before landing. Reject obstructed arcs.
+ for(let i=1;i<=180;i++){
+  const d=i*.25,t=d/speed,floor=bed(d),gap=altitude(jump,t)-floor
+  if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>2.25||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
+  if(gap<=0){
+   if(t<.55||peak<.46)return null
+   let a=t-.25/speed,b=t
+   for(let j=0;j<12;j++){
+    const m=(a+b)/2
+    if(altitude(jump,m)>bed(m*speed))a=m
+    else b=m
+   }
+   const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
+   const landing=(bed(end-1)-bed(end+1))/2
+   const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
+   if(!(drop>=0&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
+   // Need room to absorb the landing on both skis and glide out of it.
+   let last=bed(end)
+   for(let j=0;j<=16;j++){
+    const r=end+j*.5,h=bed(r)
+    if(!(abs(h-last)<.56&&abs(bed(r,.5)-bed(r,-.5))<.64)||
+       solid(x+r*X,z+r*Z,1)>h+.45)return null
+    last=h
+   }
+   const trick=duration>=1.03&&peak>1.25&&sequence%2===0?'backflip':
+    duration>=.85&&peak>.93?'360':'straight'
+   return {...jump,drop,landing,impact,duration,peak,trick,sign:sequence%4<2?1:-1}
+  }
+  if(y-floor>limit)return null
+  peak=max(peak,gap)
+ }
+ return null
+}
+
+// A short loading phase and an explosive extension against the lip.
+// On touchdown a damped response starts at speed, reaches maximum flex
+// about 120 ms later and unloads slowly. Torso and hands follow the legs.
+export function airPose(j,t){
+ if(!j||t<-.52||t>j.duration+.96)return null
+ const u=max(0,min(1,t/j.duration)),after=t-j.duration
+ const ready=smooth(t,-.52,-.2)*(1-smooth(after,.37,.96))
+ const load=smooth(t,-.5,-.18)*(1-smooth(t,-.18,0))
+ const extend=smooth(t,-.18,0)*(1-smooth(u,0,.26))
+ const reach=smooth(u,.66,.97)*(1-smooth(after,0,.18))
+ const tuck=smooth(u,.06,.36)*(1-smooth(u,.6,.94))
+ const airborne=t>=0&&after<0
+ const strength=.48+.52*smooth(j.impact,2,8)
+ const absorb=(delay,period)=>{
+  const v=max(0,after-delay)/period
+  return strength*v*exp(1-v)*(1-smooth(after,.64,.96))
+ }
+ const sink=absorb(0,.115),fold=absorb(.032,.15),hands=absorb(.064,.16)
+ const rebound=absorb(.27,.16)
+ const compression=.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
+ const angle=2*PI*smooth(u,.035,.965)
+ return {airborne,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+  y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
+  trick:j.trick,spin:airborne&&j.trick==='360'?angle*j.sign:0,
+  flip:airborne&&j.trick==='backflip'?-angle:0}
+}
+
+// Look a little to either side of the current line. Only commit to a
+// feature after checking the whole flight, then check again at the lip.
+export function seekAir(x,z,yaw,speed,snow,solid,sequence){
+ let best=null,score=0
+ for(const angle of [0,.08,-.08,.16,-.16]){
+  const dir=yaw+angle,X=sin(dir),Z=cos(dir)
+  for(let d=.59*speed;d<1.17*speed;d+=.85){
+   const jump=launch(x+d*X,z+d*Z,dir,speed,snow,solid,sequence)
+   if(!jump)continue
+   const value=jump.duration+.18*min(2,jump.relief)-1.4*abs(angle)-.02*d
+   if(value<=score)continue
+   let clear=true
+   for(let r=0;r<d;r+=.6){
+    const a=x+r*X,b=z+r*Z,h=snow(a,b)
+    if(solid(a,b,.8)>h+.45||abs(h-snow(a+.6*X,b+.6*Z))>.75){clear=false;break}
+   }
+   if(clear){best=jump;score=value}
+  }
+ }
+ return best
+}
+
+// Blend the existing turns onto a straight takeoff and back out again.
+// All samples use the trip clock, including after a seek or camera change.
+const approach=1.45
+function line(j,t,p){
+ const weight=smooth(t,-approach,-.12)*(1-smooth(t-j.duration,.12,approach))
+ p.x=lerp(p.x,j.x+sin(j.yaw)*t*j.speed,weight)
+ p.z=lerp(p.z,j.z+cos(j.yaw)*t*j.speed,weight)
+ return p
+}
+export function rideAir(jumps,time,p,track){
+ const j=jumps?.find(j=>time>=j.time-approach&&time<=j.time+j.duration+approach)
+ if(!j)return
+ const t=time-j.time
+ line(j,t,p)
+ const a=line(j,t-.05,track(time-.05)),b=line(j,t+.05,track(time+.05))
+ const yaw=Math.atan2(b.x-a.x,b.z-a.z)
+ const offset=Math.atan2(sin(yaw-p.yaw),cos(yaw-p.yaw))
+ p.yaw+=offset*smooth(t,-approach,-.25)*(1-smooth(t-j.duration,.25,approach))
+ p.air=airPose(j,t)
+ p.lean*=1-smooth(t,-.85,-.13)*(1-smooth(t-j.duration,.2,1.1))
+}
+
+export function planAirs(time,track,height,snow,solid,sequence){
+ const jumps=[]
+ function fits(j){
+  for(let t=-approach;t<j.duration+approach;t+=.05){
+   const p=track(j.time+t),{x,z}=p
+   line(j,t,p)
+   if(!p.open||Math.hypot(p.x-x,p.z-z)>min(3.8,p.wide+1))return false
+   if(t>0&&t<j.duration)continue
+   const h=height(p.x,p.z)
+   if(solid(p.x,p.z,1)>h+.45||abs(height(x,z)-h)>1.3)return false
+  }
+  return true
+ }
+ for(let at=4;at<time-5;at+=.18){
+  const p=track(at)
+  if(!p.open||p.d<32||p.left<50)continue
+  const a=track(at-.45),b=track(at+.65)
+  const speed=Math.hypot(b.x-a.x,b.z-a.z)/1.1
+  if(speed<7||speed>24)continue
+  const yaw=Math.atan2(b.x-a.x,b.z-a.z),X=sin(yaw),Z=cos(yaw)
+  let best=null,score=0
+  for(const w of [0,1.8,-1.8,3,-3]){
+   if(abs(w)>p.wide+.1)continue
+   const x=p.x+w*Z,z=p.z-w*X
+   // Cheap first pass on the bare survey before sampling wind drifts.
+   if(2.6*height(x,z)-height(x+4*X,z+4*Z)-1.6*height(x-2.5*X,z-2.5*Z)<.16)continue
+   const j=launch(x,z,yaw,speed,snow,solid,sequence)
+   if(!j)continue
+   j.time=at
+   const value=j.duration+.17*min(j.relief,2)-.04*abs(w)
+   if(value>score&&fits(j)){score=value;best=j}
+  }
+  if(best){
+   jumps.push(best)
+   sequence++
+   at+=best.duration+6
+  }
+ }
+ return jumps
+}
