@@ -22,6 +22,14 @@ Choose **Freeride** to take over mid-flight or [start above Planpraz](http://127
 
 Freeride uses a synthetic clear winter afternoon. The moving air depends on slope exposure, altitude and time. A warm core leans downwind and cools as it rises, with sinking air around its edges. The second readout is smoothed vertical speed in m/s. Climb tones follow the sound toggle. A scripted film keeps its original path. This simulation uses assumed weather and illustrative wing performance, with no live weather or flight guidance.
 
+### Mobile browsers
+
+The Instagram in-app browser gets a small still of the Chamonix valley, a button to copy the complete URL and a selectable address if clipboard access fails. Only the Instagram user-agent token selects this page. Opening the link in a regular browser loads the original view, including its query and fragment. Keep the 3D script out of static script and preload tags to prevent speculative downloads.
+
+On iPhone, iPad and Android, expand **Save as an app** in Settings or on the welcome page for home-screen instructions. This guide and the welcome page support Swedish, English and French. The viewer itself retains its English and French controls. The app icon opens the atlas overview and requires a connection. There is no offline terrain cache.
+
+For a local regression check with Chrome and Playwright installed, serve the site as above and run `node tools/check-mobile.cjs 8000`. It simulates mobile user agents, exercises copying and selection, checks the network requests and opens Midi Z in WebGL. Use real devices to verify native menus and installation.
+
 ## Build and test
 
 Use Node.js 22 or newer and npm. The lockfile pins Three.js 0.171.0 and esbuild 0.28.2.

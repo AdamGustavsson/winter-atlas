@@ -5,7 +5,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#122637">
 <title>Mont Blanc · Winter Atlas</title>
-<link rel="stylesheet" href="style.css?v=fly-nav6">
+<script>
+// Only the embedded browser identifies itself here. A shared URL or referrer
+// can follow the visitor into Safari or Chrome and must never block the atlas.
+const inInstagram = /\bInstagram\b/i.test(navigator.userAgent)
+const atlasAndroid = /Android/i.test(navigator.userAgent)
+const atlasIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+                 (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+function atlasLink(rel, href) {
+ const link = document.createElement('link')
+ link.rel = rel
+ link.href = href
+ document.head.append(link)
+ return link
+}
+const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=mobile1')
+document.documentElement.style.visibility = 'hidden'
+sheet.onload = sheet.onerror = () => { document.documentElement.style.visibility = '' }
+atlasLink('icon', inInstagram ? 'data:,' : 'atlas-192.png')
+if (!inInstagram) {
+ atlasLink('manifest', 'atlas.webmanifest')
+ atlasLink('apple-touch-icon', 'atlas-180.png')
+}
+</script>
 <link rel="license" href="gpl-3.0.txt">
 <link rel="alternate" type="text/plain" title="Source code and licenses" href="source.txt">
 </head>
@@ -231,4 +253,15 @@
 <p><a href="routes.json">Données des itinéraires</a> © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>, adaptées sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Notes sur les sources</a> · <a href="three-license.txt">Three.js</a></p></div>
 </dialog>
 <div id=load><small>WINTER ATLAS</small>Mont Blanc<div><i id=bar></i></div></div>
-<script src="app.js?v=fly-summit1"></script></body></html>
+<script>
+// A static script src here would let the preload scanner fetch the 3D bundle.
+function atlasScript(src) {
+ const script = document.createElement('script')
+ script.src = src
+ document.head.append(script)
+}
+if (!inInstagram) atlasScript('app.js?v=fly-summit1')
+if (inInstagram || atlasAndroid || atlasIOS) {
+ atlasScript('mobile.js?v=1')
+}
+</script></body></html>

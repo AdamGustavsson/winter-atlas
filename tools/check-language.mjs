@@ -45,7 +45,7 @@ for(const [,id,name,route] of rows){
 }
 assert.equal(closeViews[13][0],routes[4])
 assert.equal(closeViews[14][0],routes[5])
-const ui=html.replace(/<div data-help[^>]*>[\s\S]*?<\/div>/g,'')
+const ui=html.replace(/<div data-help[^>]*>[\s\S]*?<\/div>|<script\b[^>]*>[\s\S]*?<\/script>/g,'')
 const labels=[...ui.matchAll(/(?:aria-label|title|placeholder)="([^"]+)"|>([^<>]+)</g)]
  .map(m=>(m[1]||m[2]).trim().replaceAll('&amp;','&')).filter(v=>/[a-zA-Z]/.test(v)&&!proper.has(v))
 const untranslated=[...new Set(labels.filter(v=>french(v)===v))]
