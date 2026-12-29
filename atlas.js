@@ -1,9 +1,10 @@
+import {parkLines} from './parks.js'
 import {roadFilm,roadProfile} from './roadFlight.js'
 import {railFilms,railProfile} from './railway.js'
 import {closeViews,tourForView} from './close.js'
 import {routeDetails,routeNames} from './routeFacts.js'
 import {namedPistes} from './pistes.js'
-import {destinations,areaIndex,liftRegions,typeNames,areaLines,chairLabel} from './valley.js'
+import {destinations,regions,areaIndex,liftRegions,typeNames,areaLines,chairLabel} from './valley.js'
 import {labels} from './outing.js'
 import {put,pair,english,french,joinLabels,gradeLabel} from './i18n.js'
 const $=id=>document.getElementById(id)
@@ -208,6 +209,19 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
    $('majorAreas').append(b);terrainRows.push([b,view])
   }else $('smallAreas').append(row(name,'','map',fn))
  }
+ // Direct park playback, with the full selection also in each piste list.
+ const parks=node('div','')
+ $('majorAreas').after(node('h3','','Snowparks'),parks)
+ for(const key of ['balme','montets','houches']){
+  const i=areaIndex(regions.findIndex(([k])=>k===key))
+  for(const line of parkLines(key)){
+   const b=row(line.name,joinLabels(destinations[i][0],gradeLabel(line.grade)),'play',()=>{
+    close();area().visit(i,true,line.id,'follow')
+   },'')
+   b.querySelector('.glyph').style.color=['','#75c4ff','#ff8a86','#aab4bf'][line.level]
+   parks.append(b)
+  }
+ }
  function thumbs(){
   const grid=terrain
   for(const [i,b] of [...$('landmarks').children].entries()){
@@ -220,14 +234,14 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  async function getLines(k){
   if(!pending.has(k))pending.set(k,areaLines(k).then(data=>{
    const list=data.lifts.slice().sort((a,b)=>a[1].localeCompare(b[1],'fr'))
-   const runs=namedPistes(data.runs)
+   const runs=[...parkLines(regions[k][0]),...namedPistes(data.runs)]
    const i=areaIndex(k)
    lines.set(k,{list,runs})
    for(const [id,name,type] of list){
     add(name,joinLabels(destinations[i][0],type==='chair_lift'?chairLabel(id):typeNames[type]),'lift',()=>area().visit(i,false,id),type==='gondola'?'eggs cabin oeufs œufs':type==='cable_car'?'tram':'',liftIcon(type))
    }
    for(const run of runs){
-    const tags=run.parts.some(p=>p[5])?'transport traverse':''
+    const tags=run.park?'snowpark freestyle tricks jumps park':run.parts.some(p=>p[5])?'transport traverse':''
     add(run.name,joinLabels(destinations[i][0],gradeLabel(run.grade,true)),'piste',()=>area().visit(i,false,run.id,'piste'),tags)
    }
    put($('majorAreas').children[k].querySelector('small'),pair(list.length+' lifts · '+runs.length+' pistes',list.length+' remontées · '+runs.length+' pistes'))

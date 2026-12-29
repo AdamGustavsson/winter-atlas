@@ -1,3 +1,4 @@
+import {parkFixtures} from './parks.js'
 import {replacesLodge} from './mountainHomes.js'
 import {lampTime,sunUp} from './daylight.js'
 import * as T from 'three'
@@ -538,10 +539,10 @@ export function pisteFixtures(runs,paths,height,add){
  }
  return edges
 }
-export function equipment(data,raw,paths,u,extra,air,height){
+export function equipment(data,raw,paths,u,extra,air,height,parks=[]){
  const group=new T.Group()
  const mat=skiMaterial(u,extra,air),glazing=skiMaterial(u,extra,air,true),houses=skiMaterial(u,extra,air,false,true),batches=new Map(),moving=new Map()
- const cable=wires(paths,u),pistes=mapLines(raw.runs,paths,height)
+ const cable=wires(paths,u),pistes=mapLines([...raw.runs,...parks.flatMap(p=>p.parts)],paths,height)
  group.add(cable,pistes)
  let trace=null,current=null
  function mark(run){
@@ -703,6 +704,7 @@ export function equipment(data,raw,paths,u,extra,air,height){
   add('chalet::'+kind+':1',x,h,z,-a,185,w,y,d)
  }
  const edges=pisteFixtures(raw.runs,paths,height,add)
+ parkFixtures(parks,height,add,edges)
  const staticSets=[],dynamicSets=new Map()
  function make(name,n,layer=1){
   const clear=name.startsWith('panes')||name.endsWith(':clear')

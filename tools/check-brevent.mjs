@@ -32,11 +32,12 @@ for(const {ids:[id],pieces} of routes){
  const trip=crowd.depart(id,12345,false,pieces)
  // Check the fitted lines, not just the centre of a synthetic jump.
  const rig=skier({scene:new T.Scene(),u,extra:{},air:'',snow:height})
- const tricks=new Set()
+ const tricks=new Set(),combinations=new Set()
  for(let k=0;k<3;k++){
   let jumps=0,last=false
   for(let t=0;t<trip.duration;t+=.05){
    const o=trip.at(t,{},k),air=o.air?.airborne
+   if(air&&o.air.scissors&&(o.air.spin||o.air.flip))combinations.add(o.air.trick)
    if(air&&!last){jumps++;tricks.add(o.air.trick)}
    last=air
    if(!air)continue
@@ -55,6 +56,7 @@ for(const {ids:[id],pieces} of routes){
  assert.deepEqual(tricks,new Set(['straight','grab','tweak','360','backflip']))
  assert.deepEqual(trip.chapters.map(c=>c[1]).filter(k=>k!=='rest'),id===9?['ski','rope','ski']:['ski','boot','ski'])
  if(id===10){
+  assert.deepEqual(combinations,new Set(['360','backflip']))
   const length=({points})=>points.slice(1).reduce((sum,[x,z],i)=>sum+Math.hypot(x-points[i][0],z-points[i][1]),0)
   assert.ok(length(pieces[0])>1250&&length(pieces[1])<850,'Keep skis on across the high traverse')
   const change=trip.chapters[1][0]

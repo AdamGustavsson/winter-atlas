@@ -1046,7 +1046,9 @@ resorts=skiValley({snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,shells,rendere
    films.area=Promise.resolve(data)
    const end=(data.length-1)/10
    areaStages=[[0,name]]
-   if(data.view){
+   if(data.park){
+    areaStages.push(...data.next,[data.stop,'Finish'])
+   }else if(data.view){
     const finish=Math.max(end*.72,end-12)
     const changes=(data.next||[]).filter(([at])=>at>4&&at<finish-4).sort((a,b)=>a[0]-b[0])
     if(!changes.length)changes.push([end/2,'Halfway'])
@@ -1798,6 +1800,7 @@ const seek=$('#seek'),play=$('#play')
 function stopTour(){
  if(!touring)return
  if(manual)leaveRun()
+ if(rate===.5)setRate(1)
  $('#skiControls').hidden=true;anchor=null;lookYaw=lookDip=0
  touring=false;playing=false;lastStep=0;moveUntil=0
  if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
@@ -2056,8 +2059,9 @@ function skipTransition(){
 }
 nextTransition.onclick=skipTransition
 $('#sceneName').onchange=e=>seekStage(+e.target.value)
-$('#rate').onclick=()=>{
- rate=rate===1?1.5:rate===1.5?2:1
+$('#rate').onclick=()=>setRate(rate===1&&flight.park?.5:rate<=1?1.5:rate===1.5?2:1)
+function setRate(value){
+ rate=value
  put($('#rate'),pair(rate+'×',String(rate).replace('.',',')+'×'))
 }
 play.onclick=toggle

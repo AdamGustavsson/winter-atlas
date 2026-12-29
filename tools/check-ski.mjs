@@ -1,3 +1,4 @@
+import {parkLines,shapeParks,parkFixtures} from '../parks.js'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
@@ -129,7 +130,7 @@ function sample(track,i,f){
  const p=track[i],b=track[i+1],a=track[i-1]||p,c=track[i+2]||b
  return p.map((v,j)=>v+.5*f*((b[j]-a[j])+f*(2*a[j]-5*v+4*b[j]-c[j]+f*(3*(v-b[j])+c[j]-a[j]))))
 }
-let pairs=0,withAirs=0
+let pairs=0,withAirs=0,rollers=0,tables=0
 let planning=0,swerve=0,minPass=Infinity,minLens=Infinity,giving=0,maxGive=0,minGapSame=Infinity,fences=0,poles=0,rides=0,minRide=Infinity,maxJolt=0,maxPace=0,overlapping=0,count=0,towers=0,runs=0,stems=0,lodges=0,minAlt=Infinity,minTrees=Infinity,minGap=Infinity,sampled=0,maxKick=0,maxNod=0
 // Name one or more areas to check only those, for example side by side.
 const every=['brevent','montets','balme','houches','berard','montenvers'],chosen=process.argv.slice(2)
@@ -142,6 +143,8 @@ for(const key of chosen.length?chosen:every){
  const paths=raw.lifts.map(liftPath)
  for(const l of paths)for(const [x,y,z,at] of l.pts)assert(Math.abs(at-h(x,z))<.32,l.name+' floating support')
  prepareChairSnow(data,paths)
+ const parks=parkLines(key)
+ shapeParks(data,parks,h)
  const above=obstacles(data,shells,paths)
  const area=new Set()
  runs+=raw.runs.length;stems+=data.trees;lodges+=data.lodges.length
@@ -302,25 +305,34 @@ for(const key of chosen.length?chosen:every){
  // Every descent, through the skier's eyes and from behind: smooth, above the
  // snow, clear of trees and houses, and never inside a lift station.
  const terrain={trees:above,lane:(x,z)=>localLane(s,x,z)}
- const edges=pisteFixtures(raw.runs,paths,h),solid=fenced(above,edges,h),stations=terminals(paths),list=descents(raw.runs,h,stations)
+ const edges=pisteFixtures(raw.runs,paths,h)
+ parkFixtures(parks,h,()=>{},edges)
+ const solid=fenced(above,edges,h),stations=terminals(paths),list=descents(raw.runs,h,stations)
  assert(new Set(list.map(r=>r.id)).size===list.length)
  for(const lift of paths)assert.equal(skiTrack(lift,list),undefined,lift.name+' must only show Fly lift')
  const playable=new Set(named.map(p=>skiTrack(p,list)).filter(Boolean))
  assert.equal(playable.size,list.length,key+' missing downhill actions')
  for(const d of list)assert.ok(playable.has(d),d.name+' has no selection')
+ list.push(...parks)
  fences+=edges.nets.length;poles+=edges.poles.length
  for(const r of list)for(const view of ['ski','follow']){
   const film=descend(r,h,solid,view,stations,[],0,terrain);rides++
-  if(view==='follow'&&film.jumps.length){
-   assert.equal(film.jumps.length%2,0)
-   withAirs++;pairs+=film.jumps.length/2
-   for(const [index,j] of film.jumps.entries()){
-    const on=index%2===1,mid=j.time+j.duration/2
-    assert.equal(j.edge,on?'on':'off')
+  if(view==='follow'){
+   const edges=film.jumps.filter(j=>j.edge)
+   assert.equal(edges.length%2,0)
+   if(edges.length){withAirs++;pairs+=edges.length/2}
+   if(r.park){
+    assert.equal(film.jumps.length,r.tables.length,r.name)
+    tables+=film.jumps.length
+    if(r.id==='summit-park-m')assert.deepEqual(film.jumps.map(j=>j.butter?'butter':j.withGrab&&j.trick),['butter','backflip','360'])
+   }
+   for(const j of film.jumps){
     assert(j.speed>=9&&j.drop<=10&&j.peak<=10)
-    assert.equal(film.air(mid).trick,j.trick)
+    assert.equal(film.air(j.time+j.duration/2).trick,j.trick)
     const end=j.duration*j.speed
-    assert.equal(terrain.lane(j.x+Math.sin(j.yaw)*end,j.z+Math.cos(j.yaw)*end)>.5,on)
+    if(j.edge)assert.equal(j.edge,edges.indexOf(j)%2?'on':'off')
+    else if(!r.park){rollers++;assert(j.speed>=12&&terrain.lane(j.x,j.z)>.5)}
+    assert.equal(terrain.lane(j.x+Math.sin(j.yaw)*end,j.z+Math.cos(j.yaw)*end)>.5,j.edge!=='off')
     const i=Math.round(j.time*10)
     assert(Math.abs(Math.hypot(film[i+1][7]-film[i][7],film[i+1][8]-film[i][8])*10-j.speed)<.001)
    }
@@ -376,10 +388,10 @@ for(const key of chosen.length?chosen:every){
  }
  console.log(key,raw.lifts.length,'lifts',raw.runs.length,'piste segments',fitted,'fitted',named.length,'named',data.trees,'trees',data.lodges.length,'buildings')
 }
-console.log({pairs,withAirs,planning,swerve,minPass,minLens,giving,maxGive,minGapSame,fences,poles,rides,minRide,maxJolt,maxPace,count,overlapping,sampled,towers,runs,stems,lodges,minAlt,minTrees,minGap,maxKick,maxNod,problems,pilots})
+console.log({rollers,tables,pairs,withAirs,planning,swerve,minPass,minLens,giving,maxGive,minGapSame,fences,poles,rides,minRide,maxJolt,maxPace,count,overlapping,sampled,towers,runs,stems,lodges,minAlt,minTrees,minGap,maxKick,maxNod,problems,pilots})
 assert(minTrees>2)
 if(!chosen.length){
- assert(pairs>0&&withAirs>0)
+ assert(pairs>0&&withAirs>0&&rollers>0&&tables===16)
  assert.equal(ids.size,70)
  assert.equal(enclosed.size,14)
  assert.equal(Object.keys(chairLines).length,22)

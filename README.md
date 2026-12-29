@@ -210,7 +210,7 @@ Open [Montenvers](https://mont-blanc-winter-atlas.pages.dev/#montenvers) or [rid
 
 ### Skiing the pistes
 
-Choose Pistes and a ski area. Select a long descent and choose Ski 1st person to see the run from the skier’s eyes, or Ski 3rd person to watch from behind. For example, try [Bochard](https://mont-blanc-winter-atlas.pages.dev/#montets-ski-1483322423), [Forêt Verte](https://mont-blanc-winter-atlas.pages.dev/#balme-follow-1220285512) or [Kandahar](https://mont-blanc-winter-atlas.pages.dev/#houches-ski-201273542). The directory and map still show short connectors and branches. Named sections can share one descent. There are 92 downhill tracks in the four areas and two camera modes for each. The tracks, turns, speeds and skier behaviour are simulations for viewing only.
+Choose Pistes and a ski area. Select a long descent and choose Ski 1st person to see the run from the skier’s eyes, or Ski 3rd person to watch from behind. For example, try [Bochard](https://mont-blanc-winter-atlas.pages.dev/#montets-ski-1483322423), [Forêt Verte](https://mont-blanc-winter-atlas.pages.dev/#balme-follow-1220285512) or [Kandahar](https://mont-blanc-winter-atlas.pages.dev/#houches-ski-201273542). The directory and map still show short connectors and branches. Named sections can share one descent. There are 92 downhill tracks and six snowpark lines in the four areas, each with two camera modes. The tracks, turns, speeds and skier behaviour are simulations for viewing only.
 
 `pistes.js` joins mapped pieces, extends the descent along connecting runs where possible and computes a smooth line through the terrain. Piste markers, nets and snow guns share a clearance model with the camera. The check uses the current survey and the same lift approaches and station footprints as the renderer. Other skiers in all four areas follow the film clock. `skier.js` animates the rider, clothing, pole plants, shadow and snow spray. `skis.js` varies the illustrated skis between rides, alternating between the two skier models. Product names and designs belong to their makers.
 
@@ -222,7 +222,7 @@ The regional terrain stays available during loading. Each area adds one small ma
 
 The compact grid preserves 2 m samples around lifts and pistes, uses 4 m samples elsewhere and blends the frontier with Copernicus GLO-30. The original town buildings have priority. Tree heights are estimates, and lane smoothing and snow grooming are synthetic. Each span shares its curve between the ropes, grips and camera. Grips move by arc length along the sagging cable. The two sides of a turning platter share a clock with separate distances. Detachable gondolas slow down in the stations. Flight playback, pause and seeking control the cabin and skier clocks. The roof and canopy checks constrain the camera envelope. Near windows trace the regional elevation grid for reflections. The main and local lighting passes share filtered shadows.
 
-The Pistes directory indexes 127 names across four surveys. Adjacent ways with the same normalised name share a result. Whole run frames all the parts. Trace toggles the chosen line. Close-up samples several sight lines against ground, crowns and roofs. It prefers a sunlit time of day until the user picks a light setting. Open `#vallorcine`, `#balme-piste-foret-verte` or `#balme-snow-foret-verte` to compare the overview, coloured line and snow.
+The Pistes directory indexes 127 mapped names and six simulated snowpark lines across four surveys. Adjacent ways with the same normalised name share a result. Whole run frames all the parts. Trace toggles the chosen line. Close-up samples several sight lines against ground, crowns and roofs. It prefers a sunlit time of day until the user picks a light setting. Open `#vallorcine`, `#balme-piste-foret-verte` or `#balme-snow-foret-verte` to compare the overview, coloured line and snow.
 
 For narrow traverses, tools/ski.py samples the LiDAR ground and surface across each centre line at one-metre intervals. Camber, bank slope, grade and tree returns estimate the width. The automated fit adapts 131 of 266 segments. The signed distance field controls the cut through the trees, snow grooming and edge blending. An optional width profile sets pole positions and constrains skier movement. The detailed Forêt Verte line replaces the coincident continuation of Belle Place Bas at Vallorcine. Widths remain illustrative.
 
@@ -268,6 +268,17 @@ Open `#col-du-passon` for the traverse, `#couloir-du-passon` for the climb or `#
 
 To rebuild, run `python tools/argentiere.py` for the five half-metre IGN sheets, then `python tools/ski.py montets` with the usual ski survey cache, `python tools/passon.py`, `python tools/route-profiles.py` and the viewer build. Check the route anchors, chapter order and ice masks with `python tools/check.py`.
 
+## Snowparks and piste rollers
+
+Open **Pistes → Snowparks** to follow a rider. The chapter menu jumps to the approach for each trick. Press **1×** once on a park run to watch at half speed. Use **V** to switch cameras. The six lines also appear in the piste picker and atlas search.
+
+- **Summit Park** at Balme has small, medium and large lines beside the Col surface lift. Try `#balme-follow-summit-park-m` for a nose butter 360, a backflip with a crossed-ski grab and a 360 with a grab. The [resort's Summit Park description](https://domaineschamonix.montblancnaturalresort.com/en/page/snowpark) gives the three grades, two 11 m tables, two 8 m tables, shorter jumps and a four-roller finish. Table sizes describe horizontal distances.
+- **Grands Montets Snowpark** near the Marmottons sector and **Bellevue Snowpark** in Les Houches have shorter lines. Their general locations and styles follow the [Chamonix snowpark guide](https://www.seechamonix.com/ski-area/about-snowparks-in-chamonix-40110). Try `#montets-follow-grands-montets-snowpark` and `#houches-follow-bellevue-snowpark-m`.
+
+The park footprints, shaped snow, obstacles and skier lines are illustrative. Seasonal layouts and opening status can change. The viewer shapes the loaded terrain grid so the camera, rider and visible jumps share a surface. Boxes and rails are scenery outside the jump line. The skier does not perform rail slides.
+
+On ordinary pistes the guided skier looks for crests at horizontal speeds of at least 12 m/s. A jump requires space to straighten the skis, land on the groomed run and rejoin the original turns. Watch Solonges around 28 and 50 seconds in `#balme-follow-1481150077`.
+
 ## Free skiing and first-person camera
 
 Start with **Ski 3rd person** or **Ski 1st person** on a tour or piste. Use the camera buttons at top left or press **V** to switch in place, even when paused or free skiing. In first person, use Recenter to face forward. Drag the scene to look around independently of the skis, even while paused. Use **Recenter**, double-click the scene or press R to face forward. The arrow keys also adjust the view during guided playback.
@@ -279,6 +290,8 @@ On open, non-glacier off-piste descents, the three riders look for nearby rolls 
 The simulation samples the snow along the flight and checks the landing and runout. Both the vertical drop from the lip and the sampled gap below the flight path are limited to 10 m. Watch the knees load and extend on the lip, then flex more deeply on harder landings.
 
 Tricks depend on horizontal speed at takeoff, airtime and clearance. The simulation starts allowing tweaks at 9 m/s, cross-body grabs at 10 m/s, 360s at 11 m/s and backflips at 12 m/s. Slower airs stay straight. For a grab the rider lifts one ski to the opposite glove, twists its tip across the other ski, then releases and lines up both skis before landing. Longer drops spread one full rotation over the available airtime, leaving 0.11 s to align the skis before touchdown.
+
+For a combination the rider needs at least 1.08 s aloft, more than 1.25 m of clearance and 12 m/s for a 360 or 13 m/s for a backflip. The skier reaches across after the pop, holds the grab through the half turn and releases at least 0.29 s before touchdown. On a smooth approach the rider can start a 360 with a nose butter. The tips stay on the snow as the tails lift. That initial pivot counts toward the full turn.
 
 On shallow groomed traverses, the followed rider can pop off a low bank, carve alongside the trail and jump back up onto it. Try La Louve in Balme around 16–20 seconds. Guided playback checks both jumps and the connecting turn before leaving the piste. In **Free skiing**, the rider looks for a return after landing. The available line and speed determine whether the return works. Turning or braking takes priority.
 

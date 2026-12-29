@@ -62,7 +62,19 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
     last=h
    }
    const trick=trickFor(speed,duration,peak,sequence,edge)
-   return {...jump,edge,drop,landing,impact,duration,peak,trick,sign:sequence%4<2?1:-1}
+   // Budget a lift and catch, at least .20 s of contact and a clean
+   // release. A steep drop alone doesn't buy the rider any extra time.
+   const withGrab=duration>=1.08&&peak>1.25&&
+    (trick==='360'&&speed>=12||trick==='backflip'&&speed>=13)
+   // A nose press needs smooth snow under both shovels and room for
+   // the tails to sweep out. Reserve it for ungrabbed spins.
+   let butter=trick==='360'&&sequence%2===1&&!withGrab&&speed<=19&&abs(grade)<.42
+   for(let r=0;butter&&r<speed*.5;r+=.5){
+    const h=bed(-r)
+    if(abs(h-y-r*grade)>.23||abs(bed(-r,.7)-bed(-r,-.7))>.32||
+       solid(x-r*X,z-r*Z,1.35)>h+.45)butter=false
+   }
+   return {...jump,edge,drop,landing,impact,duration,peak,trick,withGrab,butter,sign:sequence%4<2?1:-1}
   }
   if(y-floor>limit)return null
   peak=max(peak,gap)
@@ -73,8 +85,8 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
 // Integrate angular velocity, with a short ramp as the skis release,
 // a steady compact phase and a longer opening to spot the landing.
 // Use the actual time aloft. Even on a cliff the skier completes one turn.
-function rotation(t,duration){
- const release=.1,open=.2,end=duration-.11
+function rotation(t,duration,release=.1){
+ const open=.2,end=duration-.11
  t=min(t,end)
  const progress=t<release?t*t/(2*release):t-release/2
  const opening=max(0,t-end+open)
@@ -104,15 +116,25 @@ export function airPose(j,t){
  // Pull the ski to the glove or swing the tails across the fall line.
  // Let go and square up before extending for contact.
  const hold=smooth(u,.1,.4)*(1-smooth(u,.57,.84))
- const grab=j.trick==='grab'?j.sign*hold:0
- // Lift the boot before turning the tip across. Keep the glove on
- // the ski through the pull, then open the skis while still tucked.
- const scissors=grab*smooth(u,.21,.48)*(1-smooth(u,.53,.76))
+ let grab=j.trick==='grab'?j.sign*hold:0
+ let scissors=grab*smooth(u,.21,.48)*(1-smooth(u,.53,.76))
+ if(j.withGrab){
+  // Start the rotation first. Hold the cross through the half turn,
+  // giving longer airs a longer grab. Open before spotting the landing.
+  const caught=min(.46,.35*j.duration),release=j.duration-min(.58,.46*j.duration)
+  grab=j.sign*smooth(t,.16,caught)*(1-smooth(t,release,j.duration-.29))
+  scissors=grab*smooth(t,.24,caught+.06)*(1-smooth(t,release-.04,j.duration-.35))
+ }
  const tweak=j.trick==='tweak'?j.sign*hold:0
- const angle=airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration):0
- return {airborne,edge:j.edge,grab,scissors,tweak,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ // Count the on-snow pivot as part of the 360. Transfer that yaw
+ // from the snow contact solver to the airborne rig after release.
+ const press=j.butter?smooth(t,-.5,-.23)*(1-smooth(t,-.1,.16)):0
+ const angle=j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
+  airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration):0
+ const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
+ return {airborne,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
-  trick:j.trick,spin:airborne&&j.trick==='360'?angle*j.sign:0,
+  trick:j.trick,sign:j.sign,spin:airborne&&j.trick==='360'?angle*j.sign-pivot:0,
   flip:airborne&&j.trick==='backflip'?-angle:0}
 }
 

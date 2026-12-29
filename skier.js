@@ -472,6 +472,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   // A tour crosses hidden crevasses on the level of the snow around them.
   const jump=r.air,flying=jump?.airborne,ready=jump?.ready||0
   const grab=jump?.grab||0,scissors=jump?.scissors||0,tweak=jump?.tweak||0
+  const press=jump?.press||0,pivotYaw=r.stabilize?0:jump?.pivot||0
   const surface=r.deck==null?(x,z)=>snow(x,z,eye):(x,z)=>Math.max(r.deck,snow(x,z,eye))
   const bed=surface(r.x,r.z)
   // In flight the running surfaces follow the skis, independent of the
@@ -492,7 +493,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   const rope=mode==='rope',packed=rope||mode==='boot',sit=tour?.sit||0,brace=tour?.brace||0
   const march=packed?travel:0,skin=mode==='skin'?travel:0,glide=mode==='ski'?travel:0
   const stand=1-travel-change,W=1-glide
-  let wall=0,yaw=r.yaw,slope=0
+  let wall=0,yaw=r.yaw+pivotYaw,slope=0
   if(packed&&travel){
    const dx=snowAt(r.x+.5,r.z)-snowAt(r.x-.5,r.z),dz=snowAt(r.x,r.z+.5)-snowAt(r.x,r.z-.5)
    slope=Math.hypot(dx,dz)
@@ -584,7 +585,9 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   const camber=Math.atan(cross*normal.y)*moving
   const incline=clamp(lean-.58*camber,-.92,.92)
   const counter=clamp(camber*.42+bank*.16,-.32,.32)*moving*(1-tuck)
-  const face=yaw+counter-.36*tweak+.46*grab-.24*scissors+clamp(turn(r.gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
+  const windup=press*(jump?.sign||0)
+  const face=yaw+counter-.36*tweak+.46*grab-.24*scissors+.32*windup+
+   clamp(turn(r.gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
   const D=v(Math.sin(face),0,Math.cos(face)),E=v(Math.cos(face),0,-Math.sin(face))
   // Retract at edge change, then reach out with the new outside ski.
   // Hinge at the hip in the snow frame, keeping the shins against the cuffs.
@@ -599,6 +602,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
   // Squat over the binding, then transfer weight toward the planted
   // tail. This moves the shoulder with the chest rather than detaching it.
   hip.addScaledVector(acrossRack,.08*sideOfRack*sideReach)
+  if(press)hip.addScaledVector(tangent,.42*press).addScaledVector(normal,.075*press)
   hip.y-=.095*Math.abs(sideReach)+(packed?.055*handling:.55*dipToSki)
   if(pivot)for(const k of signs)hip.addScaledVector(L,-.063*k*pivotStep(pivot,k).lift)
   if(wall){hip.addScaledVector(F,-.36*wall);hip.y-=.12*wall}
@@ -677,6 +681,19 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
     const hold=planeHeight(r.x+L.x*side+F.x*toe,r.z+L.z*side+F.z*toe,25/64,snowAt)
     foot.lerp(sum([L,side],[F,toe-.157-.07*air],[U,hold-ground-.05+.1*air]),wall)
     along.lerp(sum([F],[U,.26]).normalize(),wall).normalize()
+   }
+   if(press){
+    // Load the rockered shovels. Find the lowest support along the
+    // actual curved base as pitch increases and the tails lift.
+    along.applyAxisAngle(L,.31*press)
+    const across=v().crossVectors(U,along).normalize(),up=v().crossVectors(along,across)
+    let support=-Infinity
+    for(let i=0;i<=12;i++){
+     const f=.5+i/24,d=(HEEL+LENGTH*f)*model.length/184,h=rocker(f)
+     const base=sum([along,d],[up,h])
+     support=Math.max(support,snowAt(wx+base.x,wz+base.z)-ground-base.y)
+    }
+    foot.y=Math.max(foot.y,support+.003)
    }
    if(tweak){
     // Pivot both skis together. Stagger the boots and let the existing
@@ -813,7 +830,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
    return axis(height)
   }
   for(const q of r.own?[null,eye.clone().sub(root)]:[null])for(const k of signs){
-   const A=q?v(Math.sin(r.gaze),0,Math.cos(r.gaze)):D,B=q?v(A.z,0,-A.x):chest,dip=q?r.dip*.6:0
+   const A=q?v(Math.sin(r.gaze+pivotYaw),0,Math.cos(r.gaze+pivotYaw)):D,B=q?v(A.z,0,-A.x):chest,dip=q?r.dip*.6:0
    const ahead=sum([A,Math.cos(dip)],[U,-Math.sin(dip)]),upward=sum([U,Math.cos(dip)],[A,Math.sin(dip)])
    const anchor=sum([neck],[spine,-.075],[chest,k*(r.woman?.16:.178)])
    const outside=k*bank,reachForTurn=S(plant[k],0,.87)*moving*(1-ready)*(1-brake)
@@ -839,6 +856,7 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
     grip.addScaledVector(upward,.2*jump.extend+.09*jump.reach-.075*jump.hands)
      .addScaledVector(B,k*(.16*jump.reach+.105*jump.hands-.12*jump.tuck))
      .addScaledVector(ahead,.095*jump.hands-.08*jump.load)
+    if(press)grip.addScaledVector(B,k*.25*press).addScaledVector(F,-.25*k*windup)
    }
    if(brake)grip.addScaledVector(B,k*.12*brake).addScaledVector(U,.09*brake)
    if(glide){
@@ -1048,9 +1066,12 @@ export function skier({scene,u,extra,air,snow,fine=1,guide=false}){
  }
  // Transform the eye by exactly the same motion as the gloves and skis.
  function helmet(camera,r){
-  const origin=v(r.x,r.air.y+.24*r.air.tuck,r.z)
-  camera.position.sub(origin).applyQuaternion(group.quaternion).add(group.position)
-  camera.quaternion.premultiply(group.quaternion)
+  if(r.air.pivot)camera.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(U,r.air.pivot))
+  if(r.air.airborne){
+   const origin=v(r.x,r.air.y+.24*r.air.tuck,r.z)
+   camera.position.sub(origin).applyQuaternion(group.quaternion).add(group.position)
+   camera.quaternion.premultiply(group.quaternion)
+  }
   camera.updateMatrixWorld()
  }
  return {update,group,parts:all,helmet}

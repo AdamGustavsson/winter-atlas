@@ -93,7 +93,8 @@ for(const seq of [0,1]){
  const load=frame(-.18),pop=frame(0),apex=frame(j.duration/2-.08)
  assert(pop.hip-load.hip>.21)
  assert.equal(apex.head<apex.hip,j.trick==='backflip')
- if(seq)assert(new T.Vector3(0,0,1).transformDirection(rig.parts.ski1.matrixWorld).z<-.9)
+ // The free ski faces uphill. The grabbed ski crosses it.
+ if(seq)assert(new T.Vector3(0,0,1).transformDirection(rig.parts['ski-1'].matrixWorld).z<-.9)
  const mix=r=>landscape({eye,rx:1,rz:0,ground:2000,height:snow,rider:r})
  assert.equal(mix(apex.r).edges.gain,0)
  assert(mix(apex.r).wind.gain>0)
@@ -126,19 +127,25 @@ for(const seq of [0,1]){
 
 // Check the glove against the opposite ski on both sides and through
 // the helmet camera. The other hand and pole remain free for balance.
-for(const seq of [0,2,1,3]){
- const j=jump(.5,seq),k=j.sign
- const figure=skier({scene:new T.Scene(),u,extra:{},air:'',snow:roll(.5)})
+for(const drop of [.5,2.4,5])for(const seq of [0,2,1,3]){
+ const j=jump(drop,seq),k=j.sign
+ assert.equal(j.withGrab,drop>.5)
+ if(j.withGrab){
+  const half=airPose(j,j.duration/2-.08)
+  assert(Math.abs(Math.abs(half.spin||half.flip)-Math.PI)<.001&&Math.abs(half.grab)===1)
+  assert(!airPose(j,j.duration-.28).grab)
+ }
+ const figure=skier({scene:new T.Scene(),u,extra:{},air:'',snow:roll(drop)})
  function frame(f,own=false){
   const pose=airPose(j,j.duration*f),z=j.speed*j.duration*f
   figure.update({own,x:0,z,yaw:0,gaze:0,dip:.24,lean:0,skid:0,speed:j.speed,tuck:0,air:pose},new T.Vector3(0,pose.y+1.5,z),1,0)
   figure.group.updateMatrixWorld(true)
  }
  for(const own of [false,true]){
-  for(const f of [.4,.5,.57]){
+  for(const f of (j.withGrab?[.36,.44,.53]:[.4,.5,.57])){
    frame(f,own)
    const ski=figure.parts['ski'+k].matrixWorld
-   if(j.trick==='grab'){
+   if(j.trick==='grab'||j.withGrab){
     const hand=figure.parts[(own?'grip':'hand')+(-k)].matrixWorld
     const local=new T.Vector3().setFromMatrixPosition(hand).applyMatrix4(ski.clone().invert())
     assert(Math.abs(local.x+k*.08)<.035&&Math.abs(local.y-.04)<.04&&Math.abs(local.z-.34)<.04,local.toArray())
@@ -149,7 +156,7 @@ for(const seq of [0,2,1,3]){
  }
  // In the free ski's frame, the raised tip crosses to the far side
  // without either plank intersecting, then returns before touchdown.
- if(j.trick==='grab')for(let i=10;i<=90;i++){
+ if(j.trick==='grab'||j.withGrab)for(let i=10;i<=90;i++){
   frame(i/100)
   const ski=figure.parts['ski'+k].matrixWorld
   const relative=figure.parts['ski'+(-k)].matrixWorld.clone().invert().multiply(ski)
@@ -164,6 +171,44 @@ for(const seq of [0,2,1,3]){
  const ready=airPose(j,j.duration*.9)
  assert(!ready.grab&&!ready.tweak&&ready.reach>.6)
 }
+
+// Extra time alone cannot buy a grab on a slow rotation.
+for(const [v,seq] of [[11.9,1],[12.9,0]])assert(!launch(0,0,0,v,roll(5),open,seq).withGrab)
+for(const seq of [1,3]){
+ const j=jump(1.15,seq),snow=roll(1.15)
+ assert(j.butter&&!j.withGrab)
+ const figure=skier({scene:new T.Scene(),u,extra:{},air:'',snow})
+ let angle=0
+ for(let t=-.48;t<j.duration;t+=.01){
+  const a=airPose(j,t),rotation=j.sign*(a.spin+a.pivot)
+  assert(rotation>=angle-1e-8&&rotation-angle<.08)
+  angle=rotation
+  if(t<-.23||t>-.1)continue
+  const z=j.speed*t
+  figure.update({x:0,z,yaw:0,gaze:0,dip:.24,lean:0,skid:0,speed:j.speed,tuck:0,air:a},eye,1,t)
+  figure.group.updateMatrixWorld(true)
+  for(const k of [-1,1]){
+   const ski=figure.parts['skiPlank'+k].matrixWorld
+   const gap=f=>{
+    const p=new T.Vector3(0,.135*Math.max(0,(f-.7)/.3)**2.4,-.86+1.84*f).applyMatrix4(ski)
+    return p.y-snow(p.x,p.z)
+   }
+   const nose=Math.min(...Array.from({length:37},(_,i)=>gap(.5+i/72)))
+   assert(nose>-.005&&nose<.015&&gap(.15)>.32,'Tails up, shovels down')
+  }
+ }
+ assert(Math.abs(angle-Math.PI*2)<1e-6)
+}
+
+// A crest on a groomed straight needs enough speed and a clear landing.
+const roller=(speed,snow,solid=open)=>{
+ const xs=Array(260).fill(0),zs=xs.map((_,i)=>(i-100)*speed/10)
+ return trailAirs(xs,zs,250,snow,solid,()=>1)
+}
+assert.equal(roller(11,roll(1)).length,0)
+assert.equal(roller(14,roll(0)).length,0)
+assert.equal(roller(14,roll(1)).length,1)
+assert.equal(roller(14,roll(1),(x,z)=>Math.abs(z-6)<1?3000:-Infinity).length,0)
 
 // A shelf above ungroomed snow. One launch goes down and away,
 // the other comes back up. A wall under the bank cancels the pair.

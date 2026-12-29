@@ -1,3 +1,4 @@
+import {parkLines,shapeParks} from './parks.js'
 import {onRoad} from './blanche.js'
 import {onTrack} from './montenversTrack.js'
 import {makeHomes,homeBounds,replacesLodge,replacesShell} from './mountainHomes.js'
@@ -302,6 +303,8 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    const paths=raw.lifts.map(liftPath)
    prepareChairSnow(data,paths)
    s.data=data
+   const parks=parkLines(s.key)
+   shapeParks(data,parks,(x,z)=>localHeight(s,x,z))
    const uniforms={...base,...areaUniforms()}
    uniforms.sector.value.set(s.x,s.z,s.w,0)
    uniforms.skiGround.value=texture(data.field,data.n)
@@ -310,8 +313,8 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.anisotropy=filtering
    uniforms.midiC={value:map}
    s.mat=material(uniforms)
-   s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z))
-   s.raw=raw;s.pistes=namedPistes(raw.runs)
+   s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z),parks)
+   s.raw=raw;s.pistes=[...parks,...namedPistes(raw.runs)]
    s.above=obstacles(data,shells,s.scene.paths)
    s.descents=descents(raw.runs,(x,z)=>localHeight(s,x,z),terminals(s.scene.paths))
    scene.add(s.scene.group)
@@ -563,7 +566,10 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    pin(l.name,x,y,z,l.id)
   }
   if(direct||still.matches){s.amount=1;s.fade=performance.now()-1000;s.mat.uniforms.sector.value.w=1}
-  if(near==='piste'||near==='snow')selectPiste(liftId,near==='snow',direct)
+  if(near==='follow'){
+   selectPiste(liftId,false,direct)
+   if(selected?.id===liftId)skiRun('follow')
+  }else if(near==='piste'||near==='snow')selectPiste(liftId,near==='snow',direct)
   else if(near==='pylon')pylon(direct)
   else if(near==='top'||near==='base')terminal(near==='top',direct)
   else if(near)nearView(direct)

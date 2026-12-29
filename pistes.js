@@ -1,3 +1,4 @@
+import {parkFilm,trickChapters} from './parks.js'
 import {trailAirs,trailPose} from './trailAirs.js'
 // Named pistes often consist of several mapped ways. Keep disjoint branches
 // separate in the drawing, but give each name one search result and camera.
@@ -199,6 +200,7 @@ export function descents(runs,h,stations=[]){
 // Lift paths have a numeric 'descent' length, never a playable piste.
 export function skiTrack(selection,tracks){
  if(!selection?.parts)return
+ if(selection.park)return selection
  return tracks.find(d=>selection.parts.some(p=>d.members.includes(p[0])))
 }
 // Marker poles, snow guns and safety nets along the edges. Pistes meet, cross
@@ -323,9 +325,7 @@ export function aside(film,j,time,out=[0,0]){
  }
  return out
 }
-// Camera frames, ten a second: eye, target, roll, and the skier's place,
-// heading, lean, tuck and how hard the skis skid in the stop turn.
-export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees}={}){
+function pisteLine(run,h,above,stations){
  const line=[],step=1,course=[...run.points,...run.tail||[]]
  if(run.tail?.length)run={...run,width:Math.min(run.width,run.narrow)}
  let left=0
@@ -416,7 +416,16 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   while(i<n-2&&metres[i+1]<gone)i++
   dist.push(Math.min(n-1,i+(gone-metres[i])/Math.max(.01,metres[i+1]-metres[i])))
  }
- const pace=dist.map(s=>Math.min(at(speed,s),brake(s))),skids=Math.max(0,pace.findIndex((v,i)=>i>30&&v<at(speed,dist[i])-.01)),brisk=S(pace[skids],4,8)
+ const pace=dist.map(s=>Math.min(at(speed,s),brake(s))),skids=Math.max(0,pace.findIndex((v,i)=>i>30&&v<at(speed,dist[i])-.01))
+ return {dist,pace,skids,X,Z,px,pz,speed}
+}
+
+// Camera frames, ten a second: eye, target, roll, and the skier's place,
+// heading, lean, tuck and how hard the skis skid in the stop turn.
+export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees}={}){
+ const line=run.park?parkFilm(run,h,above):pisteLine(run,h,above,stations)
+ const {dist,pace,skids,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
+ const at=(a,s)=>{const i=clamp(s,0,n-1.001),k=i|0;return lerp(a[k],a[k+1],i-k)}
  // Then a moment to stand while the snow settles.
  for(let k=0;k<26;k++){dist.push(dist.at(-1));pace.push(0)}
  const N=dist.length,get=(a,off=0)=>dist.map(s=>at(a,s+off))
@@ -424,7 +433,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  // Leave room for branches beyond the mapped trunks and for stations.
  const blocked=(x,z,r)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
   Infinity:Math.max(above(x,z,r),trees?.(x,z,3.8)??-Infinity)
- const jumps=lane?trailAirs(sx,sz,skids,snow,blocked,lane):[]
+ const jumps=line.jumps??(lane?trailAirs(sx,sz,skids,snow,blocked,lane):[])
  const air=t=>trailPose(jumps,t)
  const poses=jumps.length?sx.map((_,i)=>air(i/10)):[]
  const traffic=overtake(sx,sz,crowd,now,(x,z)=>above(x,z,1.1)>h(x,z)+1)
@@ -464,9 +473,9 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  function cameraFor(mode){
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
- const finish=film=>Object.assign(film,{cameraFor,view,flex,air,jumps,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{cameraFor,view,flex,air,jumps,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
-  next:(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
+  next:run.park?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))
  function helmet(){
   // Eyes on the way ahead: mostly down the piste, partly into the turn.
@@ -496,12 +505,13 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   // The follower stays behind and above. Its bearing turns more slowly than
   // the piste, so it swings wide round a hairpin instead of spinning.
   // It sinks for the stop turn, to see the snow fly against the background.
-  const back=10.5
+  const back=run.park?6.6:10.5
   let way=dist.map(s=>{const a=clamp(s-9,0,n-1),b=clamp(s+9,0,n-1);return Math.atan2(at(X,b)-at(X,a),at(Z,b)-at(Z,a))})
   for(let i=1;i<N;i++)way[i]=way[i-1]+Math.atan2(Math.sin(way[i]-way[i-1]),Math.cos(way[i]-way[i-1]))
   way=ease(way,24)
+  if(run.park)way=way.map(a=>a+.28)
   const mx=ease(get(X),12),mz=ease(get(Z),12),cx=mx.map((x,i)=>x-back*Math.sin(way[i])),cz=mz.map((z,i)=>z-back*Math.cos(way[i]))
-  const tx=ease(sx,9),tz=ease(sz,9),ty=ease(feet.map(v=>v+1.15),7),low=yaw.map((_,i)=>brisk*S(i,skids-26,skids+2)),base=ease(feet.map(v=>v+3.9),12).map((v,i)=>v-2.3*low[i])
+  const tx=ease(sx,9),tz=ease(sz,9),ty=ease(feet.map(v=>v+(run.park?.95:1.15)),run.park?3:7),low=yaw.map((_,i)=>brisk*S(i,skids-26,skids+2)),base=ease(feet.map(v=>v+(run.park?2.65:3.9)),12).map((v,i)=>v-2.3*low[i])
   const need=base.map((v,i)=>{
    let up=Math.max(0,h(cx[i],cz[i])+2.5-.9*low[i]-v,above(cx[i],cz[i],2.6)+1.8-v)
    // Well over the heads of those just overtaken.

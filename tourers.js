@@ -1014,7 +1014,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   }
   cords.visible=cords.count>0
   if(cords.visible)cords.instanceMatrix.needsUpdate=true
-  if(rider?.own&&rider.air?.airborne&&!rider.stabilize)guest.helmet(camera,rider)
+  if(rider?.own&&(rider.air?.airborne||rider.air?.pivot)&&!rider.stabilize)guest.helmet(camera,rider)
   casting=moving
   return moving&&!still.matches
  }
