@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#122637">
 <title>Mont Blanc · Winter Atlas</title>
-<link rel="stylesheet" href="style.css?v=review6.1">
+<link rel="stylesheet" href="style.css?v=fly-nav6">
 <link rel="license" href="gpl-3.0.txt">
 <link rel="alternate" type="text/plain" title="Source code and licenses" href="source.txt">
 </head>
@@ -22,15 +22,15 @@
   <span>Mont Blanc<small>WINTER ATLAS</small></span>
  </button>
  <nav id="atlasNav" aria-label="Explore the atlas" class="glass">
-  <button class="discipline" data-section="areas" aria-controls="drawer" aria-expanded="false"><i data-icon="piste"></i><span>Pistes<small>Ski lifts</small></span></button>
-  <button class="discipline" data-section="panel" id="routes" aria-controls="drawer" aria-expanded="false"><i data-icon="route"></i><span>Touring<small>Off-piste</small></span></button>
   <button data-section="places" aria-controls="drawer" aria-expanded="false"><i data-icon="compass"></i>Explore</button>
-  <button data-section="films" aria-controls="drawer" aria-expanded="false"><i data-icon="flight"></i>Flights</button>
-  <button data-section="find" aria-controls="drawer" aria-label="Search atlas" aria-keyshortcuts="/" title="Search atlas (/)" aria-expanded="false"><i data-icon="search"></i><span>Search</span></button>
+  <button data-section="areas" aria-controls="drawer" aria-expanded="false"><i data-icon="piste"></i>Pistes</button>
+  <button id="flyTab" data-section="flights" aria-controls="drawer" aria-expanded="false"><i data-icon="wing"></i>Fly</button>
+  <button data-section="panel" id="routes" aria-controls="drawer" aria-expanded="false"><i data-icon="route"></i>Touring</button>
+  <button data-section="films" aria-controls="drawer" aria-expanded="false"><i data-icon="film"></i>Experiences</button>
  </nav>
  <div class="tools glass">
+  <button data-section="find" aria-controls="drawer" aria-label="Search atlas" aria-keyshortcuts="/" title="Search atlas (/)" aria-expanded="false"><i data-icon="search"></i></button>
   <button id="time" title="Change light" aria-label="Change lighting"><i data-icon="sun"></i><span>Morning</span></button>
-  <button id="names" aria-pressed="true" title="Place names" aria-label="Toggle place names"><i data-icon="pin"></i></button>
   <div id="soundDock">
    <button id="sound" aria-label="Enable sound" title="Enable sound (M)" aria-keyshortcuts="M" aria-pressed="false" aria-controls="soundPanel">
     <i data-icon="muted"></i><i data-icon="sound"></i>
@@ -40,8 +40,11 @@
     <input id="volume" type="range" min="0" max="100" step="1" value="72" aria-label="Volume">
    </div>
   </div>
-  <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="expand"></i></button>
-  <label class="locale" title="Language">
+  <button id="settingsToggle" popovertarget="settings" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+  <div id="settings" class="glass" popover>
+  <button id="names" aria-pressed="true" title="Place names" aria-label="Toggle place names"><i data-icon="pin"></i>Place names</button>
+  <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="expand"></i>Full screen</button>
+  <label class="locale" title="Language"><span>Language</span>
    <span id="langCode" aria-hidden="true">EN</span><i data-icon="chevron"></i>
    <select id="language" aria-label="Language">
     <option value="auto">Browser default</option>
@@ -49,7 +52,8 @@
     <option lang="fr" value="fr">Français</option>
    </select>
   </label>
-  <button id="info" aria-label="About and controls" title="About and controls"><i data-icon="info"></i></button>
+  <button id="info" aria-label="About and controls" title="About and controls"><i data-icon="info"></i>About and controls</button>
+  </div>
  </div>
 </header>
 <section class="side" aria-label="View controls">
@@ -58,6 +62,7 @@
  <button id="clean" class="glass" aria-label="Hide controls" title="Hide controls (H)"><i data-icon="eye"></i></button>
 </section>
 <button id="restore" class="glass" aria-label="Show controls" title="Show controls (H)"><i data-icon="eye"></i></button>
+<div id="launchPins" hidden></div>
 <aside id="drawer" hidden aria-labelledby="sectionTitle" class="glass">
  <div class="drawerHead"><button id="back" aria-label="Back to ski areas" hidden><i data-icon="left"></i></button><h2 id="sectionTitle"></h2><button id="hide" aria-label="Close menu"><i data-icon="close"></i></button></div>
  <div id="searchBox" hidden><i data-icon="search"></i><input id="query" type="search" aria-label="Search atlas" placeholder="Find a place, lift or route" autocomplete="off" spellcheck="false"><kbd>/</kbd></div>
@@ -99,6 +104,7 @@
    <div class="actions"><button data-detail="27" aria-label="Col du Belvédère map">Tour map</button><button data-detail="28" aria-label="Col du Belvédère ascent">Ascent</button><button data-film="belvedere" aria-label="Fly Col du Belvédère"><i data-icon="play"></i>Fly tour</button></div>
    <p class="note">Dashes mark switchbacks or travel on foot. Dots mark technical sections and the hut spur. No current glacier conditions are shown.</p>
   </section>
+  <section id="flights" hidden></section>
   <section id="films" hidden></section>
   <section id="find" hidden><div id="results"></div></section>
  </div>
@@ -108,7 +114,7 @@
   <div><small id="eyebrow">Chamonix · France</small><h1 id="placeName">Mont Blanc massif</h1></div>
   <div id="viewArrows"><button id="prev" title="Previous view" aria-label="Previous view"><i data-icon="left"></i></button><button id="next" title="Next view" aria-label="Next view"><i data-icon="right"></i></button></div>
  </div>
- <button id="tour" class="primary"><i data-icon="play"></i><span>Fly over</span><small>2:15</small></button>
+ <button id="tour" class="primary"><i data-icon="play"></i><span>Watch flyover</span><small>2:15</small></button>
 </section>
 <section id="skiUI" aria-label="Ski area controls">
  <output id="skiStatus" hidden aria-live="polite"></output>
@@ -130,12 +136,20 @@
   <button id="closeArea" class="glass" aria-label="Close ski area" title="Back to the massif"><i data-icon="close"></i></button>
  </div>
 </section>
-<div id="skiControls" class="glass" hidden>
- <div id="skiCamera" role="group" aria-label="Ski camera" title="Switch camera (V)" aria-keyshortcuts="V">
-  <button data-camera="follow" aria-label="Ski 3rd person">3rd person</button>
-  <button data-camera="ski" aria-label="Ski 1st person">1st person</button>
+<div id="skiControls" hidden>
+ <div id="skiBar" class="glass">
+  <div id="skiCamera" role="group" aria-label="Ski camera" title="Switch camera (V)" aria-keyshortcuts="V">
+   <button data-camera="follow" aria-label="Ski 3rd person">3rd person</button>
+   <button data-camera="ski" aria-label="Ski 1st person">1st person</button>
+  </div>
+  <button id="freeToggle"></button><output id="velocity" hidden></output><button id="centerLook"><i data-icon="target" aria-hidden="true"></i><span></span></button>
  </div>
- <button id="freeToggle"></button><output id="velocity" hidden></output><button id="centerLook"></button>
+ <div id="rideInfo" class="glass" hidden>
+  <div id="course"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 27 27 16 22 5 27Z" fill="currentColor"/><path d="M16 3 16 22 5 27Z" fill="#fff" opacity=".35"/></svg></div>
+  <div id="rideReadings"><span id="rideStatus"></span><span id="vario" hidden></span></div>
+  <button id="ridePause" aria-keyshortcuts="Space"></button>
+  <button id="rideRetry" aria-keyshortcuts="R"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1.4 7M3 4v6h6"/></svg></button>
+ </div>
 </div>
 <div id="steer" class="glass" hidden>
  <button data-drive="left">←</button><button data-drive="push"></button><button data-drive="brake"></button><button data-drive="right">→</button>
@@ -151,7 +165,7 @@
 <footer><span>Illustrative only · Not for navigation</span><div>© IGN · Copernicus · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div></footer>
 <dialog id=about><button id=close aria-label="Close">×</button>
 <div data-help lang="en"><h2>Mont Blanc Winter Atlas</h2>
-<p>Drag to orbit, scroll or pinch to zoom, and double-click to focus on a slope. Pan with two fingers, right-drag or Shift + drag. Tap the compass to face north. Explore groups viewpoints by location. Search with / to jump to a lift, glacier or route. Flights offers six tours with chapter and speed controls. Use the language menu in the top right to switch between English, French and your browser’s preference. Press H for an unobstructed view, then H or Escape to bring back the controls.</p>
+<p>Drag to orbit, scroll or pinch to zoom, and double-click to focus on a slope. Pan with two fingers, right-drag or Shift + drag. Tap the compass to face north. Explore groups viewpoints by location. Search with / to jump to a lift, glacier or route. Open Fly to pilot a paraglider at Planpraz or a speed wing at Pas de Chèvre. Choose Watch for the film. Open Touring for ski tours and route maps. Experiences includes rescues, rail journeys, Route Blanche and the Aiguille du Midi cable car. Use Settings in the top right to switch between English, French and your browser’s preference. Press H for an unobstructed view, then H or Escape to bring back the controls.</p>
 <p>Tap the speaker or press M to listen. Adjust the volume under the speaker. Choose Pylon on a chairlift to hear each grip roll over the wheels. The atlas combines OpenAI Sound effects with edits from <a href="https://freesound.org/people/andriiperevodchyk/sounds/519459/">Passing Chairlift Tower</a> by andriiperevodchyk (CC0). Pausing a flight also pauses its sound.</p>
 <p>With headphones, turn beside the Arve to follow the current by ear. Listen for birds answering each other in Montenvers forest and for the echo of cracking ice beside the séracs. On a climb, compare the light tap of a pole with the crunch of boots in snow.</p>
 <p>On a button lift, watch a skier pick up the tow at Base. Listen for the spring as the grip passes a Pylon. These sounds use edited recordings by <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Sound credits</a></p>
@@ -159,6 +173,13 @@
 <p>The four ski areas and Bérard valley stream © IGN LiDAR HD ground samples at 2 m near the runs and cables and 4 m farther away. Station and carrier designs, tower heights, sag, trail widths, snowmaking, fencing, grooming and movement are illustrations. Trees and roof heights are derived from IGN surface returns. Mapped lift and piste geometry and chalet locations are adapted from © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Area data and notes</a></p>
 <p>Panoramic Mont Blanc cabins are shown as a static study of the summer lift. The Grands Montets summit line is a preview based on published designs for 2027–28. Station and livery details are approximate. <a href="ski/sources.txt?v=3">Cabin and station references</a></p>
 <p>Chairlift stations have separate base and summit views. Their shapes, materials and machinery are based on photographs and terrain surveys. Dimensions and moving parts are approximate. See the references for <a href="ski/chairs-brevent.txt">Brévent and Flégère</a>, <a href="ski/chairs-north.txt">Grands Montets and Balme</a> and <a href="ski/chairs-houches.txt">Les Houches</a>.</p>
+<h3>Free skiing</h3>
+<p>Choose Free skiing to take over at the skier’s current speed. The orange arrow points ahead along the original route. Use A and D to turn, W to push and S to brake, or use the arrow keys. Press Space to pause or resume and R to retry from the same point at the same speed. Escape returns to the route.</p>
+<h3>Pas de Chèvre freeride</h3>
+<p>Choose Freeride during Speed flying to start riding immediately from the current position. Hold the on-screen arrows or A and D to turn. W accelerates on skis and dives in flight. S brakes on snow and flares in the air. Stop fully on snow to bring the wing down. The arrow keys work too. The small orange pointer indicates the filmed line. Press Space to pause, R to try that section again, V to change camera or Escape to return to the film.</p>
+<p>The first reading shows height above the ground directly below you. The second shows vertical speed in m/s. Positive values indicate a climb. With sound enabled, faster beeps mean stronger lift. The wind and thermals are simulated.</p>
+<h3>Freeride over Chamonix</h3>
+<p>Choose Freeride to take over in the air. Before launch or after landing you start above Planpraz. Steering starts immediately. Use the on-screen arrows, arrow keys or A and D to turn, W to dive and S to flare. The orange pointer guides you along the route towards Bois du Bouchet. On touchdown she runs to a stop and turns to watch the wing settle. Space pauses, R retries, V switches camera and Escape returns to the film.</p>
 <h3>Reading the routes</h3><p>Switch cameras with the top-left buttons or V at any point, including during free skiing. On tours, use Next transition or press N to jump to the next activity. The chapter menu also includes kick turns.</p>
 <p>Short dashes show travel on foot. Closely spaced dots mark the illustrated rappels on ENSA, Tour des Périades and Col du Belvédère. Anchor positions and rope lengths are not shown.</p>
 <p>Expand the figures below a route to see its elevation profile. Distance follows the line on the map. Elevation gain and loss come from the terrain, smoothed to reduce small bumps. These are rounded estimates for the line shown, including shared sections. They exclude lift rides. Midi profiles start on the ridge below the summit terrace. Grands Mulets ends at the summit and includes the detour to the hut.</p>
@@ -176,7 +197,7 @@
 <p><a href="routes.json">Route data</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, adapted under <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Source notes</a> · <a href="three-license.txt">Three.js</a></p></div>
 <div data-help lang="fr"><h2>Mont Blanc · Atlas d’hiver</h2>
 <p>Faites glisser la vue pour tourner autour du relief. Utilisez la molette ou pincez l’écran pour zoomer. Double-cliquez sur une pente pour la centrer. Pour déplacer la vue, faites glisser deux doigts ou maintenez le bouton droit de la souris ou la touche Maj enfoncés. Touchez la boussole pour orienter la vue vers le nord.</p>
-<p>Explorer regroupe les points de vue par secteur. La touche / permet de rechercher une remontée, un glacier ou un itinéraire. Le menu Survols propose six parcours avec un sélecteur de chapitre et un réglage de la vitesse. Appuyez sur H pour masquer les commandes, puis sur H ou Échap pour les rétablir. Le menu de langue en haut à droite permet de choisir le français, l’anglais ou la langue du navigateur.</p>
+<p>Explorer regroupe les points de vue par secteur. La touche / permet de rechercher une remontée, un glacier ou un itinéraire. Ouvrez Voler pour piloter un parapente à Planpraz ou une voile de speed riding au Pas de Chèvre. Choisissez Voir pour regarder le film. Ouvrez Randonnée pour découvrir les itinéraires à ski et leurs cartes. Le menu Expériences propose des scènes de secours, des voyages en train, la Route Blanche et le téléphérique de l’Aiguille du Midi. Appuyez sur H pour masquer les commandes, puis sur H ou Échap pour les rétablir. Ouvrez Réglages en haut à droite pour choisir le français, l’anglais ou la langue du navigateur.</p>
 <p>Touchez le haut-parleur ou appuyez sur M pour écouter. Le curseur sous le haut-parleur règle le volume. Sur un télésiège, choisissez Pylône pour entendre chaque pince franchir les galets. L’atlas associe des effets créés avec OpenAI Sound à des extraits retravaillés de <a href="https://freesound.org/people/andriiperevodchyk/sounds/519459/">Passing Chairlift Tower</a> par andriiperevodchyk (CC0). La mise en pause d’un survol suspend aussi le son.</p>
 <p>Avec un casque, tournez la vue au bord de l’Arve pour suivre le courant à l’oreille. Dans la forêt du Montenvers, écoutez les oiseaux se répondre. Au pied des séracs, guettez l’écho de la glace qui craque. En montée, comparez le léger bruit des bâtons au crissement des pas dans la neige.</p>
 <p>Au départ d’un téléski, regardez le skieur prendre sa perche. Dans la vue Pylône, écoutez le ressort vibrer au passage de la perche sur les galets. Ces sons utilisent des extraits retravaillés d’enregistrements de <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) et de <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Crédits sonores</a></p>
@@ -185,6 +206,13 @@
 <p>Dans les quatre domaines et le vallon de Bérard, le relief © IGN LiDAR HD se charge à la demande, avec un pas de 2 m près des pistes et des câbles et de 4 m ailleurs. Les gares, les véhicules, la hauteur des pylônes, la flèche des câbles, la largeur des pistes, les enneigeurs, les clôtures, le damage et les mouvements sont des illustrations. Les hauteurs des arbres et des toits proviennent des relevés de surface de l’IGN. Les remontées, les pistes et les emplacements des chalets sont adaptés des données © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a> sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Données des domaines et notes</a></p>
 <p>Les cabines du Panoramic Mont Blanc illustrent la liaison estivale à l’arrêt. La remontée vers le sommet des Grands Montets est une prévisualisation des plans publiés pour 2027–2028. Les détails des gares et des habillages sont approximatifs. <a href="ski/sources.txt?v=3">Références des cabines et des gares</a></p>
 <p>Les télésièges disposent de vues distinctes au départ et à l’arrivée. La forme des gares, les matériaux et les mécanismes s’inspirent de photographies et de relevés de terrain. Les dimensions et les pièces mobiles sont approximatives. Consultez les références pour <a href="ski/chairs-brevent.txt">Brévent et Flégère</a>, <a href="ski/chairs-north.txt">les Grands Montets et Balme</a> et <a href="ski/chairs-houches.txt">les Houches</a>.</p>
+<h3>Ski libre</h3>
+<p>Choisissez Ski libre pour prendre les commandes à la vitesse du skieur. La flèche orange indique la suite du parcours initial. Utilisez A et D pour tourner, W pour pousser et S pour freiner, ou les flèches du clavier. Espace permet de mettre en pause ou de reprendre. Appuyez sur R pour repartir du même endroit à la même vitesse et sur Échap pour revenir au parcours.</p>
+<h3>Vol libre au Pas de Chèvre</h3>
+<p>Choisissez Vol libre pendant le film pour commencer à piloter immédiatement à cet endroit. Maintenez les flèches à l’écran ou les touches A et D pour tourner. W accélère à skis et fait plonger la voile en vol. S freine à skis et permet d’arrondir en vol. La voile retombe dès que vous vous arrêtez complètement sur la neige. Les flèches du clavier fonctionnent aussi. La flèche orange indique le parcours filmé. Appuyez sur Espace pour faire une pause, R pour recommencer le passage, V pour changer de vue ou Échap pour revenir au film.</p>
+<p>La première valeur indique la hauteur au-dessus du sol à la verticale du skieur. La deuxième indique la vitesse verticale en m/s. Elle est positive en montée. Si le son est activé, les bips se rapprochent quand la montée s’accélère. Le vent et les thermiques sont simulés.</p>
+<h3>Vol libre au-dessus de Chamonix</h3>
+<p>Choisissez Vol libre pour prendre les commandes en vol. Avant le décollage ou après l’atterrissage, vous partez au-dessus de Planpraz. Vous pilotez dès le départ. Utilisez les flèches à l’écran ou au clavier, ou A et D pour tourner, W pour plonger et S pour arrondir. La flèche orange indique le parcours vers le Bois du Bouchet. Au toucher des pieds, elle fait quelques pas puis se retourne pour regarder la voile se poser. Espace met en pause, R recommence, V change la vue et Échap revient au film.</p>
 <h3>Lire les itinéraires</h3><p>Changez de vue avec les boutons en haut à gauche ou la touche V, même en ski libre. En randonnée, utilisez Transition suivante ou la touche N pour passer à la prochaine activité. Le menu des chapitres inclut aussi les conversions.</p>
 <p>Les tirets courts indiquent les passages à pied. Les points serrés représentent les rappels sur les itinéraires de l’ENSA, des Périades et du col du Belvédère. Les relais et les longueurs de corde ne sont pas indiqués.</p>
 <p>Ouvrez les chiffres sous un itinéraire pour afficher son profil altimétrique. La distance suit le tracé en plan. Les dénivelés sont calculés sur le relief lissé pour atténuer les petites bosses. Les chiffres arrondis portent sur le seul tracé illustré, tronçons communs compris, hors remontées mécaniques. Au Midi, les profils commencent sur l’arête sous la terrasse sommitale. Le profil des Grands Mulets inclut le détour par le refuge et s’arrête au sommet.</p>
@@ -203,4 +231,4 @@
 <p><a href="routes.json">Données des itinéraires</a> © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>, adaptées sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Notes sur les sources</a> · <a href="three-license.txt">Three.js</a></p></div>
 </dialog>
 <div id=load><small>WINTER ATLAS</small>Mont Blanc<div><i id=bar></i></div></div>
-<script src="app.js?v=review6.1"></script></body></html>
+<script src="app.js?v=fly-summit1"></script></body></html>

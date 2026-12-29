@@ -155,8 +155,8 @@ export function draw(woman){
  const id=deck.pop();decks[key]={cards:deck,last:id};return id
 }
 // One texture, repainted when the skis change.
-export function skiTop(){
- const c=document.createElement('canvas');c.width=512;c.height=4096;const g=c.getContext('2d'),t=new T.CanvasTexture(c);t.flipY=false;t.anisotropy=8;t.colorSpace=T.NoColorSpace
+export function skiTop(width=512){
+ const c=document.createElement('canvas');c.width=width;c.height=width*8;const g=c.getContext('2d'),t=new T.CanvasTexture(c);t.flipY=false;t.anisotropy=8;t.colorSpace=T.NoColorSpace
  const text=(word,u,w,size,{across=false,font='Helvetica,Arial,sans-serif',weight=700,length}={})=>{
   g.save();g.translate(u,w);if(across)g.rotate(Math.PI/2);g.textAlign='center';g.textBaseline='middle';g.font=`${weight} ${size}px ${font}`
   if(length)g.scale(length/g.measureText(word).width,1);g.fillText(word,0,0);g.restore()
@@ -164,6 +164,6 @@ export function skiTop(){
  let shown
  return {texture:t,show(id){
   const s=skis[id]||list[0];if(s===shown)return s
-  g.setTransform(0,-4096/1840,512/142,0,256,4096);g.save();s.draw(g,text,s);g.restore();t.needsUpdate=true;return shown=s
+  g.setTransform(0,-c.height/1840,c.width/142,0,c.width/2,c.height);g.save();s.draw(g,text,s);g.restore();t.needsUpdate=true;return shown=s
  }}
 }

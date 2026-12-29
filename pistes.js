@@ -484,7 +484,8 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  function cameraFor(mode){
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
- const finish=film=>Object.assign(film,{cameraFor,view,flex,air,jumps,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
+ const finish=film=>Object.assign(film,{cameraFor,course,view,flex,air,jumps,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
   next:run.park?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))

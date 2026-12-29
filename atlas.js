@@ -1,3 +1,7 @@
+import {speedFilm,speedProfile} from './speedPath.js'
+import {flightFilm,flightProfile} from './flightPath.js'
+import {avalancheFilm,avalancheProfile} from './avalanche.js'
+import {rescueFilm,rescueProfile} from './rescue.js'
 import {parkLines} from './parks.js'
 import {roadFilm,roadProfile} from './roadFlight.js'
 import {railFilms,railProfile} from './railway.js'
@@ -24,6 +28,10 @@ export const liftIcons={
 }
 const liftIcon=type=>Object.hasOwn(liftIcons,type)?type:'lift'
 const symbols={
+ wing:'<path d="M1 10Q1 2 12 2T23 10Q12 4 1 10Z" fill="currentColor"/><path d="M2 10l8 6M22 10l-8 6M7 8l4 8M17 8l-4 8"/><circle cx="12" cy="13" r="1" fill="currentColor"/><path d="M12 16v3l3 2M12 19l-2 3" stroke-width="2.4"/>',
+ speed:'<path d="M2 14Q6 1 22 5L19 9Q10 7 2 14Z" fill="currentColor"/><path d="m4 14 11 2 4-6m-10 2 6 4m0 0-3 4m0 0 8-4M2 20l5-2m-3 5 5-2"/><circle cx="14" cy="13" r="1"/>',
+ film:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3Z" fill="currentColor"/>',
+ settings:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
  skip:'<path d="M5 5v14l11-7z" fill="currentColor"/><path d="M19 5v14"/>',
  sound:'<path d="M3 9h4l5-4v14l-5-4H3zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
  muted:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9.5l5 5m0-5-5 5"/>',
@@ -56,7 +64,7 @@ const groups=[
  ['Mountain railways',[50,52,42,51,53,54,55]],
  ['Route Blanche · N205',[56,57,58,59,60,61]],
  ['Mountain huts & restaurants',[40,41,43,44,45,46,47,48,49]],
- ['Snow & ice',[7,2,38,11,22,16]],
+ ['Snow & ice',[7,2,64,63,62,38,11,22,16]],
  ['Aiguille du Midi',[39,8,9,23,3,10,4,6,24,21]],
  ['Chamonix valley',[1,30,31,32,33,29,0]],
  ['Le Brévent · Off-piste',[34,35]],
@@ -66,10 +74,13 @@ const groups=[
 ]
 const otherTitles={2:'Glacier surface',7:'Beside the séracs',10:'Upper cabin',22:'Mont Blanc summit',23:'Lower cabin',24:'Panoramic Mont Blanc',25:'Crochues – Bérard',26:'Col des Crochues ascent',27:'Col du Belvédère',28:'Belvédère ascent'}
 const captions={7:'Séracs du Géant',8:'Téléphérique · Departure',9:'Chamonix to Plan',10:'Plan to Aiguille du Midi',23:'Chamonix to Plan',24:'Seasonal cabins · Static study',13:'Aiguille du Midi · West face',14:'Aiguille du Midi · West face',19:'Ski tour · Mont Blanc',20:'Ski tour · Mont Blanc'}
+const filmEntry=f=>[f.kind,f.title,f.sub,Math.floor(f.duration/60)+':'+String(f.duration%60).padStart(2,'0'),f.stages.length]
 const filmList=[
- ...[...railFilms,roadFilm].map(f=>[f.kind,f.title,f.sub,Math.floor(f.duration/60)+':'+String(f.duration%60).padStart(2,'0'),f.stages.length]),
- ['flight','Massif flyover','Chamonix to Mont Blanc','2:15',7],
+ ...[flightFilm,speedFilm,avalancheFilm,rescueFilm].map(filmEntry),
  ['tram','Aiguille du Midi','Cable car from Chamonix','1:36',7],
+ ...railFilms.map(filmEntry),
+ filmEntry(roadFilm),
+ ['flight','Massif flyover','Chamonix to Mont Blanc','2:15',7],
  ['tour','Tour des Périades','Brèche Puiseux to Mer de Glace','2:21',10],
  ['mulets','Grands Mulets','Plan de l’Aiguille to Mont Blanc','3:08',13],
  ['crochues','Crochues – Bérard','La Flégère to Le Buet via Col de Bérard','2:31',6],
@@ -113,10 +124,10 @@ function relief(ground,x,z,span){
  ctx.strokeStyle='#fff';ctx.fillStyle='#ff6337';ctx.lineWidth=2;ctx.beginPath();ctx.arc(w/2,h/2,6,0,2*Math.PI);ctx.fill();ctx.stroke()
  return canvas
 }
-export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeInputs}){
+export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,changeRoute,routeInputs}){
  let opened='',context=0,group=-1,topic=null,returnTo=null,linesReady=false
- const drawer=$('drawer'),scroll=$('scroll'),query=$('query'),catalog=[],tabs=[...document.querySelectorAll('#atlasNav button')]
- const sections={places:'Explore',areas:'Pistes & lifts',panel:'Touring & off-piste',films:'Flights',find:'Search atlas'}
+ const drawer=$('drawer'),scroll=$('scroll'),query=$('query'),catalog=[],tabs=[...document.querySelectorAll('header [data-section]')]
+ const sections={flights:'Choose a flight',places:'Explore',areas:'Pistes & lifts',panel:'Touring & off-piste',films:'Experiences',find:'Search atlas'}
  const detailOrder=groups.flatMap(([,items])=>items)
  document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=svg(n.dataset.icon))
  function quiet(on){
@@ -126,6 +137,11 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  $('clean').onclick=()=>quiet(true);$('restore').onclick=()=>quiet(false)
  function close(keyboard=false){
   if(!opened)return
+  if(opened==='flights'){
+   document.body.classList.remove('choosingFlight')
+   $('launchPins').hidden=true
+   launchView(false)
+  }
   drawer.hidden=true;opened=''
   document.body.classList.remove('browsing')
   for(const b of tabs)b.setAttribute('aria-expanded','false')
@@ -133,6 +149,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  }
  function open(section,index=-1,pistes=false){
   if(document.body.classList.contains('cinema'))return
+  if(opened==='flights')close()
   const active=tabs.find(b=>b.dataset.section===section)
   for(const b of tabs)b.setAttribute('aria-expanded',String(b===active))
   for(const s in sections)$(s).hidden=s!==section
@@ -147,6 +164,11 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   if(section==='areas'||section==='find')indexLifts()
   if(section==='areas'&&listing)showArea(index,pistes)
   if(section==='panel')updateRoutes()
+  if(section==='flights'){
+   document.body.classList.add('choosingFlight')
+   $('launchPins').hidden=false
+   launchView(true)
+  }
   if(section==='find'){search();query.focus()}
   scroll.scrollTop=0
  }
@@ -164,6 +186,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  $('hide').onclick=()=>close(true)
  document.addEventListener('keydown',e=>{
   if(document.body.classList.contains('cinema')||$('about').open)return
+  if($('settings').matches(':popover-open'))return
   if(e.key==='Escape'){
    if(document.body.classList.contains('quiet'))quiet(false)
    else close(true)
@@ -175,7 +198,7 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   }
  })
  document.addEventListener('pointerdown',e=>{
-  if(opened&&!drawer.contains(e.target)&&!$('atlasNav').contains(e.target)&&!e.target.closest('.locale,#soundDock'))close()
+  if(opened&&!drawer.contains(e.target)&&!e.target.closest('[data-section],#launchPins,#settings,#settingsToggle,#soundDock'))close()
  })
  function add(name,sub,kind,fn,tags='',icon=kind){
   const action=()=>{close();fn()}
@@ -195,7 +218,8 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   for(const i of items){
    const cabin=i===24?'gondola':i===10||i===23?'cable_car':null
    const icon=cabin||'target'
-   const fn=add(place(i),groupTitle(i),cabin?'lift':'target',()=>visit(i),place(i)==='Wind lips'?'Corniches de neige':closeViews[i][0]+(i>=56&&i<=61?' motorway autoroute highway toll station tunnel n205 route blanche':''),icon)
+   // Touring already indexes the two glacier descents in search.
+   const fn=i===63||i===64?()=>showDetail(i):add(place(i),groupTitle(i),cabin?'lift':'target',()=>visit(i),place(i)==='Wind lips'?'Corniches de neige':closeViews[i][0]+(i>=56&&i<=61?' motorway autoroute highway toll station tunnel n205 route blanche':''),icon)
    const b=row(place(i),'',icon,fn);b.dataset.close=i
    $('details').append(b)
    if(cabin)$('aiguille').append(row(place(i),groupTitle(i),icon,fn))
@@ -330,7 +354,11 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  }
  for(const el of routeInputs)el.onchange=()=>{changeRoute(null);updateRoutes()}
  for(const b of document.querySelectorAll('[data-detail]'))b.onclick=()=>showDetail(+b.dataset.detail)
- for(const b of document.querySelectorAll('[data-film]'))b.onclick=()=>{close();fly(b.dataset.film)}
+ const dedicatedFilms=new Set(['flight'])
+ for(const b of document.querySelectorAll('[data-film]')){
+  dedicatedFilms.add(b.dataset.film)
+  b.onclick=()=>{close();fly(b.dataset.film)}
+ }
  // Every route can be travelled in real time, behind a skier or as the skier.
  for(const line of document.querySelectorAll('[data-show]')){
   const row=node('div','actions along'),route=+line.dataset.show
@@ -342,8 +370,47 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  }
  $('westFace').onclick=()=>showDetail(12)
  $('wholeWest').onclick=()=>showDetail(15)
+ // The picker and the two terrain markers share a single launch action.
+ const flights=$('flights')
+ flights.append(node('p','','Take the controls or watch a film.'))
+ for(const [film,name,mode,destination,icon] of [
+  [flightFilm,'Planpraz','Paragliding','Bois du Bouchet','wing'],
+  [speedFilm,'Pas de Chèvre','Speed flying','Mer de Glace','speed']
+ ]){
+  const {kind}=film,time=filmList.find(f=>f[0]===kind)[3]
+  dedicatedFilms.add(kind)
+  const title=joinLabels('Fly',name),detail=joinLabels(mode,pair('To '+destination,'Vers '+destination))
+  const launch=add(title,detail,'flight',()=>pilot(kind),'fly freeride vol libre '+(kind==='paraglide'?'brévent chamonix':'grands montets'),icon)
+  const pin=row(name,mode,icon,launch,'')
+  const prefix=node('span','pinVerb','Fly')
+  pin.querySelector('.itemText').prepend(prefix)
+  put(pin,joinLabels(title,mode),'aria-label')
+  pin.className='launchPin';pin.dataset.launch=kind
+  $('launchPins').append(pin)
+  const route=node('div','flightRoute'),heading=node('div','flightHeading')
+  heading.innerHTML=svg(icon)
+  const label=node('strong','',name)
+  label.append(node('small','',detail))
+  heading.append(label)
+  const start=node('button','pilot'),watch=node('button','watch')
+  start.innerHTML=svg(icon);start.append(node('span','','Fly'))
+  put(start,title,'aria-label')
+  start.onclick=launch
+  watch.innerHTML=svg('play');watch.append(node('span','','Watch'),node('time','',time))
+  put(watch,joinLabels('Watch',name+' · '+time),'aria-label')
+  watch.onclick=()=>{close();fly(kind)}
+  route.append(heading,start,watch);flights.append(route)
+ }
+ const overview=node('button','watchMassif')
+ overview.innerHTML=svg('play')
+ overview.append(node('span','','Watch massif flyover'),node('time','',filmList.find(f=>f[0]==='flight')[3]))
+ overview.onclick=()=>{close();fly('flight')}
+ flights.append(overview)
  for(const [kind,name,sub,time,chapters] of filmList){
-  const b=row(name,sub,'play',add(name,joinLabels(sub,time),'flight',()=>fly(kind),'flight movie flyover vol survol film'),'')
+  const watch=add(name,joinLabels(sub,time),'flight',()=>fly(kind),'flight movie flyover vol survol film'+(kind==='paraglide'?' paraglider paragliding parapente brévent':''))
+  // Search covers every film. Skip those already listed in Touring or Fly.
+  if(dedicatedFilms.has(kind))continue
+  const b=row(name,sub,'play',watch,'')
   b.className='item film'
   b.append(node('small','duration',time))
   const profile=node('div','profile');b.append(profile)
@@ -354,7 +421,6 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
   const path=(profiles[kind]??(kind===roadFilm.kind?roadProfile:null)??railProfile(railFilms.find(f=>f.kind===kind))).map((h,i)=>i+','+h).join(' ')
   profile.innerHTML='<svg preserveAspectRatio="none" viewBox="0 0 119 35" aria-hidden="true"><polygon points="0,35 '+path+' 119,35"/><polyline points="'+path+'"/></svg>'
  }
- $('films').append(node('p','note','For a flight along a lift, choose it in Pistes and press Fly lift.'))
  function move(delta){
   if(group<0)showBase((context+delta+6)%6)
   else showDetail(detailOrder[(detailOrder.indexOf(group)+delta+detailOrder.length)%detailOrder.length])
@@ -364,11 +430,11 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  function locationView(i,j=-1){
   close()
   context=Math.max(0,i);group=j
-  topic=j>=56&&j<=61?roadFilm.kind:[41,42,50,52].includes(j)?railFilms[0].kind:j===51||j===53?railFilms[1].kind:j===54||j===55?railFilms[2].kind:tourForView(j)||([3,4,6,8,9,10,23].includes(j)||j<0&&i===5?'tram':'flight')
+  topic=j===62?speedFilm.kind:j>=56&&j<=61?roadFilm.kind:[41,42,50,52].includes(j)?railFilms[0].kind:j===51||j===53?railFilms[1].kind:j===54||j===55?railFilms[2].kind:tourForView(j)||([3,4,6,8,9,10,23].includes(j)||j<0&&i===5?'tram':'flight')
   put($('placeName'),j>=0?place(j):titleCase[context])
   put($('eyebrow'),j>=0?groupTitle(j):subtitles[context])
   const passon=j===36||j===37||j===38
-  put($('tour').querySelector('span'),passon?'Ski 3rd person':j===56?'Enter tunnel':j===57||j===58?'Fly to tunnel':({blanche:'Fly route',montBlancExpress:'Follow train',montenversTrain:'Follow train',montBlancTram:'Follow tram',flight:'Fly over',tram:'Cable car',mulets:'Fly Mulets',tour:'Fly Périades',crochues:'Fly Crochues',belvedere:'Fly Belvédère'})[topic])
+  put($('tour').querySelector('span'),passon?'Ski 3rd person':j===56?'Enter tunnel':j===57||j===58?'Fly to tunnel':({speedfly:pair('Watch speed flying','Voir le speed riding'),blanche:'Fly route',montBlancExpress:'Follow train',montenversTrain:'Follow train',montBlancTram:'Follow tram',flight:'Watch flyover',tram:'Cable car',mulets:'Fly Mulets',tour:'Fly Périades',crochues:'Fly Crochues',belvedere:'Fly Belvédère'})[topic])
   $('tour').querySelector('small').textContent=passon?'':j===56?'2:01':j===57||j===58?'2:20':filmList.find(t=>t[0]===topic)[3]
   for(const b of $('details').querySelectorAll('[data-close]'))b.classList.toggle('on',+b.dataset.close===j)
   updateRoutes()
@@ -393,4 +459,4 @@ export function atlas({outing,go,visit,fly,views,area,terrain,changeRoute,routeI
  }
  return {close,locationView,thumbs,player,updateRoutes,following,activity}
 }
-const profiles={"flight":[31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,28,28,28,27,27,26,26,26,26,26,26,26,25,25,24,24,24,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,17,16,15,13,13,13,13,13,14,14,14,14,14,15,15,16,16,17,17,18,18,18,19,18,18,17,15,13,11,9,8,8,7,7,6,6,5,5,5,5,4,4,4,3,3,3],"tour":[3,3,3,4,4,4,4,4,5,5,5,5,6,6,7,8,8,9,10,10,11,11,12,12,13,13,14,15,15,16,16,16,17,17,18,18,19,19,19,20,21,21,21,22,22,21,20,20,19,18,17,16,16,15,14,13,13,13,12,12,11,9,8,7,7,7,7,8,8,9,10,11,11,12,13,14,15,16,17,17,18,19,20,21,21,21,22,22,22,22,23,23,23,23,23,23,23,24,24,24,25,25,25,26,26,27,27,28,28,29,29,29,30,30,30,30,31,31,31,31],"mulets":[31,31,31,30,30,29,29,29,29,29,29,29,28,28,28,27,27,27,27,26,26,26,26,26,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,23,23,23,23,22,21,21,21,20,20,20,20,20,20,20,19,19,18,18,18,17,17,17,16,16,15,15,15,15,15,15,14,14,14,13,13,13,12,12,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,7,7,6,6,5,5,5,5,5,4,4,4,4,4,4,4,4,4,3,3],"tram":[31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,30,29,29,29,29,28,28,27,27,26,26,25,25,25,24,24,23,23,23,22,22,22,22,22,21,21,21,21,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,17,17,17,16,16,15,15,14,13,12,11,10,9,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3],"crochues":[10,10,10,10,9,9,8,8,7,6,6,6,5,5,4,4,3,3,3,4,5,5,6,7,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,10,10,11,12,12,13,13,14,15,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,23,23,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,26,26,26,26,26,27,27,27,28,28,28,28,28,28,28,29,29,29,29,29,29,29,30,30,31,31,31],"belvedere":[10,10,10,11,11,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,13,13,13,13,13,13,13,13,13,13,13,13,12,12,12,12,11,11,10,9,8,8,7,6,6,5,5,4,4,3,3,3,4,5,6,8,9,10,11,13,14,15,16,17,18,19,20,21,21,22,22,23,23,24,24,24,24,24,24,25,25,25,25,25,25,25,26,26,26,26,26,26,26,27,27,27,28,28,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31]}
+const profiles={paraglide:flightProfile,speedfly:speedProfile,avalanche:avalancheProfile,rescue:rescueProfile,"flight":[31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,28,28,28,27,27,26,26,26,26,26,26,26,25,25,24,24,24,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,17,16,15,13,13,13,13,13,14,14,14,14,14,15,15,16,16,17,17,18,18,18,19,18,18,17,15,13,11,9,8,8,7,7,6,6,5,5,5,5,4,4,4,3,3,3],"tour":[3,3,3,4,4,4,4,4,5,5,5,5,6,6,7,8,8,9,10,10,11,11,12,12,13,13,14,15,15,16,16,16,17,17,18,18,19,19,19,20,21,21,21,22,22,21,20,20,19,18,17,16,16,15,14,13,13,13,12,12,11,9,8,7,7,7,7,8,8,9,10,11,11,12,13,14,15,16,17,17,18,19,20,21,21,21,22,22,22,22,23,23,23,23,23,23,23,24,24,24,25,25,25,26,26,27,27,28,28,29,29,29,30,30,30,30,31,31,31,31],"mulets":[31,31,31,30,30,29,29,29,29,29,29,29,28,28,28,27,27,27,27,26,26,26,26,26,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,23,23,23,23,22,21,21,21,20,20,20,20,20,20,20,19,19,18,18,18,17,17,17,16,16,15,15,15,15,15,15,14,14,14,13,13,13,12,12,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,7,7,6,6,5,5,5,5,5,4,4,4,4,4,4,4,4,4,3,3],"tram":[31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,30,29,29,29,29,28,28,27,27,26,26,25,25,25,24,24,23,23,23,22,22,22,22,22,21,21,21,21,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,17,17,17,16,16,15,15,14,13,12,11,10,9,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3],"crochues":[10,10,10,10,9,9,8,8,7,6,6,6,5,5,4,4,3,3,3,4,5,5,6,7,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,10,10,11,12,12,13,13,14,15,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,23,23,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,26,26,26,26,26,27,27,27,28,28,28,28,28,28,28,29,29,29,29,29,29,29,30,30,31,31,31],"belvedere":[10,10,10,11,11,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,13,13,13,13,13,13,13,13,13,13,13,13,12,12,12,12,11,11,10,9,8,8,7,6,6,5,5,4,4,3,3,3,4,5,6,8,9,10,11,13,14,15,16,17,18,19,20,21,21,22,22,23,23,24,24,24,24,24,24,25,25,25,25,25,25,25,26,26,26,26,26,26,26,27,27,27,28,28,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31]}

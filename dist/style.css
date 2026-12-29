@@ -14,7 +14,7 @@ body{background:#1b3347;color:var(--paper);font:500 15px/1.35 var(--sans);overfl
 button,input,select{font:inherit;color:inherit;outline-offset:3px;border:0;background:none;margin:0;padding:0;appearance:none;-webkit-tap-highlight-color:transparent}
 button,select{cursor:pointer}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:background .16s,color .16s,box-shadow .16s,transform .15s;border-radius:11px;font-weight:600}
-button:active{transform:scale(.972)}
+button:active:not(.launchPin){transform:scale(.972)}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #ff996d}
 button svg,i svg,#chapter svg,.choice svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 i{display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -32,12 +32,29 @@ header>*{pointer-events:auto}
 #home small{display:block;font:650 10px/1.1 var(--sans);letter-spacing:3.88px;margin:6px 0 0 2px}
 #home .brand{width:51px;height:auto;stroke:none;filter:drop-shadow(0 2px 6px #19324445)}
 #atlasNav,.tools,.side>div,#context{display:flex;padding:5px;border-radius:19px;gap:2px;align-items:center}
-#atlasNav{position:fixed;left:50%;transform:translateX(-50%);font-size:14px}
-#atlasNav button{height:42px;padding:0 17px;border-radius:14px;letter-spacing:-.25px}
-#atlasNav button[aria-expanded=true]{background:var(--paper);color:#132839}
-#atlasNav button:last-child{padding:0 13px;position:relative;margin-left:5px}
-#atlasNav button:last-child:before{content:"";position:absolute;left:-4px;height:20px;border-left:var(--border)}
-#atlasNav button:last-child span,#player,#restore{display:none}
+/* Flight is the only highlighted activity. Keep the utility controls
+   separate so the five destinations retain their order on a phone. */
+#atlasNav{position:fixed;left:50%;transform:translateX(-50%);font-size:15px}
+#atlasNav,.tools{background:#f8fbfced;color:var(--ink);border-radius:16px}
+#atlasNav button{height:46px;padding:0 15px;border-radius:12px;letter-spacing:-.25px}
+#atlasNav button[aria-expanded=true],#atlasNav button:hover,.tools>button:hover,#sound:hover,.tools button[aria-expanded=true]{background:#d7e5ed}
+#atlasNav #flyTab{background:var(--ember);font-size:18px;font-weight:700;padding-inline:24px}
+#flyTab svg{width:26px;height:26px}
+#atlasNav #flyTab[aria-expanded=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+#atlasNav #flyTab:hover,.launchPin:hover,.pilot:hover{background:#ffab80}
+#time svg,#time.light2 svg{color:inherit;fill:none}
+#time span{display:none}
+.tools #time{width:39px;padding:0}
+#soundPanel{color:var(--paper)}
+#settings{position:fixed;inset:calc(max(24px,env(safe-area-inset-top)) + 62px) var(--edge) auto auto;margin:0;padding:7px;border:0;border-radius:16px;background:#102537f7;color:var(--paper)}
+#settings button,#settings label{display:flex;width:100%;height:43px;justify-content:flex-start;padding:0 13px;font-size:14px;gap:12px}
+#settings button:hover{background:#ffffff20}
+#settings #langCode{margin-left:auto}
+#settings #names:after{left:13px}
+#tour{background:#102537ed;color:white;border:var(--border);border-radius:14px;padding:0 18px;height:50px;gap:10px}
+#tour i{background:transparent;color:inherit;width:17px}
+#tour small{color:var(--muted)}
+#tour:hover{background:#21445d}
 #routes.marked:after{content:"";width:6px;height:6px;background:var(--ember);border-radius:100%;margin-left:-3px}
 .tools{font-size:14px;border-radius:17px}
 .tools button,.side button{width:39px;height:39px;border-radius:12px}
@@ -48,9 +65,7 @@ header>*{pointer-events:auto}
 #language{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 html:lang(fr) #about [lang=en],html:lang(en) #about [lang=fr]{display:none}
 html:lang(fr) #home small{letter-spacing:3.32px}
-#time{width:auto;padding:0 13px 0 9px}
-#time svg{color:#ffd093;fill:#ffd09327}
-#time.light2 svg{color:#ff996d}
+#time.light2 svg{color:#a0390f}
 #names[aria-pressed=false]{opacity:.64}
 #names[aria-pressed=false]:after{content:"";width:22px;height:2px;background:white;transform:rotate(-46deg);position:absolute}
 button#time:after{content:"";height:19px;border-right:var(--border);position:relative;right:9px;order:-1;display:none}
@@ -74,6 +89,7 @@ h1{font:400 clamp(34px,3.8vw,60px)/1.07 var(--book);letter-spacing:-.037em;margi
 .primary{border-radius:100px;padding:8px 19px 8px 8px;gap:11px;font:650 15px var(--sans);background:#f8fbfb;color:var(--ink);box-shadow:0 4px 20px #0001}
 .primary i,.film .glyph{background:var(--ember);color:var(--ink);border-radius:50%;width:35px;height:35px}
 .primary svg,.film .glyph svg{width:16px;height:16px;stroke-width:1}
+#player,#restore{display:none}
 .primary small,.duration{font-size:12px;font-variant-numeric:tabular-nums;font-weight:600;color:#556471}
 footer{position:fixed;display:flex;align-items:center;justify-content:space-between;left:var(--edge);right:var(--edge);bottom:calc(13px + var(--safe));color:#d8e6ee;font:500 11px var(--sans);pointer-events:none;text-shadow:0 1px 3px #051423}
 footer{column-gap:9px}
@@ -88,6 +104,9 @@ footer a:hover{text-decoration:underline}
 .spot>span{display:inline-block;font-size:.81em}
 .spot i:after,.skiPin:after{content:"";position:absolute;bottom:-3px;left:calc(50% - 3.5px);height:7px;width:7px;border-radius:100%;background:#fff;box-shadow:0 0 0 1px #183548b3,0 2px 6px #11294170}
 .spot:before{content:"";position:absolute;bottom:4px;left:50%;width:1px;height:16px;background:white;box-shadow:0 0 3px #052536}
+.spot.belowRoute{transform:translate(-100%,0);padding:16px 14px 6px 4px;max-width:22vw;white-space:normal;text-align:right}
+.spot.belowRoute:before{left:100%;bottom:auto;top:4px;height:12px}
+.spot.belowRoute i:after{left:calc(100% - 3.5px);bottom:auto;top:-3px}
 .spot.tourLabel i:after,.spot.hutLabel i:after,.spot.westLabel i:after{background:var(--route,#ffbe46)}
 .skiPin{background:#0b2335d9;padding:6px 10px 7px;font-size:12px;border-radius:8px;box-shadow:inset 0 0 0 1px #fff3,0 3px 8px #10263f30}
 .skiPin:after{background:var(--ember)}
@@ -240,32 +259,23 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #rate,#exit{padding:8px}
 #rate{background:#ffffff17;width:46px}
 @media(hover:hover){
- #atlasNav button[aria-expanded=false]:hover,.tools button:hover,.side button:hover,#context button:hover,.item:hover,.lineName:hover,.actions button:hover,#viewArrows button:hover,#exit:hover{background:#ffffff20}
+ .side button:hover,#context button:hover,.item:hover,.lineName:hover,.actions button:hover,#viewArrows button:hover,#exit:hover{background:#ffffff20}
  .primary:hover,#context :is(#rideLift,#followPiste):hover{background:#ffdfcd}
  #home:hover,.landmark:hover{border-color:#fff}
  #restore:hover{opacity:1}
 }
 @media(max-width:1290px){
- #atlasNav button{padding-inline:12px}
  #context button{padding-inline:10px}
- #time span{display:none}
- #time{width:39px;padding:0}
  #home{font-size:26px;gap:8px}
  #home small{font-size:9px;letter-spacing:3.26px}
  #home .brand{width:45px}
 }
-@media(min-width:961px) and (max-width:1030px){
- #atlasNav{margin-left:-14px}
- #atlasNav button{padding-inline:9px;gap:5px}
-}
+
 @media(max-width:960px){
  .locale{min-width:41px;height:35px}
  html:lang(fr) #home small{letter-spacing:2.9px}
  :root{--edge:17px;--dock:calc(107px + var(--safe))}
  header{top:max(14px,env(safe-area-inset-top));height:44px}
- #atlasNav{bottom:calc(32px + var(--safe));width:min(490px,100vw - 28px);gap:0;justify-content:space-between}
- #atlasNav button{flex:1;padding:0 6px;gap:6px;min-width:0;height:47px;font-size:13px}
- #atlasNav button:last-child{padding:0 7px;flex:0 0 49px}
  .tools{padding:4px;gap:1px}
  .tools button,#time{width:35px;height:35px}
  #drawer{top:auto;bottom:calc(100px + var(--safe));max-height:calc(100dvh - 174px - var(--safe));left:50%;transform:translateX(-50%);animation:none;width:min(462px,100vw - 28px)}
@@ -298,9 +308,7 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
  .spot{padding-inline:4px}
  .spot:before{height:15px}
 }
-@media(min-width:541px) and (max-width:960px){
- html:lang(fr) #atlasNav button:not(:last-child){flex:1 1 auto;padding-inline:7px}
-}
+
 @media(max-width:685px){
  html:lang(fr) #home small{letter-spacing:2.5px}
  html:lang(fr) footer span{max-width:41%}
@@ -329,17 +337,11 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 }
 @media(max-width:540px){
  :root{--edge:14px;--dock:calc(110px + var(--safe))}
- #atlasNav{padding:5px;bottom:calc(30px + var(--safe))}
- #atlasNav button,#atlasNav button:last-child{height:53px;flex-direction:column;gap:3px;padding:0 3px;flex:1;font-size:11px;letter-spacing:0}
- #atlasNav button:last-child span{display:inline}
- #atlasNav button:last-child{margin-left:0}
- #atlasNav button:last-child:before{display:none}
  #routes.marked{position:relative}
  #routes.marked:after{position:absolute;top:6px;right:calc(50% - 17px)}
  #sceneDock{gap:9px}
  h1{line-height:1.04;font-size:clamp(23px,6.6vw,32px)}
  #eyebrow{letter-spacing:1px;font-size:9px}
- #time,#names,#info,#full{width:34px;height:34px}
  #context :is(#rideLift,#followPiste) span{display:none}
  #context :is(#rideLift,#followPiste){padding:4px;width:34px;height:34px;border-radius:11px}
  :is(#rideLift,#followPiste) i{background:none}
@@ -380,30 +382,21 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 @media(max-width:360px){
  .locale{min-width:32px}
  .locale i{display:none}
- html:lang(fr) #atlasNav button{font-size:10px}
  #context button{font-size:10px;padding-inline:1px}
  #pisteKey:not([hidden]){gap:6px;padding:7px 6px;font-size:10px}
  .routeFacts summary{padding-left:8px}
  .routeFacts dd{font-size:14px}
 }
-@media(max-width:315px){
- #full{display:none}
- html:lang(fr) #atlasNav button{font-size:9px}
-}
+
 @media(max-height:530px) and (orientation:landscape){
  .locale{min-width:34px;height:30px;font-size:11px}
- .locale i,#atlasNav button:last-child span{display:none}
- #atlasNav{left:calc(50% - 33px)}
+ .locale i{display:none}
  html:lang(fr) #home small{letter-spacing:2px}
  :root{--edge:12px;--dock:calc(27px + var(--safe))}
  #home .brand,#viewArrows,#time span,.primary small{display:none}
  #home{font-size:21px}
  #home small{font-size:7px;letter-spacing:2.71px}
  header{top:8px;height:40px}
- #atlasNav{top:8px;bottom:auto;width:min(415px,100vw - 328px);padding:3px;border-radius:14px}
- #atlasNav button,#atlasNav button:last-child{flex:1;font-size:11px;gap:4px;height:34px;padding:0 6px;border-radius:10px}
- #atlasNav button:last-child{flex:0 0 32px}
- #atlasNav button svg{width:15px}
  #time,.tools button{width:30px;height:30px}
  #drawer{top:54px;bottom:auto;left:var(--edge);max-height:calc(100dvh - 65px);transform:none;width:min(350px,100vw - 36px)}
  #sceneDock h1{font-size:24px}
@@ -419,27 +412,20 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
  .shade{background:linear-gradient(180deg,#06152396,transparent 71px),linear-gradient(0deg,#030f1de0,transparent 105px)}
 }
 @media(max-width:735px) and (max-height:530px) and (orientation:landscape){
- #atlasNav button:not(:last-child) svg{display:none}
- #atlasNav{width:calc(100vw - 282px)}
  #context :is(#skiReset,#skiLines){flex-basis:24px}
  #context button{padding:0 4px}
-}
-@media(max-width:735px) and (max-height:530px) and (orientation:landscape){
- #atlasNav{width:calc(100vw - 304px)}
- #atlasNav button:not(:last-child){padding-inline:2px;flex:auto}
 }
 @media(max-width:620px) and (max-height:530px) and (orientation:landscape){
  #home{display:none}
  header{justify-content:end}
- #atlasNav{transform:none;left:var(--edge);width:calc(100vw - 204px)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* Accessible in both the directory and full-screen flights. */
 #soundDock{position:relative}
 #sound[aria-pressed=false] [data-icon=sound],#sound[aria-pressed=true] [data-icon=muted]{display:none}
-#sound[aria-pressed=true]{color:#ffb48e;background:#ff8c571a}
-#soundPanel{position:absolute;top:calc(100% + 15px);right:-80px;width:210px;padding:13px 15px 7px;border-radius:16px;background:rgba(13,31,46,.96)}
+#sound[aria-pressed=true]{color:#9e370d;background:#ff8c5729}
+#soundPanel{position:absolute;top:calc(100% + 15px);right:-36px;width:210px;padding:13px 15px 7px;border-radius:16px;background:rgba(13,31,46,.96)}
 #soundPanel>div{display:flex;justify-content:space-between;font-size:13px;gap:8px;align-items:center;font-weight:600}
 #soundLevel{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
 #volume{width:100%;height:30px;cursor:pointer;display:block;touch-action:none}
@@ -452,24 +438,12 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 .cinema header :is(#home,#atlasNav),.cinema .tools>:not(#soundDock){display:none}
 .cinema #soundPanel{right:-4px}
 .cinema .tools{border-radius:15px}
-@media(min-width:961px) and (max-width:1110px){
- #atlasNav{margin-left:-30px}
- #atlasNav button{padding-inline:7px;gap:5px}
- .tools button,#time{width:34px}
+@media(min-width:961px) and (max-width:1140px){
+ .tools button,#time{width:36px}
 }
 @media(max-width:455px){
- #soundPanel{right:-68px}
+ #soundPanel{right:-34px}
  #sound{height:34px;width:34px}
-}
-@media(max-width:353px){
- #full{display:none}
-}
-@media(max-width:620px) and (max-height:530px) and (orientation:landscape){
- #atlasNav{width:calc(100vw - 236px)}
-}
-@media(min-width:621px) and (max-width:860px) and (max-height:530px) and (orientation:landscape){
- #atlasNav{left:calc(50% - 53px);width:calc(100vw - 351px)}
- #atlasNav button:not(:last-child){padding-inline:2px;flex:auto}
 }
 
 #pisteTools{margin-top:8px;padding-top:1px;border-top:1px solid #ffffff24}
@@ -490,14 +464,6 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 .resting,.resting *{cursor:none!important}
 .resting :is(#player,header){opacity:0;pointer-events:none}
 
-/* Paired trail signs lead the directory. */
-#atlasNav .discipline{background:#aee3ff;color:var(--ink);font-weight:750}
-#atlasNav #routes{background:#ffab80;color:var(--ink);margin-right:5px}
-#atlasNav .discipline span{display:grid;text-align:left;line-height:1.13}
-#atlasNav .discipline small{font-size:10px;font-weight:550;letter-spacing:.1px}
-#atlasNav .discipline:is(:hover,[aria-expanded=true]),#atlasNav #routes:is(:hover,[aria-expanded=true]){background:var(--paper)}
-#atlasNav .discipline[aria-expanded=true]{box-shadow:inset 0 -3px #68c7ff}
-#atlasNav #routes[aria-expanded=true]{box-shadow:inset 0 -3px var(--ember)}
 .actions.along button{height:38px;font-size:13px}
 .actions.along [data-along=follow]{background:#ffab80;color:var(--ink)}
 .actions.along [data-along=follow]:hover,#nextTransition:hover{background:#ffcbab}
@@ -505,42 +471,39 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #nextTransition strong{border-left:1px solid #14273855;padding-left:9px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 #nextTransition kbd{border-color:#14273855}
 #filmName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:960px){
- @media (min-height:531px), (orientation:portrait){#atlasNav{width:min(560px,100vw - 28px)}}
- #atlasNav .discipline{flex:1.3}
- #atlasNav #routes{margin:0 0 0 3px}
-}
+
 @media(max-width:600px){
- #atlasNav .discipline{flex:1.24;flex-direction:column;gap:2px}
- #atlasNav .discipline span{text-align:center;font-size:11px}
- #atlasNav .discipline small{font-size:9px}
- #atlasNav .discipline svg{width:16px;height:16px}
  #nextTransition{gap:6px;padding:0 10px;font-size:12px}
  #nextTransition kbd{display:none}
 }
-@media(max-height:530px) and (orientation:landscape){
- #atlasNav .discipline{flex-direction:row}
- #atlasNav .discipline span{font-size:10px}
- #atlasNav .discipline small{font-size:9px}
-}
-@media(max-width:360px){
- html:lang(fr) #atlasNav .discipline span{font-size:10px}
-}
+
 @media(max-width:600px), (max-height:530px) and (orientation:landscape){
  #context :is(#followPiste,#skiPiste){flex:1 1 82px;min-width:0;width:auto;padding-inline:3px;white-space:normal;line-height:1.12;text-wrap:balance}
  #context #followPiste span{display:inline}
  #context #followPiste i{display:none}
 }
 
-#skiControls{position:fixed;top:var(--edge);left:var(--edge);border-radius:16px;display:flex;align-items:center;padding:5px;gap:4px;font-size:13px}
+#skiControls{position:fixed;top:var(--edge);left:var(--edge);max-width:calc(100vw - var(--edge) - 80px);display:flex;flex-wrap:wrap;gap:8px;font-size:13px;pointer-events:none}
+#skiBar,#rideInfo{display:flex;align-items:center;gap:4px;padding:5px;border-radius:16px;pointer-events:auto}
+#skiBar{flex-wrap:wrap}
+#rideInfo{flex:none}
+#course{display:grid;place-items:center;width:34px;color:#ffab80}
+#course svg{width:24px;height:24px}
+#rideReadings{display:grid;line-height:1.28;flex:1;min-width:94px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#vario{color:#c0d8eb;font-size:12px}
+#vario.climbing{color:#85f0d7;font-weight:700}
+#skiControls #rideInfo button{padding:0;width:40px;background:#ffffff18}
+#rideInfo #ridePause.ready{background:#ffab80;color:var(--ink)}
+#skiControls #rideRetry:hover,#steer button:hover:not(.active){background:#ffffff30}
 #skiControls button,#steer button{padding:0 12px;min-height:40px}
-#freeToggle,#steer button.active{background:var(--ember);color:var(--ink)}
-#skiControls output{padding:0 8px;font-variant-numeric:tabular-nums}
+#steer button.active{background:var(--ember);color:var(--ink)}
+#skiControls output{padding:0 8px;min-width:6.25em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 #steer{position:fixed;bottom:calc(24px + var(--safe));left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:6px;border-radius:17px;touch-action:none}
 #steer button{min-width:52px;min-height:50px;background:#ffffff14;touch-action:none}
 .resting #skiControls,.cinema.manual #player{display:none}
 @media(max-width:600px){
- #skiControls{top:12px;left:10px;font-size:12px;gap:0}
+ #skiControls{top:12px;left:10px;max-width:calc(100vw - 80px);font-size:12px;gap:6px}
+ #skiBar{gap:0}
  #skiControls button,#steer button{padding:0 8px}
  #steer{font-size:13px}
 }
@@ -548,6 +511,7 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #context #followPiste{background:#ffab80;color:var(--ink)}
 #context #followPiste:hover{background:#ffcbab}
 #context #followPiste i{background:transparent}
+#centerLook i{display:none}
 #skiCamera{display:flex;gap:2px}
 #skiCamera button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
 #skiCamera [data-camera=follow][aria-pressed=true]{background:#ffab80}
@@ -555,11 +519,15 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #skiControls #freeToggle{background:#ffffff18;color:var(--paper)}
 #skiControls #freeToggle:hover{background:#ffffff30}
 @media(max-width:540px){
- #skiControls{flex-wrap:wrap;width:280px;max-width:calc(100vw - 80px);gap:3px}
+ #skiControls{width:280px}
+ #skiBar,#rideInfo{width:100%;gap:3px}
  #skiCamera{flex:1 0 100%}
  #skiCamera button,#skiControls #freeToggle,#centerLook{flex:1 0 auto}
  #skiControls button{min-height:36px;padding:0 6px}
- #skiControls output{padding:0 3px}
+ #skiControls output{padding:0 3px;min-width:5.5em}
+ .manual #centerLook{flex:0 0 38px}
+ .manual #centerLook span{display:none}
+ .manual #centerLook i{display:inline-flex}
 }
 
 /* Two rows keep the translated view and playback actions legible
@@ -578,4 +546,118 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
  #skiTools #context:has(#stationRow[hidden]) #rideLift{grid-column:span 12}
  #skiTools #context #rideLift span{display:inline}
  #skiTools #context #rideLift i{display:none}
+}
+/* Launch picker and projected markers */
+.choosingFlight :is(.side,#spots,#skiSpots){display:none}
+#launchPins{position:fixed;inset:0;pointer-events:none;z-index:4}
+.launchPin,.pilot{background:var(--ember);color:var(--ink)}
+.launchPin{position:absolute;transform:translate(-50%,calc(-100% - 13px));pointer-events:auto;
+ border:1.5px solid var(--ink);padding:10px 15px;box-shadow:0 4px 14px #08172335;text-align:left;gap:11px;font-size:16px;font-weight:700;line-height:1.2}
+.launchPin:before,.launchPin:after{content:"";position:absolute;top:100%;left:50%;transform:translate(-50%,-50%) rotate(45deg);background:inherit}
+.launchPin:before{width:13px;height:13px;border:solid var(--ink);border-width:0 1.5px 1.5px 0}
+.launchPin:after{width:7px;height:7px;border:2px solid white;box-shadow:0 0 0 1px var(--ink);border-radius:50%;margin-top:14px}
+.pinVerb:after{content:" · "}
+.launchPin small,.flightHeading small{display:block;font:500 13px/1.35 var(--sans);margin-top:2px}
+.launchPin svg,.flightHeading svg{width:30px;height:30px}
+.choosingFlight #drawer{color:var(--ink);background:#f8fbfcf5;width:min(380px,100vw - 28px);border:1px solid #fff9}
+.choosingFlight .drawerHead{padding:16px 16px 0 21px}
+.choosingFlight #sectionTitle{font:500 29px var(--book);letter-spacing:-.6px}
+.choosingFlight #hide{background:#dfebf1;width:40px;height:40px}
+.choosingFlight #scroll{padding:0 20px 10px}
+#flights p{font-size:14px;color:#42596b;margin:0 0 13px}
+.flightRoute{display:grid;grid-template-columns:1fr 1fr;gap:12px 9px;border-top:1px solid #b6c8d3;padding:16px 0}
+.flightHeading{display:flex;align-items:center;gap:12px;grid-column:1/-1}
+.flightHeading svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.flightHeading strong{font:600 22px/1.15 var(--book)}
+.flightHeading small{color:#415b6e}
+#flights button{height:45px;font-size:15px;gap:7px}
+#flights .watch{background:white;border:1px solid #acbfcb}
+#flights :is(.watch,.watchMassif):hover{background:#e2ecf2}
+#flights :is(.watch,.watchMassif) svg{width:15px}
+#flights time{font-size:13px;font-variant-numeric:tabular-nums}
+#flights .watchMassif{width:100%;border-radius:0;border-top:1px solid #b6c8d3;font-size:14px}
+.watchMassif time{margin-left:auto}
+@media(min-width:961px) and (max-width:1160px){
+ #atlasNav button{padding-inline:9px;font-size:14px;gap:6px}
+ #atlasNav #flyTab{padding-inline:16px}
+ #home{font-size:24px}
+}
+@media(max-width:960px){
+ #atlasNav{bottom:calc(32px + var(--safe));width:min(560px,100vw - 22px);gap:0}
+ #atlasNav button,#atlasNav #flyTab{padding:0 5px;flex:auto;gap:5px;font-size:14px}
+ #atlasNav #flyTab{font-size:17px}
+ #settings{top:calc(max(14px,env(safe-area-inset-top)) + 53px)}
+ .tools #time{width:35px}
+}
+@media(max-width:580px){
+ #atlasNav button,#atlasNav #flyTab{flex-direction:column;gap:4px;height:54px;font-size:clamp(10px,2.85vw,12px);padding:0 3px;letter-spacing:-.15px}
+ #atlasNav #flyTab{font-size:15px;gap:1px;flex-grow:1.5}
+ #home{font-size:22px;gap:5px}
+ #home .brand{display:block;width:36px}
+ #home small,html:lang(fr) #home small{font-size:8px;letter-spacing:2.1px}
+ #tour{font-size:12px;height:43px;padding:0 11px;gap:5px;white-space:normal;flex:none;max-width:42%}
+ #tour i{width:14px}
+ #placeName{font-size:clamp(20px,5.7vw,28px)}
+}
+@media(max-width:350px){
+ #home .brand{display:none}
+ #atlasNav button{font-size:10px;padding-inline:2px}
+ #tour{padding-inline:8px;font-size:11px}
+}
+@media(max-width:960px),(max-height:630px){
+ .choosingFlight #drawer{width:min(375px,100vw - 20px);max-height:calc(100dvh - 295px - var(--safe))}
+ .choosingFlight .drawerHead{padding:10px 12px 0 16px}
+ .choosingFlight #sectionTitle{font-size:24px}
+ .choosingFlight #scroll{padding:0 15px 4px}
+ #flights p{font-size:12px;margin:0 0 8px}
+ .flightRoute{padding:10px 0;gap:8px}
+ .flightHeading strong{font-size:19px}
+ .flightHeading small{font-size:12px}
+ #flights button,#flights .watchMassif{height:42px;font-size:13px}
+ .launchPin{font-size:14px;padding:9px 10px;gap:7px}
+ .launchPin small{font-size:11px}
+ .launchPin svg{width:24px;height:24px}
+}
+@media(max-width:480px),(max-height:530px) and (orientation:landscape){
+ .launchPin{font-size:13px;padding:8px;gap:5px}
+ .launchPin svg{width:21px;height:21px}
+}
+@media(max-height:720px) and (orientation:portrait),(max-height:425px) and (orientation:landscape){
+ #flights p{display:none}
+ .flightRoute{padding:7px 0;gap:6px}
+ .flightHeading strong{font-size:17px}
+ .flightHeading svg{width:25px;height:25px}
+ .flightHeading small{margin:0}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #atlasNav{position:static;transform:none;width:auto;padding:3px;gap:0}
+ #atlasNav button,#atlasNav #flyTab{flex-direction:row;font-size:12px;padding:0 7px;gap:4px;height:35px}
+ #atlasNav #flyTab{font-size:14px}
+ #atlasNav button svg{width:16px;height:16px}
+ .tools #time{width:30px}
+ #settings{top:53px}
+ .choosingFlight #drawer{width:min(325px,47vw);max-height:calc(100dvh - 64px - var(--safe))}
+}
+@media(max-height:530px) and (orientation:landscape) and (max-width:790px){
+ #atlasNav button:not(#flyTab) svg{display:none}
+ #atlasNav button,#atlasNav #flyTab{padding-inline:5px;font-size:11px}
+ header{justify-content:space-between}
+ #home{font-size:18px}
+}
+@media(max-height:530px) and (orientation:landscape) and (max-width:550px){
+ #atlasNav button,#atlasNav #flyTab{padding-inline:3px;font-size:10px}
+ .launchPin .glyph{display:none}
+}
+
+@media(max-width:369px),(max-height:530px) and (orientation:landscape) and (max-width:710px){
+ .pinVerb{display:none}
+}
+@media(max-height:610px) and (orientation:portrait),(max-height:365px) and (orientation:landscape){
+ .choosingFlight .drawerHead{padding-top:4px}
+ .choosingFlight #sectionTitle{font-size:21px}
+ .flightRoute{padding:5px 0;gap:4px}
+ #flights .watchMassif{height:34px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .choosingFlight #drawer{max-height:calc(100dvh - 81px - var(--safe))}
 }

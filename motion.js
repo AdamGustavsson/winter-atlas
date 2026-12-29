@@ -9,6 +9,7 @@ export function tourPose(o){
  const {kind,phase,go,kick,stride,pause,elapsed}=o
  const pose={kind,phase,go,kick,stride,pause,elapsed}
  if(kind==='ski')pose.left=o.left
+ if(o.stretch?.kind==='boot')pose.walk={stretch:o.stretch,d:o.d}
  if(kind==='rope')pose.line={stretch:o.stretch,d:o.d}
  if(pause){
   const {wait,remaining,part,seat,seed}=pause

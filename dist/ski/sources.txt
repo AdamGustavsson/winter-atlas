@@ -143,3 +143,8 @@ https://www.ledauphine.com/economie/2023/03/15/l-aiguille-du-midi-doit-rouvrir-c
 Panoramic Mont Blanc, static groups of three
 https://forum.stationsdeski.net/t1467-telecabine-bicable-pulse-12-places-tcp-12-panoramic-mont-blanc
 https://www.bea-tt.developpement-durable.gouv.fr/IMG/pdf/rapport_beatt_2016-007.pdf#page=19
+
+Pas de Chèvre · © IGN, LiDAR HD MNT and BD ORTHO, Licence Ouverte 2.0.
+Géoplateforme WMS, Lambert-93. Resampled, blended and adapted for winter.
+https://geoservices.ign.fr/lidarhd
+https://geoservices.ign.fr/bdortho

@@ -17,12 +17,12 @@ export function bridge(o,height){
  return lerp(ground,max(ground,sum),1-o.cover)
 }
 export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
- let at=null,way=0,far=7,rise=.25,gaze=0,elevation=0,circle=0,eyes=1.62,lift=0,last=0,scenic=0,since=0
- const o={},p={}
+ let at=null,way=0,far=7,rise=.25,tilt=.25,gaze=0,elevation=0,circle=0,eyes=1.62,lift=0,last=0,scenic=0,since=0
+ const o={},p={},preview=[]
  // The line of sight should clear the snow on its way to the camera.
  // A lift tower or a house in between makes it walk round to the side.
  const blocked=(x,y,z,a,d,e)=>[.25,.4,.55,.7,.85,1].some(t=>{const r=d*t;return solid(x+sin(a)*cos(e)*r,z-cos(a)*cos(e)*r,.7)>y+sin(e)*r-.6})
- let dodge=0
+ let dodge=0,seekLift=0
  function clear(x,y,z,a,d,e){
   for(;e<1.25;e+=.05){
    let ok=true
@@ -86,10 +86,24 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    shot=[x,y,z,x+c*sin(gaze),y+25*sin(elevation),z+c*cos(gaze)]
   }else{
    // Aim at where the skier is over a second or so, to ride out the steps.
-   let x=o.x,y=air?.y??ground,z=o.z,n=1
-   for(const k of [-.6,-.3,.3,.6]){trip.at(max(0,t+k),p);if(p.stretch&&hypot(p.x-o.x,p.z-o.z)<14){x+=p.x;z+=p.z;y+=p.air?.y??height(p.x,p.z);n++}}
+   let x=o.x,y=ski?floor:ground,z=o.z,n=1
+   preview.length=0
+   for(const k of [-.6,-.3,.3,.6]){
+    trip.at(max(0,t+k),p)
+    if(!p.stretch)continue
+    // Fade distant samples out gradually. Dropping one at speed moves
+    // the whole camera several metres in a single frame.
+    const distance=hypot(p.x-o.x,p.z-o.z)
+    const w=ski?1-S(distance,12,17):+(distance<14)
+    if(!w)continue
+    const h=p.air?.y??height(p.x,p.z)
+    x+=p.x*w;z+=p.z*w;y+=h*w;n+=w
+    if(ski&&k>0)preview.push([p.x,h,p.z,w])
+   }
    x/=n;y/=n;z/=n
-   lift=to(lift,max(y,floor)+(kind==='change'?.75:.95-.49*sit),ski?.25:.6);y=lift-(air?.compression||0)*.35
+   // The skier absorbs the landing independently of the camera.
+   lift=to(lift,(ski?y:max(y,floor))+(kind==='change'?.75:.95-.49*sit),ski?.18:.6)
+   y=lift
    // At rest the camera draws back behind the skier, low, so that the group
    // stands in front of the view they are looking at.
    const vista=o.view!==undefined
@@ -100,8 +114,17 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
     way=at?.rider?.tour?.line?round(way,uphill,.7):uphill
    }else if(vista)way=round(way,o.view,6)
    else if(cut||hypot(dx,dz)>reach*.45)way=round(way,atan2(dx,dz),narrow?.38:ski?1.8:9)
+   const glacier=ski&&o.stretch.glacier
    const near=ski?0:o.kick?1:S(6-o.soon,0,4)
    let aim=vista?o.side*(.16+.12*sin(t/19)):ski?.4*sin(t/17):1.05*sin(t/24+.6)+.3*sin(t/9.7)
+   // Keep the guide in front of the lens, just off the middle skier's
+   // shoulder. Leave the camera free to rise over the local snow.
+   if(glacier&&!narrow){
+    trip.at(t,p,0)
+    aim=.17+.055*sin(t/17)
+    if(p.stretch===o.stretch&&hypot(p.x-o.x,p.z-o.z)>8)
+     aim+=clamp(wrap(atan2(p.x-o.x,p.z-o.z)-way),-.32,.32)
+   }
    // See the rope in profile from the open side of the wall.
    if(rappel){
     aim=.88+.09*sin(t/6)
@@ -120,20 +143,51 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    circle=rappel&&!at?.rider?.tour?.line?aim:round(circle,narrow?.08*sin(t/15):aim,narrow?.4:2.5)
    const wide=clamp(1.15/aspect,1,1.6)
    far=to(far,narrow?7:vista?(5.6+3.4*S(t-since,4,70))*wide:(lerp(away[kind],away.kick,near)+(ski?.8:1.1*(1-near))*sin(t/31))*wide,2.4)
-   const a=-(way+circle),e=clear(x,y-.65*scenic,z,a,far,lerp((ski?.26:.23+.08*near)+.07*sin(t/19),.1,scenic))
-   rise=to(rise,e,e>rise?.7:3)
-   if(kind==='boot')rise=max(rise,clear(x,y,z,a,far,.15))
-   if(narrow)rise=max(rise,clear(x,y,z,a,far,.21))
-   if(rappel)rise=max(rise,clear(o.x,floor+.75,o.z,a,far,.07))
-   shot=[x+sin(a)*cos(rise)*far,y+sin(rise)*far,z-cos(a)*cos(rise)*far,x,y,z]
+   // The wide chase angle can cut a corner through trees even when
+   // the skier goes around them. Look back along the actual ski line.
+   let a=-(way+circle),distance=far
+   if(ski&&o.stretch.woods){
+    const {woods,tau,step}=o.stretch
+    const u=o.d/step,i=Math.floor(u),mix=lerp(woods[i],woods[i+1]??0,u-i)*S(o.d-far,0,10)
+    if(mix>0){
+     distance=lerp(far,min(far,8.7),mix)
+     const back=(o.d-distance)/step,j=Math.floor(back)
+     trip.at(t-o.elapsed+lerp(tau[j],tau[j+1],back-j),p)
+     if(p.stretch===o.stretch)a+=mix*wrap(atan2(p.x-x,z-p.z)-a)
+    }
+   }
+   let e=lerp((glacier?.36:ski?.26:.23+.08*near)+.07*sin(t/19),.1,scenic)
+   if(ski){
+    // Anticipate the renderer's 2.4 m eye clearance over the next
+    // rolls, so it needn't pitch the camera up on individual bumps.
+    const back=distance*cos(cut?e:rise),u=sin(a)*back,v=-cos(a)*back
+    const angle=(X,Y,Z)=>{
+     let up=height(X+u,Z+v)+2.4+.75-Y
+     for(const f of [.3,.5,.7,.85])up=max(up,(height(X+u*f,Z+v*f)+.25+.75*f-Y)/f)
+     return atan2(up,back)
+    }
+    e=max(e,angle(x,y,z))
+    const offset=clamp(y-floor,.95,2)
+    for(const [X,h,Z,w] of preview)e=max(e,lerp(e,angle(X,h+offset,Z),w))
+    // Ease into a rise before the crest and settle slowly on the far side.
+    tilt=to(tilt,min(e,1.25),e>tilt?.14:1.25)
+    rise=to(rise,tilt,.16)
+   }else{
+    e=clear(x,y-.65*scenic,z,a,distance,e)
+    tilt=rise=to(rise,e,e>rise?.7:3)
+   }
+   if(kind==='boot')rise=max(rise,clear(x,y,z,a,distance,.15))
+   if(narrow)rise=max(rise,clear(x,y,z,a,distance,.21))
+   if(rappel)rise=max(rise,clear(o.x,floor+.75,o.z,a,distance,.07))
+   shot=[x+sin(a)*cos(rise)*distance,y+sin(rise)*distance,z-cos(a)*cos(rise)*distance,x,y,z]
    // Put the climber on the rock side of the frame with the valley
    // beyond their shoulder, without moving the lens into the face.
    if(cliff){
-    const out=cliff*far*min(.235,aspect*.17)
+    const out=cliff*distance*min(.235,aspect*.17)
     shot[3]-=out*sin(uphill);shot[5]-=out*cos(uphill)
    }
    // The skier stands low and to one side, with the mountains filling the rest.
-   if(scenic>.001){const u=-scenic*far*.15;for(const k of [0,3]){shot[k]+=u*cos(a);shot[k+2]+=u*sin(a)}shot[4]+=scenic*far*min(.27-.09*sit,sin(rise)+.03)}
+   if(scenic>.001){const u=-scenic*distance*.15;for(const k of [0,3]){shot[k]+=u*cos(a);shot[k+2]+=u*sin(a)}shot[4]+=scenic*distance*min(.27-.09*sit,sin(rise)+.03)}
    // The smoothed target and panoramic side offset can leave a snow
    // roll between a clear lens and the skier. Test the final sightline
    // to the actual subject, raising the eye while leaving the route fixed.
@@ -141,25 +195,32 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    // Reacting to each small drift at skiing speed would jolt the view.
    const leaving=ski&&o.stretch.view!==undefined?1-S(o.d,25,48):0
    const changing=kind==='change'
-   if(leaving||vista||changing||rappel||wall){
+   // On a direct seek there is no previous camera rise to carry over
+   // a crest. Clear the bindings once and ease out as playback resumes.
+   if(cut)seekLift=0
+   if(leaving||vista||changing||rappel||wall||ski&&cut){
     // Sight down to the bindings over the same drifts the rider stands on.
     const eye={x:shot[0],z:shot[2]}
-    const base=rappel?floor+.72:max(deck??-Infinity,snow(o.x,o.z,eye))+(wall&&kind==='boot'?.4:.16)
+    const base=rappel?floor+.72:max(air?.y??deck??-Infinity,snow(o.x,o.z,eye))+(wall&&kind==='boot'?.4:.16)
     let up=0
     for(let i=1;i<=24;i++){
      const f=i/24,bed=snow(lerp(o.x,shot[0],f),lerp(o.z,shot[2],f),eye)
      up=max(up,(bed+.065+.72*f-lerp(base,shot[1],f))/f)
     }
-    shot[1]+=up*(vista||changing||rappel?1:leaving||wall)
+    const correction=up*(vista||changing||rappel?1:leaving||wall)
+    if(ski&&cut)seekLift=up-correction
+    shot[1]+=correction
    }
+   seekLift*=exp(-dt/.48)
+   shot[1]+=seekLift
    gaze=round(gaze,o.yaw+(o.kind==='stand'?tour.scan??.8*sin(t/8):0),.6)
   }
   // The skier measures dip down from horizontal, as on piste.
   at={kind,activity:kind==='boot'?o.stretch.activity:null,shot,roll,dark:o.dark,hour:o.hour,
-   rider:{air,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
+   rider:{air,glacier:trip.glacier,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
   return at
  }
- return {frame,get view(){return view},set view(next){
+ return {frame,course:()=>trip.course(o),get view(){return view},set view(next){
   // Cut to the new camera at the same trip time, without easing from the old lens.
   if(next!==view){view=next;at=null;dodge=0;elevation=0}
  },get kind(){return at?.kind},duration:trip.duration,chapters:trip.chapters}

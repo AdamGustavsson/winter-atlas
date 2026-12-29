@@ -6,7 +6,8 @@ from scipy import ndimage as nd
 from shapely import Polygon,contains_xy
 from shapely.geometry import LineString
 import json,numpy as np
-from ski_fetch import areas,cache,Transformer
+from ski_fetch import areas,cache
+from pyproj import Transformer
 t=Transformer.from_crs(4326,2154,always_xy=True)
 def read(key):
  d={(x['type'],x['id']):x for f in cache.glob(key+'*.json') for x in json.load(f.open())['elements']}

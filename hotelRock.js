@@ -1,27 +1,35 @@
-import rock from './hotelRock.json' with {type:'json'}
-
-// IGN LiDAR HD MNT, cropped by tools/hotel-rock.py. Blend the outside
-// three metres into the sector and share the same heights with the CPU.
+// The half-metre winter survey is a correction to the decoded Brévent
+// sector. Both pages include the same 32 m strip across the join.
+let sheet
+export const hotelLayers=2
+export function installHotel(bytes,target=bytes){
+ if(bytes.length!==hotelLayers*1024*1024*4)throw Error('Incomplete Hôtel relief')
+ if(bytes!==target)target.set(bytes)
+ sheet=target
+}
 export function hotelHeight(x,z,base){
- const dx=x+2180,dz=z+5900,r=Math.max(Math.abs(dx),Math.abs(dz))
- if(r>=8)return base
- const u=16+2*dx,v=16+2*dz,i=Math.floor(u),j=Math.floor(v)
- const row=k=>rock[k][i]*(1-u+i)+rock[k][i+1]*(u-i)
- const h=2380+.1*(row(j)*(1-v+j)+row(j+1)*(v-j))
- const t=Math.min(1,(8-r)/3)
- return base+(h-base)*t*t*(3-2*t)
+ if(!sheet||x< -2312||x>=-1544.5||z< -6032||z>=-5520.5)return base
+ const u=(x+2312)*2,v=(z+6032)*2,right=u>=992
+ const i=(u|0)-(right?960:0),j=(v|0)+(right?1024:0)
+ const k=4*(i+1024*j)+3
+ const tx=u%1,tz=v%1
+ const row=q=>sheet[q]+(sheet[q+4]-sheet[q])*tx
+ const delta=row(k)*(1-tz)+row(k+4096)*tz
+ return base+(delta-128)*.04
 }
-
-// Use the spare alpha channel on the Hôtel normal map, without another sampler.
-export function packHotelRock(maps){
- rock.forEach((row,j)=>row.forEach((value,i)=>{maps[4*((12*1024+j)*1024+i)+3]=value}))
+export const hotelShader=`
+vec3 hotelUV(vec2 p){
+ vec2 at=(p+vec2(2312.,6032.))*2.;
+ float side=step(992.,at.x);
+ at.x-=960.*side;
+ // The last two layers hold the roads.
+ return vec3((at+.5)/1024.,float(textureSize(materials,0).z-4)+side);
 }
+bool inHotel(vec2 p){
+ return all(greaterThanEqual(p,vec2(-2312.,-6032.)))&&all(lessThan(p,vec2(-1544.5,-5520.5)));
+}`
 export const hotelVertex=`
 float hotelHeight(vec2 p,float base){
- vec2 d=p-vec2(-2180.,-5900.);
- float r=max(abs(d.x),abs(d.y));
- if(r>=8.)return base;
- vec2 uv=(16.5+2.*d)/1024.;
- float h=2380.+25.5*textureLod(materials,vec3(uv,12.),0.).a;
- return mix(h,base,smoothstep(5.,8.,r));
+ if(!inHotel(p))return base;
+ return base+(255.*textureLod(materials,hotelUV(p),0.).a-128.)*.04;
 }`

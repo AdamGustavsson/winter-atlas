@@ -1,0 +1,62 @@
+{
+  "alps.png": {
+    "width": 3200,
+    "source": "5249685e6c78136bbd04fa563b49107e43d33c816b5b822ecc46897f9fe493ca",
+    "pixels": "7d47332f729e6e58869fae805df3968c4038e0e258011cbd1d02bb2bf8fc56b2"
+  },
+  "dent.png": {
+    "width": 1024,
+    "source": "f9025e9e2d69e8fd4fe74eebf03e2efdfeb59ec99ab8a8802c96f08d07413573",
+    "pixels": "21429915c9e0db7453ee54af43465c87b84ae2a4d571030f3ec60da3920079c9"
+  },
+  "face.png": {
+    "width": 2048,
+    "source": "925fc68489669b6fd22e0e7ac6070620ca9693db5052c0b93043b46aa097d1a8",
+    "pixels": "58db3fa5120a7b67161a40107459346e67a54ec2113d34b1732ba2ae4c4f49f8"
+  },
+  "far.png": {
+    "width": 1536,
+    "source": "a39e2f8063414eaf7e77f10a5f58bd0b92edd229bbe9b5f9dc48dad54583fbdd",
+    "pixels": "ed397f4f5516daa8cfe40b502300a13af16866810471eef3e02c5c54f33d1d52"
+  },
+  "hut.png": {
+    "width": 384,
+    "source": "f3d71210934ee48f559a97c96528b3b772de05697f720dfab07dd8eca3603918",
+    "pixels": "0088dd6e5a5b0f77b945d701d99c976066516df6057f59c645ec4361b48a833f"
+  },
+  "ice.png": {
+    "width": 2048,
+    "source": "5975ed9cf0529b70573f47805a8b91a9b9666d36abc26607dda0e497aa66bf34",
+    "pixels": "7a435fcb027f7574ec3f475f2fd4da504e0ef5feaf4d2b79ce932cddbe8cf6c9"
+  },
+  "line.png": {
+    "width": 1536,
+    "source": "229be22c1ce3412e7bebf885bccacdc9e1d4c6f46a164841c4fdbd0999e36fe3",
+    "pixels": "f7c441db0214a2dc54f9243dcea9a6c184bed891b5c2c588e75787ffe985155b"
+  },
+  "micro.png": {
+    "width": 2048,
+    "source": "282eeb3a08d2763b2b757796a5c65e4ce5b1319897e22449f9eb6a467589d4e0",
+    "pixels": "943b524b1cb2c9d17bc451323066d1904422730a6c2533cc9dd53a647f3c3473"
+  },
+  "midi.png": {
+    "width": 1024,
+    "source": "5398d7caff293808502e0abead590674995c17183ffe37d074071711346837cf",
+    "pixels": "589333266a7bf4ca9371c7a76e3f32ff57006dd0e457de96e25eaafad00e636e"
+  },
+  "summit.png": {
+    "width": 2048,
+    "source": "b0c32bb24fc4e28e50d6506084cde1e366b3c7deb69599c802285065febebc32",
+    "pixels": "f23c186428241aeacff06eab86cb88dc06e380a0dfb42f8c5eaf33f41f70253c"
+  },
+  "val.png": {
+    "width": 1024,
+    "source": "55ba80d7219182bb637d6d858185d4413fe7eb7771182b506dc1e78ef014eb42",
+    "pixels": "1d690ff09ca9473b396971938b50cd146f5e89a8c2a67fb31cbaefdf240aa7ee"
+  },
+  "west.png": {
+    "width": 2048,
+    "source": "3dfda370ff9bab4fb930e6d0ca47ee10ed6c15219357d7fbbca9a632a80a3895",
+    "pixels": "b6402d4e4c10ed1b93a99de639ad5fb38b42bd18e79312778540a80c585ce4f7"
+  }
+}

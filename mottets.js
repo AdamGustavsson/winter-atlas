@@ -13,10 +13,21 @@ export function trailHeight(x,z,h){
  const y=mix(mix(read(k),read(k+4),i%1),mix(read(k+4096),read(k+4100),i%1),j%1)
  return mix(h,y*.1,w/255)
 }
+function trailIndex(x,z){
+ if(!sheet||x<900||x>=3969||z< -5500||z>=-3454)return -1
+ return 4*(Math.round((x-900)/3)+1024*Math.round((z+5500)/2))
+}
+// The return to Chamonix has its own grooming inset beyond the ski areas.
+// Match the alpha thresholds of pathSnow in the terrain shader.
+export function trailGrooming(x,z){
+ const k=trailIndex(x,z)
+ if(k<0||!sheet[k+2])return 0
+ const t=Math.max(0,Math.min(1,(sheet[k+3]/255-.15)/.11))
+ return t*t*(3-2*t)
+}
 export function onTrail(x,z){
- if(!sheet||x<900||x>=3969||z< -5500||z>=-3454)return false
- const k=4*(Math.round((x-900)/3)+1024*Math.round((z+5500)/2))
- return sheet[k+3]>27||sheet[k+2]>250&&x>3380
+ const k=trailIndex(x,z)
+ return k>=0&&(sheet[k+3]>27||sheet[k+2]>250&&x>3380)
 }
 export const trailShader=`
 vec4 mottets(vec2 p){

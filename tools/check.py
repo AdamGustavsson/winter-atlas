@@ -152,7 +152,24 @@ def check():
   assert .1<mask.mean()<.4 and np.sum(mask&(drop>48))>5000
   assert not mask[[0,-1]].any() and not mask[:,[0,-1]].any()
  assert len(routes)==12 and len(lines)==4
+ # The west face normal rows are concentrated on the two descents.
+ # Compare with half-metre slope directions on the finished winter surface.
+ relief=nd.gaussian_filter(height('west'),.8)
+ dz,dx=np.gradient(relief,.5)
+ normals=(np.asarray(Image.open(dist/'westN.jpg'),dtype='f')-128)/127
+ assert normals.shape==(1024,1024,3)
  for k in ('Glacier Rond','Couloir des Cosmiques'):
+  x,z=(np.array(west[k])-[352,1472]).T
+  z=z[:,None]+np.arange(-80,81)
+  x=np.broadcast_to(x[:,None],z.shape)
+  gx,gz=sample(dx,x*2,z*2),sample(dz,x*2,z*2)
+  length=np.sqrt(1+gx*gx+gz*gz)
+  steep=(z>344)&(z<856)&(length>1/.65)
+  row=.5*z+np.clip(z-344,0,512)
+  u,v=(sample(normals[:,:,i],x,row) for i in [0,1])
+  dot=(np.sqrt(np.maximum(0,1-u*u-v*v))-u*gx-v*gz)/length
+  error=np.degrees(np.arccos(np.clip(dot[steep],-1,1)))
+  assert np.median(error)<4 and np.percentile(error,95)<11,k
   assert west[k][0]==west['Approach'][-1] and west[k][-1]==west['Return'][0]
   full=west['Approach']+west[k][1:]+west['Return'][1:]
   assert full[0]==lines['Vallée Blanche classique'][0] and full[-1]==lines['Grands Mulets'][0]

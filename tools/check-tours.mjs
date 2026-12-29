@@ -4,6 +4,7 @@ import * as T from 'three'
 import {kickTurn,wrap,STANCE} from '../kickturn.js'
 import {tourPose,pivotStep,gearCue} from '../motion.js'
 import {outing} from '../outing.js'
+import {skiBearing} from '../freeride.js'
 import {tourers,puiseux} from '../tourers.js'
 import {looks,skier} from '../skier.js'
 // The kick turn on its own: smooth, feet apart, one ski on the snow at all
@@ -88,6 +89,7 @@ for(const {ids:[id]} of routes){
    const after=film.frame(t).rider
    if(before){
     assert.equal(after.own,!before.own)
+    assert(Number.isFinite(skiBearing(film.course())(after)))
     for(const k of ['x','z','yaw','speed'])assert.equal(after[k],before[k])
    }
    film.view=view
@@ -128,6 +130,32 @@ console.log(report)
   }
   assert.ok(crossing&&(kind!=='ski'||flat))
  }
+}
+// A wall to the left leaves enough room to the right for the party
+// to take different lines. A bottleneck in the middle brings them back.
+{
+ const hill=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',
+  height:(x,z)=>3000-.28*z,lane:()=>0,drift:()=>0,still:{matches:false},
+  solid:(x,z)=>x<-.25||z>500&&z<620&&x>.25?4000:-Infinity,
+  routes:[{ids:[0],pieces:[{kind:'ski',points:[[0,0],[0,1200]]}]}],draw(){}})
+ const trip=hill.depart(0,99)
+ let free=0,distinct=0,tight=0
+ for(let t=6;t<trip.duration-4;t+=.1){
+  const hero=trip.at(t),{gap}=hero.stretch
+  const group=[trip.at(t-2*gap,{},0),trip.at(t-gap,{},1),hero]
+  for(const p of group){
+   assert(Math.abs(p.d-hero.d)<1e-5)
+   assert(p.x>=-1e-6&&p.x<=3.601,'outside the available snow')
+  }
+  if(hero.z>500&&hero.z<620){
+   tight++
+   assert(group.every(p=>Math.abs(p.x)<.01),'stay within one centimetre of the centre at the bottleneck')
+  }else if(hero.z<450||hero.z>670){
+   free++
+   if(Math.abs(group[0].x-group[1].x)>.45)distinct++
+  }
+ }
+ assert(tight>20&&free>200&&distinct>.75*free,'use the open shoulder')
 }
 // A descent on a real slope: fast, large turns that lean into the pull, with
 // a stop that brings the skis across, and never a jump.
@@ -427,5 +455,33 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
    const m=new T.Matrix4();sit.getMatrixAt(i,m)
    assert.ok(new T.Vector3(0,0,1).transformDirection(m).x>.99)
   }
+ }
+}
+
+// Meet reuses all three touring rigs. The cheaper map figures must not be
+// mixed into a close-up, or left behind when the camera moves away.
+{
+ const stage=new T.Scene(),camera=new T.PerspectiveCamera()
+ const hill=tourers({scene:stage,camera,u,extra:{},air:'',height:(x,z)=>1000+.12*z,
+  lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:true},
+  routes:[{ids:[3],glacier:true,pieces:[{kind:'skin',points:[[0,0],[0,700]]}],lunch:[[0,30]]}],draw(){}})
+ const shown=id=>id===3
+ for(const kind of ['skin','sit']){
+  const visit=hill.meet(0,0,shown)
+  assert.equal(visit.kind,kind)
+  assert.deepEqual(visit.team.map(p=>p.look),[looks.guide,looks.hisFriend,looks.him])
+  assert(visit.team.every(p=>p.group.harness))
+  const [x,y,z]=hill.where()
+  camera.position.set(x+4,y+2,z-6)
+  camera.lookAt(x,y,z);camera.updateMatrixWorld()
+  hill.update(shown,37,true)
+  const rigs=stage.children.filter(g=>g.isGroup&&g.visible)
+  assert.equal(rigs.length,3,'three detailed people at '+kind)
+  assert.equal(rigs.filter(g=>g.children.some(m=>m.material?.defines?.GUIDE)).length,1)
+  assert(rigs.every(g=>g.position.toArray().every(Number.isFinite)))
+  assert(Object.values(hill.meshes).every(m=>!m.count),'distant crowd in close-up')
+  hill.update(shown,37)
+  assert(rigs.every(g=>!g.visible))
+  assert(Object.values(hill.meshes).some(m=>m.count),'map crowd restored')
  }
 }

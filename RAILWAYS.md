@@ -1,6 +1,6 @@
 # Mountain railways
 
-Open **Explore → Mountain railways** to orbit the trains, viaduct and stations. **Flights** starts any journey directly. Select a chapter to jump ahead, or pause and drag the timeline to inspect a particular curve. Sound is opt-in.
+Open **Explore → Mountain railways** to orbit the trains, viaduct and stations. Start any journey directly from **Experiences**. Select a chapter to jump ahead, or pause and drag the timeline to inspect a particular curve. Sound is opt-in.
 
 | Journey | Local link fragment | Highlights |
 | --- | --- | --- |

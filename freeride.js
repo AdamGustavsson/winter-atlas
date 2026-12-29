@@ -1,11 +1,51 @@
 import {grind} from './grinds.js'
-import {airPose,crossEdge,launch,seekAir} from './airs.js'
+import {airPose,cliffValue,crossEdge,glacierAir,launch,seekAir} from './airs.js'
 // World yaw increases to the skier's left. Sample a ski length either
 // side of the bindings so small bumps don't dominate acceleration.
 const {sin,cos,min,max,hypot,atan2,exp}=Math
+// Piste and tour films measure horizontal metres per second. The free
+// skier integrates speed along the slope and projects it back onto XZ.
+export function skiCheckpoint(rider,height){
+ const {x,z,yaw,lean=0,speed=0,tour}=rider
+ if(tour&&tour.kind!=='ski')return {x,z,yaw,glacier:rider.glacier,speed:0,lean:0}
+ const dx=1.8*sin(yaw),dz=1.8*cos(yaw)
+ const slope=(height(x-dx,z-dz)-height(x+dx,z+dz))/3.6
+ return {x,z,yaw,glacier:rider.glacier,lean,speed:speed*hypot(1,slope)}
+}
+// Only the HUD uses this bearing. Project onto the original skier line
+// and aim 32 m along it, independent of camera, playback rate or speed.
+export function skiBearing({xs,zs,index}){
+ const last=xs.length-1,metres=new Float64Array(xs.length)
+ for(let i=1;i<=last;i++)metres[i]=metres[i-1]+hypot(xs[i]-xs[i-1],zs[i]-zs[i-1])
+ if(!metres[last])return ()=>0
+ let previous=metres[min(last,max(0,index))]
+ return ({x,z,yaw})=>{
+  let best=Infinity,along=previous,goal=last
+  for(let i=1;i<=last;i++){
+   const length=metres[i]-metres[i-1]
+   if(!length)continue
+   const dx=xs[i]-xs[i-1],dz=zs[i]-zs[i-1],u=x-xs[i-1],v=z-zs[i-1]
+   const f=max(0,min(1,(u*dx+v*dz)/(length*length)))
+   const d=metres[i-1]+f*length
+   // At crossings favour the current leg, but let a shortcut rejoin
+   // a different leg once it's clearly closer.
+   const bias=min(12,.12*Math.abs(d-previous))
+   const score=(u-f*dx)**2+(v-f*dz)**2+bias*bias
+   if(score<best){best=score;along=d;goal=i}
+  }
+  previous=along
+  const ahead=min(along+32,metres[last])
+  while(goal<last&&metres[goal]<ahead)goal++
+  const span=metres[goal]-metres[goal-1]
+  const f=span?(metres[goal]-ahead)/span:0
+  const dx=xs[goal]-x-f*(xs[goal]-xs[goal-1]),dz=zs[goal]-z-f*(zs[goal]-zs[goal-1])
+  return dx*dx+dz*dz<.01?0:yaw-atan2(dx,dz)
+ }
+}
 export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=solid.rails??[]){
- let target=null,jump=null,airborne=false,takeoff=0,search=0,sequence=Math.floor(4*Math.random())
- let {x,z,yaw}=start,speed=0,lean=0,dip=.2,elapsed=0,stroke=1,brace=0
+ let target=null,jump=null,airborne=false,takeoff=0,search=0,choice=Math.random(),sequence=Math.floor(4*choice)
+ const style=j=>start.glacier?glacierAir(j,choice):j
+ let {x,z,yaw,speed=0,lean=0}=start,dip=.2,elapsed=0,stroke=1,brace=0
  const grade=(a,r)=>(height(x-r*sin(a),z-r*cos(a))-height(x+r*sin(a),z+r*cos(a)))/(2*r)
  // While steering, project the carve at the current turn rate. The
  // target is a distance along the user's path, never a steering command.
@@ -15,7 +55,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    const a=yaw+rate*d/v,r=v/rate
    const u=x+r*(cos(yaw)-cos(a)),w=z+r*(sin(a)-sin(yaw))
    const j=launch(u,w,a,v,snow,solid,sequence)
-   if(j&&(!best||j.duration>best.duration))best={...j,remaining:d}
+   if(j&&(!best||j.duration+cliffValue(j)>best.duration+cliffValue(best)))best={...j,remaining:d}
   }
   return best
  }
@@ -38,7 +78,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  }
  // On a climb, start facing down the fall line.
  const gx=grade(Math.PI/2,4),gz=grade(0,4)
- if(hypot(gx,gz)>.04&&gx*sin(yaw)+gz*cos(yaw)<=0)yaw=atan2(gx,gz)
+ if(!speed&&hypot(gx,gz)>.04&&gx*sin(yaw)+gz*cos(yaw)<=0)yaw=atan2(gx,gz)
  return function advance(delta,{left,right,push,brake}){
   const turn=Number(!!left)-Number(!!right)
   for(let remaining=min(.2,delta);remaining>0;){
@@ -58,7 +98,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     // At the foot of a trail ledge look back across the bank. Leave
     // enough time for a carved turn before the next load and release.
     if(jump.edge==='off'&&!turn&&!brake){
-     target=seekAir(x,z,yaw,jump.speed,snow,solid,sequence,lane,-jump.side)
+     target=style(seekAir(x,z,yaw,jump.speed,snow,solid,sequence,lane,-jump.side))
     }
    }
    if(jump&&elapsed-takeoff>jump.duration+.96)jump=null
@@ -73,7 +113,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     else {target=null;search=elapsed}
    }else if(!target&&elapsed>=search){
     const v=speed/hypot(1,grade(yaw,2))
-    target=turn?carveLip(rate,v):seekLine(v)
+    target=style(turn?carveLip(rate,v):seekLine(v))
     search=elapsed+.18
    }
    let assist=0
@@ -92,7 +132,8 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    if(stroke>=1&&push&&!brake&&speed<8)stroke=0
    stroke=min(1,stroke+dt*(.85+.075*speed))
    const thrust=push?max(0,4-speed*.5):0
-   speed=max(0,min(28,speed+dt*(acc+thrust-.42-.009*speed*speed-1.6*Math.abs(lean)-(brake?15:0))))
+   // A fast film entry can exceed the normal cap. Let drag slow it down.
+   speed=max(0,min(max(28,speed),speed+dt*(acc+thrust-.42-.009*speed*speed-1.6*Math.abs(lean)-(brake?15:0))))
    const step=dt*speed/hypot(1,slope),nx=x+step*sin(yaw),nz=z+step*cos(yaw)
    if(target){
     const dist=target.remaining??hypot(target.x-x,target.z-z)
@@ -109,12 +150,13 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
       if(jump)yaw=rail.yaw
      }else jump=target.edge?crossEdge(u,w,yaw,horizontal,snow,solid,lane,sequence,target.side):
       launch(u,w,yaw,horizontal,snow,solid,sequence)
+     jump=style(jump)
      target=null
      if(jump){
       airborne=true
       takeoff=elapsed-(step-dist)/horizontal
       search=takeoff+jump.duration+3
-      sequence=Math.floor(4*Math.random())
+      choice=Math.random();sequence=Math.floor(4*choice)
       x=jump.x+(step-dist)*sin(yaw);z=jump.z+(step-dist)*cos(yaw)
       lean=brace=0;stroke=1
       continue

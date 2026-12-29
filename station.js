@@ -180,8 +180,10 @@ void main(){
  if(kind==7.){lit=mix(vec3(.55,.75,.85)*(.5+.5*light),sky,.5)+glint;alpha=.26+.5*fres+glint+.5*max(seam(u,2.6,.09),seam(w,2.6,.09));}
  gl_FragColor=vec4(atmosphere(lit,ray,dist,v,sun),alpha);
 }`,...extra})
-export async function station(scene,uniforms,glsl,extra,onCables){
- const spec=await fetch('station.json?v=carriages1').then(r=>{if(!r.ok)throw Error('station.json '+r.status);return r.json()})
+export function loadStation(){
+ return fetch('station.json?v=carriages1').then(r=>{if(!r.ok)throw Error('station.json '+r.status);return r.json()})
+}
+export function station(spec,scene,uniforms,glsl,extra,onCables){
  onCables?.(spec.cables)
  // Cull the distant Panoramic steelwork independently from the Midi.
  uniforms=[...uniforms,uniforms[0]]

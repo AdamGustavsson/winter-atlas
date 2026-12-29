@@ -60,7 +60,10 @@ export const closeViews=[
  ['Plateforme du tunnel',-798,1273,-814,200,-1.16,.83],
  ['Lacets de la N205',-972,1160,-1190,920,-.18,.74],
  ['Route Blanche',-3061,1015,-666,129,-2.18,.25],
- ['Viaduc des Égratz',-10825,689,-3460,373,-1.02,.29]
+ ['Viaduc des Égratz',-10825,689,-3460,373,-1.02,.29],
+ ['Pas de Chèvre',5540,2590,-5910,1120,-1.94,.45],
+ ['Moyen Envers du Plan',3450,2930,720,3850,2.28,1.06],
+ ['Vallée Blanche classique',3600,2520,-450,7890,1.52,1.24]
 ]
 export function tourForView(i){
  if(i===17||i===18)return 'tour'
@@ -71,6 +74,24 @@ export function tourForView(i){
 }
 // Turn the long station-to-station axis up the screen in portrait.
 export function detailFrame(index,aspect=innerWidth/innerHeight){
+ // The classic line curves around the icefall before running down the
+ // Mer de Glace. Look along the glacier in portrait and across it in landscape.
+ if(index===64){
+  if(aspect<.68)return [3730,2170,-1820,Math.max(11600,4170/aspect),.22,1.22]
+  if(aspect<1.25)return [3870,2280,-1300,aspect<1?10350:12100,.73,1.24]
+  const frame=closeViews[index].slice(1)
+  frame[3]=Math.max(frame[3],11900/aspect)
+  return frame
+ }
+ // Look across the descent from the Géant side, clear of the Plan ridge.
+ // On narrow screens align the descent with the long axis of the viewport.
+ if(index===63){
+  if(aspect<.68)return [3850,2640,485,Math.max(5930,2240/aspect),1.37,1.02]
+  if(aspect<1.25)return [3770,2650,430,Math.max(5150,3300/aspect),1.65,.94]
+  const frame=closeViews[index].slice(1)
+  frame[3]=Math.max(frame[3],4920/aspect)
+  return frame
+ }
  if(index>=40){
   const frame=closeViews[index].slice(1)
   frame[3]*=Math.max(1,(index===42?.71:index===40?.78:1.04)/aspect)
@@ -149,6 +170,6 @@ export function berardEye(seconds){
 
 // Choose the sun facing each elevation on first arrival.
 export function detailLight(i){
- if(i>=40)return [42,43,44,45,46,47,50,52,56,57,58,59].includes(i)?1:0
+ if(i>=40)return [42,43,44,45,46,47,50,52,56,57,58,59,62].includes(i)?1:0
  return i===9||i>=12&&i<16||i===18||i>=30?1:0
 }

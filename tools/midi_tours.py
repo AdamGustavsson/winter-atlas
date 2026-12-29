@@ -15,6 +15,7 @@ from PIL import Image
 from scipy import ndimage as nd
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
+from couloir import west_normals
 dist=Path(__file__).resolve().parents[1]/'dist'
 def relief(name):
  a=np.asarray(Image.open(dist/name).convert('RGB'),dtype=float);return (a[:,:,0]*256+a[:,:,1])/10
@@ -131,9 +132,10 @@ def fill(lines):
  new=west+np.where(weight>0,goal/np.maximum(weight,1e-9)-west,0)*cover;new+=(nd.gaussian_filter(new,2)-new)*cover
  move=new-west;print('west face lane filled by %.1f to %.1f m, 95 %% within %.1f m'%(move.min(),move.max(),np.percentile(np.abs(move[cover>.5]),95)))
  h=np.uint16(np.rint(new*10));Image.fromarray(np.uint8(np.stack((h>>8,h%256,h*0),2))).save(dist/'west.png');west=h/10
- h=nd.gaussian_filter(west,2)[::2,::2];gz,gx=np.gradient(h);n=np.sqrt(1+gx*gx+gz*gz);k=cover[::2,::2]
- a=np.asarray(Image.open(dist/'westN.jpg'),dtype=float);fresh=np.stack((128-127*gx/n,128-127*gz/n,np.maximum(a[:,:,2],nd.gaussian_filter(a[:,:,2],6))),2)
- Image.fromarray(np.uint8(np.clip(a+(fresh-a)*k[:,:,None],0,255))).save(dist/'westN.jpg',quality=95,subsampling=0)
+ k=cover[::2,::2]
+ sky=np.asarray(Image.open(dist/'westN.jpg'),dtype='f')[:,:,2]
+ sky+=np.maximum(0,nd.gaussian_filter(sky,6)-sky)*k
+ west_normals(west,sky,dist/'westN.jpg')
  a=np.asarray(Image.open(dist/'westSun.jpg'),dtype=float);Image.fromarray(np.uint8(a+(nd.gaussian_filter(a,(5,5,0))-a)*k[:,:,None])).save(dist/'westSun.jpg',quality=95,subsampling=0)
  # Bright and even in the photograph, which the shader reads as snow.
  a=np.asarray(Image.open(dist/'westC.jpg'),dtype=float);Image.fromarray(np.uint8(a+(np.maximum(a,215)-a)*k)).save(dist/'westC.jpg',quality=95)
