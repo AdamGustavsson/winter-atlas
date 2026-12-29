@@ -129,19 +129,37 @@ for(const seq of [0,1]){
 for(const seq of [0,2,1,3]){
  const j=jump(.5,seq),k=j.sign
  const figure=skier({scene:new T.Scene(),u,extra:{},air:'',snow:roll(.5)})
- const pose=airPose(j,j.duration*.5)
- for(const own of [false,true]){
-  const z=j.speed*j.duration*.5
+ function frame(f,own=false){
+  const pose=airPose(j,j.duration*f),z=j.speed*j.duration*f
   figure.update({own,x:0,z,yaw:0,gaze:0,dip:.24,lean:0,skid:0,speed:j.speed,tuck:0,air:pose},new T.Vector3(0,pose.y+1.5,z),1,0)
   figure.group.updateMatrixWorld(true)
-  const ski=figure.parts['ski'+k].matrixWorld
-  if(j.trick==='grab'){
-   const hand=figure.parts[(own?'grip':'hand')+(-k)].matrixWorld
-   const local=new T.Vector3().setFromMatrixPosition(hand).applyMatrix4(ski.clone().invert())
-   assert(Math.abs(local.x+k*.08)<.035&&Math.abs(local.y-.04)<.04&&Math.abs(local.z-.34)<.04,local.toArray())
-  }else{
-   assert(k*new T.Vector3(0,0,1).transformDirection(ski).x>.6)
+ }
+ for(const own of [false,true]){
+  for(const f of [.4,.5,.57]){
+   frame(f,own)
+   const ski=figure.parts['ski'+k].matrixWorld
+   if(j.trick==='grab'){
+    const hand=figure.parts[(own?'grip':'hand')+(-k)].matrixWorld
+    const local=new T.Vector3().setFromMatrixPosition(hand).applyMatrix4(ski.clone().invert())
+    assert(Math.abs(local.x+k*.08)<.035&&Math.abs(local.y-.04)<.04&&Math.abs(local.z-.34)<.04,local.toArray())
+   }else{
+    assert(k*new T.Vector3(0,0,1).transformDirection(ski).x>.6)
+   }
   }
+ }
+ // In the free ski's frame, the raised tip crosses to the far side
+ // without either plank intersecting, then returns before touchdown.
+ if(j.trick==='grab')for(let i=10;i<=90;i++){
+  frame(i/100)
+  const ski=figure.parts['ski'+k].matrixWorld
+  const relative=figure.parts['ski'+(-k)].matrixWorld.clone().invert().multiply(ski)
+  const point=z=>new T.Vector3(0,0,z).applyMatrix4(relative)
+  for(let n=-18;n<=18;n++){
+   const p=point(n*.05)
+   if(Math.abs(p.x)<.14)assert(p.y>.1,'Crossed skis collided')
+  }
+  if(i===50)assert(k*point(0).x>.22&&k*point(.8).x<-.2)
+  if(i>=84)assert(Math.abs(point(.8).x-point(-.8).x)<.001,'Skis still twisted on approach to landing')
  }
  const ready=airPose(j,j.duration*.9)
  assert(!ready.grab&&!ready.tweak&&ready.reach>.6)

@@ -278,7 +278,7 @@ On open, non-glacier off-piste descents, the three riders look for nearby rolls 
 
 The simulation samples the snow along the flight and checks the landing and runout. Both the vertical drop from the lip and the sampled gap below the flight path are limited to 10 m. Watch the knees load and extend on the lip, then flex more deeply on harder landings.
 
-Tricks depend on horizontal speed at takeoff, airtime and clearance. The simulation starts allowing tweaks at 9 m/s, cross-body grabs at 10 m/s, 360s at 11 m/s and backflips at 12 m/s. Slower airs stay straight. For a grab the rider pulls one ski up to the opposite glove, then lets go before landing. Longer drops spread one full rotation over the available airtime, leaving 0.11 s to align the skis before touchdown.
+Tricks depend on horizontal speed at takeoff, airtime and clearance. The simulation starts allowing tweaks at 9 m/s, cross-body grabs at 10 m/s, 360s at 11 m/s and backflips at 12 m/s. Slower airs stay straight. For a grab the rider lifts one ski to the opposite glove, twists its tip across the other ski, then releases and lines up both skis before landing. Longer drops spread one full rotation over the available airtime, leaving 0.11 s to align the skis before touchdown.
 
 On shallow groomed traverses, the followed rider can pop off a low bank, carve alongside the trail and jump back up onto it. Try La Louve in Balme around 16–20 seconds. Guided playback checks both jumps and the connecting turn before leaving the piste. In **Free skiing**, the rider looks for a return after landing. The available line and speed determine whether the return works. Turning or braking takes priority.
 

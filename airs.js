@@ -105,9 +105,12 @@ export function airPose(j,t){
  // Let go and square up before extending for contact.
  const hold=smooth(u,.1,.4)*(1-smooth(u,.57,.84))
  const grab=j.trick==='grab'?j.sign*hold:0
+ // Lift the boot before turning the tip across. Keep the glove on
+ // the ski through the pull, then open the skis while still tucked.
+ const scissors=grab*smooth(u,.21,.48)*(1-smooth(u,.53,.76))
  const tweak=j.trick==='tweak'?j.sign*hold:0
  const angle=airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration):0
- return {airborne,edge:j.edge,grab,tweak,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ return {airborne,edge:j.edge,grab,scissors,tweak,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,spin:airborne&&j.trick==='360'?angle*j.sign:0,
   flip:airborne&&j.trick==='backflip'?-angle:0}
