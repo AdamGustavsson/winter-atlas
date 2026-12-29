@@ -1,9 +1,10 @@
+import {parkLines,shapeParks,parkFixtures} from '../parks.js'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {buildings} from '../village.js'
 import {decode} from '../dist/ski/decode.js'
-import {flight,localHeight,obstacles,inspection,pylonView,liftRegions,regions,typeNames} from '../valley.js'
+import {flight,localLane,localHeight,obstacles,inspection,pylonView,liftRegions,regions,typeNames} from '../valley.js'
 import {liftIcons} from '../atlas.js'
 import {closeViews,detailFrame,tourForView} from '../close.js'
 import {liftPath,skiers,pisteFixtures} from '../lifts.js'
@@ -129,6 +130,12 @@ function sample(track,i,f){
  const p=track[i],b=track[i+1],a=track[i-1]||p,c=track[i+2]||b
  return p.map((v,j)=>v+.5*f*((b[j]-a[j])+f*(2*a[j]-5*v+4*b[j]-c[j]+f*(3*(v-b[j])+c[j]-a[j]))))
 }
+// Only the deck supporting this exact manoeuvre is traversable.
+// Keep checking every neighbouring obstacle at its usual height.
+function contactRail(film,t){
+ return film.jumps.find(j=>j.rail&&t>=j.time&&t<=j.time+j.duration)?.rail
+}
+let pairs=0,withAirs=0,rollers=0,parkAirs=0,grinds=0,boxes=0
 let planning=0,swerve=0,minPass=Infinity,minLens=Infinity,giving=0,maxGive=0,minGapSame=Infinity,fences=0,poles=0,rides=0,minRide=Infinity,maxJolt=0,maxPace=0,overlapping=0,count=0,towers=0,runs=0,stems=0,lodges=0,minAlt=Infinity,minTrees=Infinity,minGap=Infinity,sampled=0,maxKick=0,maxNod=0
 // Name one or more areas to check only those, for example side by side.
 const every=['brevent','montets','balme','houches','berard','montenvers'],chosen=process.argv.slice(2)
@@ -141,6 +148,8 @@ for(const key of chosen.length?chosen:every){
  const paths=raw.lifts.map(liftPath)
  for(const l of paths)for(const [x,y,z,at] of l.pts)assert(Math.abs(at-h(x,z))<.32,l.name+' floating support')
  prepareChairSnow(data,paths)
+ const parks=parkLines(key)
+ shapeParks(data,parks,h)
  const above=obstacles(data,shells,paths)
  const area=new Set()
  runs+=raw.runs.length;stems+=data.trees;lodges+=data.lodges.length
@@ -300,15 +309,67 @@ for(const key of chosen.length?chosen:every){
  }
  // Every descent, through the skier's eyes and from behind: smooth, above the
  // snow, clear of trees and houses, and never inside a lift station.
- const edges=pisteFixtures(raw.runs,paths,h),solid=fenced(above,edges,h),stations=terminals(paths),list=descents(raw.runs,h,stations)
+ const terrain={trees:above,lane:(x,z)=>localLane(s,x,z)}
+ const edges=pisteFixtures(raw.runs,paths,h)
+ parkFixtures(parks,h,()=>{},edges)
+ const solid=fenced(above,edges,h),stations=terminals(paths),list=descents(raw.runs,h,stations)
  assert(new Set(list.map(r=>r.id)).size===list.length)
  for(const lift of paths)assert.equal(skiTrack(lift,list),undefined,lift.name+' must only show Fly lift')
  const playable=new Set(named.map(p=>skiTrack(p,list)).filter(Boolean))
  assert.equal(playable.size,list.length,key+' missing downhill actions')
  for(const d of list)assert.ok(playable.has(d),d.name+' has no selection')
+ list.push(...parks)
  fences+=edges.nets.length;poles+=edges.poles.length
  for(const r of list)for(const view of ['ski','follow']){
-  const film=descend(r,h,solid,view,stations);rides++
+  const film=descend(r,h,solid,view,stations,[],0,terrain);rides++
+  if(view==='follow'){
+   const edges=film.jumps.filter(j=>j.edge)
+   assert.equal(edges.length%2,0)
+   if(edges.length){withAirs++;pairs+=edges.length/2}
+   if(r.park){
+    // Remove all park metadata and replay on the same snow. The
+    // camera and trick preference can change, the physics cannot.
+    const plain={points:r.points,width:r.width,level:r.level}
+    const piste=descend(plain,h,solid,view,stations,[],0,terrain)
+    const arcs=f=>f.jumps.map(j=>[j.time,j.x,j.z,j.speed,j.duration,j.impact])
+    assert.deepEqual(arcs(film),arcs(piste))
+    assert.deepEqual(film.map(p=>p.slice(7)),piste.map(p=>p.slice(7)))
+    assert.equal(descend(r,h,solid,view,stations,[],0,{...terrain,snow:()=>2000}).jumps.length,0)
+    parkAirs+=film.jumps.length
+    // On the base survey a clean approach exists at each shaped lip.
+    // These are coverage checks only. The planner never sees the tables.
+    for(const [d] of r.tables){
+     const [x,z]=r.at(d)
+     assert(film.jumps.some(j=>!j.rail&&j.trick!=='straight'&&Math.hypot(j.x-x,j.z-z)<4.5),r.name+' missed the lip at '+d)
+    }
+    assert.equal(film.next.length,film.jumps.length)
+    const stop=film.stop*10
+    assert(film[stop+3][12]>.9&&Math.abs(film.at(-1)[9]-film[stop-6][9])>1.3,r.name+' stop turn')
+   }
+   for(const j of film.jumps){
+    assert(j.speed>=(j.rail?8:9)&&j.drop<=10&&j.peak<=10)
+    assert.equal(film.air(j.time+j.duration/2).trick,j.trick)
+    const end=j.duration*j.speed
+    if(j.edge)assert.equal(j.edge,edges.indexOf(j)%2?'on':'off')
+    else if(j.rail){
+     if(j.rail.isRail)grinds++
+     else boxes++
+     for(let t=j.enter;t<=j.leave;t+=.01){
+      const along=(t-j.enter)*j.speed+.45,p=film.air(j.time+t)
+      assert(Math.abs(p.y-(j.rail.y-along*j.rail.grade))<.001)
+      assert(Math.abs(Math.cos(p.pivot))<.001)
+      const [x,z]=sample(film,Math.floor((j.time+t)*10),(j.time+t)*10%1).slice(7)
+      assert(Math.hypot(x-j.rail.x-along*Math.sin(j.yaw),z-j.rail.z-along*Math.cos(j.yaw))<.01)
+     }
+    }else{
+     if(!r.park)rollers++
+     assert(j.speed>=12&&terrain.lane(j.x,j.z)>.5)
+    }
+    assert.equal(terrain.lane(j.x+Math.sin(j.yaw)*end,j.z+Math.cos(j.yaw)*end)>.5,j.edge!=='off')
+    const i=Math.round(j.time*10)
+    assert(Math.abs(Math.hypot(film[i+1][7]-film[i][7],film[i+1][8]-film[i][8])*10-j.speed)<.001)
+   }
+  }
   const other=film.cameraFor(view==='ski'?'follow':'ski')
   assert.equal(film.length,other.length)
   assert.equal(film.cameraFor(view),film)
@@ -323,7 +384,7 @@ for(const key of chosen.length?chosen:every){
    if(low<(view==='ski'?.9:i/10>film.stop-3?1.4:2.2)){wrong('low',i/10,low);break}
    if(above(x,z,.7)>y-.6){wrong('obstacle',i/10);break}
    // Skis, knees and elbows need about half a metre; the camera flies over.
-   if(solid(X,Z,.45)>h(X,Z)+1){wrong('hits a net, pole or gun',i/10);break}
+   if(solid(X,Z,.45,contactRail(film,i/10))>h(X,Z)+1){wrong('hits a net, pole or gun',i/10);break}
    if(solid(x,z,.5)>y-.3){wrong('camera in a net, pole or gun',i/10);break}
    if(stations.some(([p,q,s])=>Math.min(Math.hypot(x-p,z-q),Math.hypot(X-p,Z-q))<s*(i<30?1:.4))){wrong('inside a station',i/10);break}
    if(i<2)continue
@@ -338,10 +399,10 @@ for(const key of chosen.length?chosen:every){
   const stops=stations
   const crowd=skiers(raw.runs,h,{value:1},stops),o={}
   for(const r of list)for(const view of ['ski','follow'])for(const now of [100,777,4321]){
-   const t0=performance.now(),film=descend(r,h,solid,view,stations,crowd,now);planning=Math.max(planning,performance.now()-t0)
+   const t0=performance.now(),film=descend(r,h,solid,view,stations,crowd,now,terrain);planning=Math.max(planning,performance.now()-t0)
    film.forEach((p,i)=>{
     const [x,y,z,,,,,X,Z]=p
-    if(solid(X,Z,.45)>h(X,Z)+1)problems.push([r.name,view,now,'overtakes into something',i/10])
+    if(solid(X,Z,.45,contactRail(film,i/10))>h(X,Z)+1)problems.push([r.name,view,now,'overtakes into something',i/10])
     if(i>1){const f=film[i-1],g=film[i-2],a=Math.hypot(X-2*f[7]+g[7],Z-2*f[8]+g[8])*100;swerve=Math.max(swerve,a)}
     crowd.forEach((s,j)=>{
      if(Math.hypot(s.x-X,s.z-Z)>s.size+20)return
@@ -360,9 +421,10 @@ for(const key of chosen.length?chosen:every){
  }
  console.log(key,raw.lifts.length,'lifts',raw.runs.length,'piste segments',fitted,'fitted',named.length,'named',data.trees,'trees',data.lodges.length,'buildings')
 }
-console.log({planning,swerve,minPass,minLens,giving,maxGive,minGapSame,fences,poles,rides,minRide,maxJolt,maxPace,count,overlapping,sampled,towers,runs,stems,lodges,minAlt,minTrees,minGap,maxKick,maxNod,problems,pilots})
+console.log({rollers,parkAirs,grinds,boxes,pairs,withAirs,planning,swerve,minPass,minLens,giving,maxGive,minGapSame,fences,poles,rides,minRide,maxJolt,maxPace,count,overlapping,sampled,towers,runs,stems,lodges,minAlt,minTrees,minGap,maxKick,maxNod,problems,pilots})
 assert(minTrees>2)
 if(!chosen.length){
+ assert(pairs>0&&withAirs>0&&rollers>0&&parkAirs>0&&grinds>0&&boxes>0)
  assert.equal(ids.size,70)
  assert.equal(enclosed.size,14)
  assert.equal(Object.keys(chairLines).length,22)

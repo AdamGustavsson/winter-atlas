@@ -1,3 +1,4 @@
+import {parkLines,shapeParks} from './parks.js'
 import {onRoad} from './blanche.js'
 import {onTrack} from './montenversTrack.js'
 import {makeHomes,homeBounds,replacesLodge,replacesShell} from './mountainHomes.js'
@@ -77,6 +78,10 @@ export function localHeight(s,x,z){
  const h=k=>field[k]*256+field[k+1]
  const base=lerp(lerp(h(q),h(q+4),i%1),lerp(h(q+4*n),h(q+4*n+4),i%1),j%1)*.1
  return hotelHeight(x,z,base)
+}
+export function localLane(s,x,z){
+ const {field,n}=s.data,k=4*(Math.round((z-s.z)*.5)*n+Math.round((x-s.x)*.5))+3
+ return smooth(field[k]/255,.14,.29)
 }
 function load(key){
  const worker=new Worker('ski/decode.js?v=arg2',{type:'module'})
@@ -272,7 +277,7 @@ export function inspection(l,h,above){
  }
  return best
 }
-export function skiValley({scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still}){
+export function skiValley({scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still,snow}){
  const sectors=regions.map(([key,x,z,w])=>({key,x,z,w,amount:0,stamp:0,retry:0}))
  let active=null,index=-1,generation=0,highlight=false,mode='map',selected,focusTime=0
  const ui=$('skiUI'),panel=$('skiTools'),label=$('areaTitle'),status=$('skiStatus'),list=$('liftSelect')
@@ -298,6 +303,8 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    const paths=raw.lifts.map(liftPath)
    prepareChairSnow(data,paths)
    s.data=data
+   const parks=parkLines(s.key)
+   shapeParks(data,parks,(x,z)=>localHeight(s,x,z))
    const uniforms={...base,...areaUniforms()}
    uniforms.sector.value.set(s.x,s.z,s.w,0)
    uniforms.skiGround.value=texture(data.field,data.n)
@@ -306,8 +313,8 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.anisotropy=filtering
    uniforms.midiC={value:map}
    s.mat=material(uniforms)
-   s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z))
-   s.raw=raw;s.pistes=namedPistes(raw.runs)
+   s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z),parks)
+   s.raw=raw;s.pistes=[...parks,...namedPistes(raw.runs)]
    s.above=obstacles(data,shells,s.scene.paths)
    s.descents=descents(raw.runs,(x,z)=>localHeight(s,x,z),terminals(s.scene.paths))
    scene.add(s.scene.group)
@@ -342,8 +349,7 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  function lane(x,z){
   const s=sectors.find(s=>s.amount>0&&inside(s,x,z)>4)
   if(!s)return 0
-  const {field,n}=s.data,k=4*(Math.round((z-s.z)*.5)*n+Math.round((x-s.x)*.5))+3
-  return smooth(field[k]/255,.14,.29)*s.amount
+  return localLane(s,x,z)*s.amount
  }
  // Top of any roof or tree within r metres.
  const solid=(x,z,r)=>sectors.find(s=>s.data&&inside(s,x,z)>4)?.above?.(x,z,r)??-Infinity
@@ -450,7 +456,7 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
   if(!run||!active?.data)return
   const h=(x,z)=>localHeight(active,x,z)
   active.fenced??=fenced(active.above,active.scene.edges,h)
-  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew)
+  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above})
   // Every other ride is a woman's. Who goes first is left to chance.
   // The skis are drawn from the men's or the women's range.
   path.view=view;path.woman=woman=!woman;path.skis=drawSkis(woman)
@@ -560,7 +566,10 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    pin(l.name,x,y,z,l.id)
   }
   if(direct||still.matches){s.amount=1;s.fade=performance.now()-1000;s.mat.uniforms.sector.value.w=1}
-  if(near==='piste'||near==='snow')selectPiste(liftId,near==='snow',direct)
+  if(near==='follow'){
+   selectPiste(liftId,false,direct)
+   if(selected?.id===liftId)skiRun('follow')
+  }else if(near==='piste'||near==='snow')selectPiste(liftId,near==='snow',direct)
   else if(near==='pylon')pylon(direct)
   else if(near==='top'||near==='base')terminal(near==='top',direct)
   else if(near)nearView(direct)
@@ -697,5 +706,11 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  $('closeArea').onclick=()=>{clear();focus(null,'');draw()}
  list.onchange=()=>selected.parts?selectPiste(list.value):selectLift(+list.value)
  show.onclick=()=>overlay(!highlight)
- return {sectors,height,lane,solid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
+ function skiSolid(x,z,r,ignore){
+  const area=sectors.find(s=>s.data&&inside(s,x,z)>4)
+  if(!area)return -Infinity
+  area.fenced??=fenced(area.above,area.scene.edges,(a,b)=>localHeight(area,a,b))
+  return area.fenced(x,z,r,ignore)
+ }
+ return {get rails(){return sectors.flatMap(s=>s.scene?.edges.rails??[])},sectors,height,lane,solid,skiSolid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
 }

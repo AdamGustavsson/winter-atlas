@@ -1029,7 +1029,7 @@ bridges(scene,u,lighting.extra,height)
 trains=railway(scene,camera,u,lighting.extra)
 vehicles=motorway(scene,camera,u,lighting.extra)
 const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
-resorts=skiValley({scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
+resorts=skiValley({snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
  focus(view,hash,direct,lightPreset=0){
    rememberView(hash)
    if(!view){go(0);return}
@@ -1046,7 +1046,9 @@ resorts=skiValley({scene,camera,shells,renderer,material,filtering:profile.filte
    films.area=Promise.resolve(data)
    const end=(data.length-1)/10
    areaStages=[[0,name]]
-   if(data.view){
+   if(data.park){
+    areaStages.push(...data.next,[data.stop,'Finish'])
+   }else if(data.view){
     const finish=Math.max(end*.72,end-12)
     const changes=(data.next||[]).filter(([at])=>at>4&&at<finish-4).sort((a,b)=>a[0]-b[0])
     if(!changes.length)changes.push([end/2,'Halfway'])
@@ -1798,6 +1800,7 @@ const seek=$('#seek'),play=$('#play')
 function stopTour(){
  if(!touring)return
  if(manual)leaveRun()
+ if(rate===.5)setRate(1)
  $('#skiControls').hidden=true;anchor=null;lookYaw=lookDip=0
  touring=false;playing=false;lastStep=0;moveUntil=0
  if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
@@ -1895,7 +1898,7 @@ function place(request=true){
  if(sx!==undefined){
   const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
   anchor={x:sx,z:sz,yaw}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,air:flight.air?.(progress),elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
@@ -1962,7 +1965,7 @@ $('#centerLook').onclick=centerLook
 $('#freeToggle').onclick=()=>{
  if(manual)return leaveRun()
  if(!anchor)return
- manual={advance:freeRun(anchor,height,resorts.solid),playing,rate,elapsed:0}
+ manual={advance:freeRun(anchor,height,resorts.skiSolid,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails),playing,rate,elapsed:0}
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }
@@ -1976,7 +1979,7 @@ function skiStep(dt){
  state=run.state;roll=-run.rider.roll
  if(!povView()){
   // Follow the same free skier, lifting the camera over terrain and obstacles.
-  const y=height(x,z)+1.05,back=7+pace*.18
+  const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,back=7+pace*.18
   let rise=3
   for(const f of [.25,.5,.75,1]){
    const u=x-Math.sin(yaw)*back*f,v=z-Math.cos(yaw)*back*f
@@ -2056,8 +2059,9 @@ function skipTransition(){
 }
 nextTransition.onclick=skipTransition
 $('#sceneName').onchange=e=>seekStage(+e.target.value)
-$('#rate').onclick=()=>{
- rate=rate===1?1.5:rate===1.5?2:1
+$('#rate').onclick=()=>setRate(rate===1&&flight.park?.5:rate<=1?1.5:rate===1.5?2:1)
+function setRate(value){
+ rate=value
  put($('#rate'),pair(rate+'×',String(rate).replace('.',',')+'×'))
 }
 play.onclick=toggle

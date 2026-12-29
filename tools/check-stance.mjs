@@ -116,11 +116,11 @@ function check(key,name,from,to,pass){
  }
 }
 
-// These departure clocks put different skiers across the line near 18 s.
+// These departure clocks put different skiers across the line near 18.6 s.
 // Sample planned clearance before any extra spacing between background skiers.
 function checkPasses(runs,h,stations,run,solid,clear){
  const crowd=skiers(runs,h,{value:1},stations)
- for(const clock of [77.6,123,167.2,326.8,365.4]){
+ for(const clock of [77.1,122.6,166.6,326.3,365.1]){
   const film=descend(run,h,solid,'follow',stations,crowd,clock),helmet=film.cameraFor('ski')
   let closest=Infinity,lens=Infinity,unadjusted=Infinity
   for(let i=160;i<=200;i++){
@@ -130,13 +130,13 @@ function checkPasses(runs,h,stations,run,solid,clear){
     if(Math.hypot(s.x-x,s.z-z)>s.size+30)continue
     const o=s.at(time,{})
     if(!o.cover)continue
-    if(i===180)unadjusted=Math.min(unadjusted,Math.hypot(o.x-x,o.z-z))
+    if(i===186)unadjusted=Math.min(unadjusted,Math.hypot(o.x-x,o.z-z))
     const [dx,dz]=aside(film,j,time),X=o.x+dx,Z=o.z+dz
     closest=Math.min(closest,Math.hypot(X-x,Z-z))
     lens=Math.min(lens,Math.hypot(X-ex,Z-ez),Math.hypot(X-cx,Z-cz,Math.max(0,cy-h(X,Z)-1.9)))
    }
   }
-  assert.ok(unadjusted<1.5,'must exercise an actual yield at 18s')
+  assert.ok(unadjusted<1.5,'must exercise an actual yield at 18.6s')
   assert.ok(closest>=2&&lens>=1.6,'Chamois rider or camera intrusion at clock '+clock)
   console.log({clock,unadjusted,closest,lens})
  }

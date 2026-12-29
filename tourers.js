@@ -1,3 +1,4 @@
+import {planAirs,rideAir} from './airs.js'
 import {detours} from './glacier.js'
 import {sunWay} from './daylight.js'
 import * as T from 'three'
@@ -591,6 +592,14 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   const side=wide*(one.off*.09+(1-Math.abs(one.off)*.09)*Math.sin(lerp(s.tau[k],s.tau[k+1],j-k)/(RHYTHM*one.wave)*Math.PI*2+one.seed))
   o.x+=side*(b.z-a.z)/l;o.z-=side*(b.x-a.x)/l;o.wide=wide;return o
  }
+ // Leave the mapped track and chapter times intact. Each skier has
+ // their own approach, takeoff and runout on the loaded snow surface.
+ function track(one,s,t){
+  const d=glide(s,t),i=Math.round(d/s.step)
+  const p=ski(one,s,d,{})
+  p.d=d;p.left=s.stop-d;p.open=!s.open[i]&&!s.narrow?.[i]
+  return p
+ }
  // Where the person steps aside between stretch i-1 and i.
  function aside(one,i,o){
   const {list}=one.trip
@@ -635,7 +644,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
  }
  function place(one,time,o){
   const {list,length}=one.trip,t=((one.start+time)%length+length)%length
-  o.pause=null;o.elapsed=0;o.speed=0;o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
+  o.air=null;o.pause=null;o.elapsed=0;o.speed=0;o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
   // Chapter seeks can be a few ulps before the computed start after
   // wrapping the trip clock. Compare and subtract the same boundary.
   let i=0
@@ -685,6 +694,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
     o.lean=clamp(-1.05*Math.atan(wrap(q-p)/Math.max(1,l)*(v*l/f)**2/9.81),-.78,.78)*S(e,.5,5)
     o.speed=v
     o.tuck=S(v,12,16)*(1-S(o.wide,1,4))*S(s.stop-d,5,40)
+    if(one.airs)rideAir(one.airs.get(s),now,o,t=>track(one,s,t))
     // Skis across and edges in for the stop, as at the end of a piste.
     const skid=s.brisk*S(d,s.stop-9,s.stop+6)
     if(skid>0){const c=across(one,i,s);o.yaw+=c*SKID*skid;o.lean=lerp(o.lean,-c*.62*S(v,.3,4.5),skid);o.skid=skid*S(v,1,4)}
@@ -837,7 +847,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   }
   const tour=tourPose(o),face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
   if(sunk>.3)torch(o.x,y,o.z,face)
-  figure.update({x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
+  figure.update({air:o.air,x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
    dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour},camera.position,lamp,sceneTime)
   if(tour.line)thread(figure,tour.line,camera.position)
   return true
@@ -992,6 +1002,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
    rider.lamp=night&&!!rider.tour
    if(rider.lamp)torch(x,y,z,rider.gaze??rider.yaw,rider.own?Math.min(-.16,-rider.dip):-.27,rider.own)
    riderLight.next=Math.min(riderLight.next,now+.2)
+   rider.stabilize=rider.own&&still.matches
    guest.update(rider,eye,lamp,sceneTime,camera)
    if(rider.tour?.line)thread(guest,rider.tour.line,eye)
   }else guest.update(null)
@@ -1003,6 +1014,7 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   }
   cords.visible=cords.count>0
   if(cords.visible)cords.instanceMatrix.needsUpdate=true
+  if(rider?.own&&(rider.air?.airborne||rider.air?.pivot)&&!rider.stabilize)guest.helmet(camera,rider)
   casting=moving
   return moving&&!still.matches
  }
@@ -1014,6 +1026,15 @@ export function tourers({scene,camera,u,extra,air,height,lane,drift,solid,still,
   // Re-evaluate the turns against the loaded fine survey, including nearby drops.
   const trip=pieces?journey(pieces,height,solid):found.trip,group={ids:[route],harness:equipped.has(route)},last=trip.list.at(-1),lag=2*gap[trip.list[0].kind]+.5
   party=[0,1,2].map(k=>({group,trip,start:lag-epoch,k,spot:[0,-1.5,1.6][k],seed:7+k*11,off:(k-1)*1.6,wave:.96+k*.03,shade:null,lead:k===2}))
+  if(!routes.some(r=>r.glacier&&r.ids.includes(route))){
+   for(const one of party){
+    one.airs=new Map()
+    for(const s of trip.list)if(s.kind==='ski'&&s.turnLimit==null){
+     const jumps=planAirs(s.time,t=>track(one,s,t),height,(x,z)=>surface(x,z,1),solid,one.k)
+     if(jumps.length)one.airs.set(s,jumps)
+    }
+   }
+  }
   // Men and women together: one of each besides the one to follow.
   const who=woman?['hisFriend','herFriend','her']:['herFriend','hisFriend','him']
   party.forEach((p,k)=>{
