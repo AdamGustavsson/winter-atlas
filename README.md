@@ -32,14 +32,11 @@ For a local regression check with Chrome and Playwright installed, serve the sit
 
 ### Analytics
 
-The public hostname loads a direct Google tag in the viewer only. The Instagram preview, local builds, branch previews, Global Privacy Control and Do Not Track skip the tag. The GA4 stream has enhanced measurement off. Consent Mode keeps analytics and advertising storage denied and uses a fixed page address with no referrer. The tag still contacts Google and can send browser and device details. The viewer's About panel includes a privacy note. Reassess consent requirements and the notice before release. [Google's modeling thresholds](https://support.google.com/analytics/answer/11161109) can leave reports incomplete or empty with all storage denied.
+The [root Pages Function](functions/index.js) reports a GA4 `page_view` for each successful top-level document navigation on the production hostname, including cache revalidation. It skips Instagram, prefetches, known bots, Do Not Track and Global Privacy Control. Browsers without Fetch Metadata headers are omitted. Each reload can count again. In-page changes such as moving the camera or changing the URL fragment do not count.
 
-To check the current Google library without sending test events, download the public script and run the optional Playwright check with Chrome installed. The test serves a simulated production origin and intercepts all collection requests locally.
+There is no browser analytics tag, tracking cookie or stored visitor ID. Cloudflare sends a fixed title and URL, fresh random client ID, event time as session ID and a minimal 1 ms engagement parameter to the [GA4 Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4) EU endpoint. Advertising consent fields are denied. Use **Views** or the **page_view** event count. Users, sessions, location, attribution and engagement are not meaningful in this setup.
 
-```sh
-curl -fsS 'https://www.googletagmanager.com/gtag/js?id=G-2CK6L19TV6' -o /tmp/winter-atlas-gtag.js
-node tools/check-analytics.cjs /tmp/winter-atlas-gtag.js
-```
+Keep `GA4_API_SECRET` in the Cloudflare Pages production environment as an encrypted secret. To rotate it, create a secret on the same web stream, update the binding, redeploy, verify in Realtime and retire the previous secret. Missing credentials disable reporting. Delivery runs in the background. Run `node --test tools/check-pageviews.mjs` to check the payload and exclusions without contacting Google.
 
 ## Build and test
 
@@ -74,7 +71,7 @@ Start with **Files changed** on GitHub. For a visual check, the committed `dist/
 1. **Authorize.** When Adam merges a PR into `main`, [Publish Winter Atlas](https://github.com/AdamGustavsson/winter-atlas/actions/workflows/pages.yml) verifies the owner and the exact merge commit. Direct pushes and fork updates cannot publish the atlas.
 2. **Verify.** GitHub Actions runs `npm ci`, rebuilds the viewer, checks that tracked files in `dist/` still match the commit and runs `npm test`.
 3. **Approve.** The publish job waits for the owner. In the workflow run, select **Review deployments** → **production** → **Approve and deploy**. The public site stays on the previous release until the upload succeeds.
-4. **Publish.** A separate runner checks that the commit is still at the tip of `main`, uploads only the committed `dist/` files to Cloudflare Pages and compares the live HTML and JavaScript with the release.
+4. **Publish.** A separate runner checks that the commit is still at the tip of `main`, uploads the committed `dist/` files and `functions/index.js` to Cloudflare Pages and compares the live HTML and JavaScript with the release.
 
 If a run fails, check the failed step in [Actions](https://github.com/AdamGustavsson/winter-atlas/actions/workflows/pages.yml). For a transient failure on the current commit, the owner can select **Re-run all jobs** and approve production again. If `main` has advanced, use the newer run.
 
