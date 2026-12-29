@@ -661,3 +661,14 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 @media(max-height:530px) and (orientation:landscape){
  .choosingFlight #drawer{max-height:calc(100dvh - 81px - var(--safe))}
 }
+
+/* Home-screen help in the mobile settings popover. */
+#settings:has(#installGuide){max-height:calc(100dvh - 100px - var(--safe));overflow:auto}
+#installGuide summary{display:flex;align-items:center;gap:12px;padding:0 13px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+#installGuide summary::-webkit-details-marker{display:none}
+#installGuide svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
+#installGuide summary:after{content:"";margin-left:auto;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#installGuide[open] summary:after{transform:rotate(225deg)}
+#installGuide div{width:min(310px,100vw - 56px);padding:10px 13px;border-top:var(--border);font-size:15px;line-height:1.5}
+#installGuide p{margin:5px 0;color:#e4eff7}
+#installGuide small{color:var(--muted)}

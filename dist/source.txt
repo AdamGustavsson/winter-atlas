@@ -9,3 +9,8 @@ https://github.com/AdamGustavsson/winter-atlas
 Three.js is distributed under the MIT license (three-license.txt).
 Map data, terrain, imagery, audio and other assets have separate terms.
 See ski/sources.txt, sound-credits.txt and the source repository README.
+
+The atlas icons are rasterizations of the viewer's original mountain logo.
+chamonix.webp is a reduced WebP rendering of the Chamonix valley in this
+atlas, © Adam Gustavsson. The terrain and map credits in the viewer and
+repository apply, including IGN, Copernicus and OpenStreetMap contributors.

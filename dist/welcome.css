@@ -1,0 +1,106 @@
+:root {
+ --ink: #0c2032;
+ --ember: #ff9368;
+ --book: "Iowan Old Style", Charter, "Palatino Linotype", Georgia, serif;
+ --sans: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+ background: var(--ink);
+ color: #f7fafb;
+ font: 500 16px/1.5 var(--sans);
+}
+* { box-sizing: border-box }
+body, h1, p { margin: 0 }
+body > :not(main) { display: none }
+main {
+ margin: auto;
+ position: relative;
+ isolation: isolate;
+ display: flex;
+ flex-direction: column;
+ align-items: center;
+ min-height: 100vh;
+ min-height: 100svh;
+ max-width: 760px;
+ padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+main::before {
+ content: "";
+ position: absolute;
+ z-index: -1;
+ inset: 0 0 auto;
+ height: 85vh;
+ height: 85svh;
+ min-height: 390px;
+ background: linear-gradient(transparent 35%, #0c203250 49%, #0c2032ed 85%, var(--ink)),
+             #ffdcbc url("chamonix.webp") center top / cover no-repeat;
+}
+.wordmark {
+ color: var(--ink);
+ font: 32px/1 var(--book);
+ letter-spacing: -1px;
+ display: flex;
+ align-items: center;
+ gap: 12px;
+ margin-bottom: auto;
+}
+.wordmark svg { width: 52px }
+.wordmark circle { fill: #d75830 }
+.wordmark small { display: block; font: 700 10px/1 var(--sans); letter-spacing: .395em; margin: 6px 0 0 2px }
+section {
+ width: min(100%, 410px);
+ margin-top: max(125px, 30svh);
+ text-align: center;
+}
+h1 { font: 400 clamp(36px, 10.8vw, 48px)/1.04 var(--book); letter-spacing: -.035em; text-wrap: balance; text-shadow: 0 2px 14px #06182877 }
+section > p { margin: 16px auto 24px; max-width: 33ch; text-wrap: pretty; color: #e4eff7; font-size: 17px }
+button, summary {
+ font: 650 16px/1.35 var(--sans);
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ gap: 10px;
+ cursor: pointer;
+ -webkit-tap-highlight-color: transparent;
+ touch-action: manipulation;
+}
+button {
+ width: 100%;
+ padding: 17px;
+ border: 0;
+ border-radius: 14px;
+ color: var(--ink);
+ background: var(--ember);
+ transition: background .2s;
+}
+button:active { background: #ffb595 }
+button.copied { background: #b7ead9 }
+button.copied svg { display: none }
+button.copied::before { content: ""; width: 14px; height: 7px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg) }
+button svg, summary svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+#manual { margin-top: 16px; font-size: 15px }
+input { font: 16px var(--sans); width: 100%; padding: 12px; margin-top: 6px; border: 0; border-radius: 8px; user-select: text; -webkit-user-select: text }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
+details { margin: 8px auto 16px }
+summary { min-height: 48px; font-size: 15px }
+summary::-webkit-details-marker { display: none }
+summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg) }
+details[open] summary::after { transform: translateY(2px) rotate(225deg) }
+details div { text-align: left; border-top: 1px solid #ffffff36; padding: 12px 0; font-size: 15px }
+details p { color: #d2e3ee; margin: 4px 0 8px }
+footer { color: #a4bbcc; text-align: center; font-size: 11px }
+a { color: inherit; text-underline-offset: 2px }
+@media (max-height: 660px) {
+ main { padding-top: max(16px, env(safe-area-inset-top)) }
+ .wordmark { font-size: 25px }
+ .wordmark small { font-size: 8px }
+ .wordmark svg { width: 40px }
+ section { margin-top: max(100px, 22svh) }
+ h1 { font-size: 34px }
+ section > p { margin: 12px auto 18px; font-size: 16px }
+ details { margin-bottom: 6px }
+}
+@media (min-aspect-ratio: 5/4) {
+ main::before {
+  background-position: center, center 21%;
+  background-image: linear-gradient(#ffdfb4 0%, #ffdfb4bc 16%, #0c2032c4 38%, var(--ink)), url("chamonix.webp");
+ }
+}

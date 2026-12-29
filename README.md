@@ -22,6 +22,25 @@ Choose **Freeride** to take over mid-flight or [start above Planpraz](http://127
 
 Freeride uses a synthetic clear winter afternoon. The moving air depends on slope exposure, altitude and time. A warm core leans downwind and cools as it rises, with sinking air around its edges. The second readout is smoothed vertical speed in m/s. Climb tones follow the sound toggle. A scripted film keeps its original path. This simulation uses assumed weather and illustrative wing performance, with no live weather or flight guidance.
 
+### Mobile browsers
+
+The Instagram in-app browser gets a small still of the Chamonix valley, a button to copy the complete URL and a selectable address if clipboard access fails. Only the Instagram user-agent token selects this page. Opening the link in a regular browser loads the original view, including its query and fragment. Keep the 3D script out of static script and preload tags to prevent speculative downloads.
+
+On iPhone, iPad and Android, expand **Save as an app** in Settings or on the welcome page for home-screen instructions. This guide and the welcome page support Swedish, English and French. The viewer itself retains its English and French controls. The app icon opens the atlas overview and requires a connection. There is no offline terrain cache.
+
+For a local regression check with Chrome and Playwright installed, serve the site as above and run `node tools/check-mobile.cjs 8000`. It simulates mobile user agents, exercises copying and selection, checks the network requests and opens Midi Z in WebGL. Use real devices to verify native menus and installation.
+
+### Analytics
+
+The public hostname loads a direct Google tag in the viewer only. The Instagram preview, local builds, branch previews, Global Privacy Control and Do Not Track skip the tag. The GA4 stream has enhanced measurement off. Consent Mode keeps analytics and advertising storage denied and uses a fixed page address with no referrer. The tag still contacts Google and can send browser and device details. The viewer's About panel includes a privacy note. Reassess consent requirements and the notice before release. [Google's modeling thresholds](https://support.google.com/analytics/answer/11161109) can leave reports incomplete or empty with all storage denied.
+
+To check the current Google library without sending test events, download the public script and run the optional Playwright check with Chrome installed. The test serves a simulated production origin and intercepts all collection requests locally.
+
+```sh
+curl -fsS 'https://www.googletagmanager.com/gtag/js?id=G-2CK6L19TV6' -o /tmp/winter-atlas-gtag.js
+node tools/check-analytics.cjs /tmp/winter-atlas-gtag.js
+```
+
 ## Build and test
 
 Use Node.js 22 or newer and npm. The lockfile pins Three.js 0.171.0 and esbuild 0.28.2.
