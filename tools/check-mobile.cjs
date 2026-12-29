@@ -4,7 +4,8 @@ const { chromium } = require('playwright')
 const origin = 'http://127.0.0.1:' + Number(process.argv[2] || 8000)
 const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36'
-const target = origin + '/?utm_source=instagram&igsh=a%2Bb&x=1&x=2#midi-z'
+const target = origin + '/?igsh=a%2Bb%20c&x=1&x=2#midi-z'
+const copied = target.replace('#', '&utm_source=instagram#')
 
 async function check(browser, userAgent, locale, expected, embedded, clipboard) {
  const page = await browser.newPage({
@@ -25,24 +26,36 @@ async function check(browser, userAgent, locale, expected, embedded, clipboard) 
    function deniedStorage() { throw new DOMException('Blocked', 'SecurityError') }
   }, clipboard)
  }
- await page.goto(target, {referer: 'https://l.instagram.com/'})
+ const landing = embedded ? target : copied
+ await page.goto(landing, {referer: 'https://l.instagram.com/'})
  const guide = page.locator('#installGuide')
  if (embedded) {
   const button = page.locator('main button')
   await button.tap()
   if (clipboard === 'granted') {
    await page.waitForSelector('button.copied')
-   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), target)
+   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), copied)
    await page.evaluate(() => { location.hash = 'flight-over-chamonix' })
    await page.waitForSelector('button.copied', {state:'detached'})
    await button.tap()
    await page.waitForSelector('button.copied')
-   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), page.url())
+   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), copied.replace('midi-z','flight-over-chamonix'))
+   for (const [path, result = path] of [
+    ['/#midi-z', '/?utm_source=instagram#midi-z'],
+    ['/?ig=reel#midi-z'],
+    ['/?utm_source=newsletter&utm_campaign=winter_atlas#midi-z'],
+    ['/?utm_source=instagram#midi-z']
+   ]) {
+    await page.evaluate(path => history.replaceState(null, '', path), path)
+    await button.tap()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), origin + result)
+    assert.equal(page.url(), origin + path)
+   }
   } else {
    const input = page.locator('#address')
    assert(await input.isVisible())
-   assert.equal(await input.inputValue(), target)
-   assert.deepEqual(await input.evaluate(el => [el.selectionStart,el.selectionEnd]), [0,target.length])
+   assert.equal(await input.inputValue(), copied)
+   assert.deepEqual(await input.evaluate(el => [el.selectionStart,el.selectionEnd]), [0,copied.length])
    assert.equal(await page.locator('.copied').count(), 0)
   }
   assert.equal(await page.locator('canvas,link[rel=manifest]').count(), 0)
@@ -50,7 +63,7 @@ async function check(browser, userAgent, locale, expected, embedded, clipboard) 
   assert.deepEqual(files.sort(), ['/', '/chamonix.webp', '/mobile.js', '/welcome.css'])
  } else {
   await page.waitForSelector('#load', {state:'detached', timeout:90000})
-  assert.equal(page.url(), target)
+  assert.equal(page.url(), landing)
   assert.equal(await page.locator('#placeName').textContent(), 'Midi Z')
   assert(files.includes('/app.js') && files.some(f => f.startsWith('/heights/')))
   assert(!files.includes('/chamonix.webp') && !files.includes('/welcome.css'))
