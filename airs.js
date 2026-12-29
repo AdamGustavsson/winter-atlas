@@ -61,25 +61,32 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
        solid(x+r*X,z+r*Z,1)>h+.45)return null
     last=h
    }
-   const trick=trickFor(speed,duration,peak,sequence,edge)
-   // Budget a lift and catch, at least .20 s of contact and a clean
-   // release. A steep drop alone doesn't buy the rider any extra time.
-   const withGrab=duration>=1.08&&peak>1.25&&
-    (trick==='360'&&speed>=12||trick==='backflip'&&speed>=13)
-   // A nose press needs smooth snow under both shovels and room for
-   // the tails to sweep out. Reserve it for ungrabbed spins.
-   let butter=trick==='360'&&sequence%2===1&&!withGrab&&speed<=19&&abs(grade)<.42
-   for(let r=0;butter&&r<speed*.5;r+=.5){
-    const h=bed(-r)
-    if(abs(h-y-r*grade)>.23||abs(bed(-r,.7)-bed(-r,-.7))>.32||
-       solid(x-r*X,z-r*Z,1.35)>h+.45)butter=false
-   }
-   return {...jump,edge,drop,landing,impact,duration,peak,trick,withGrab,butter,sign:sequence%4<2?1:-1}
+   return styleAir({...jump,edge,drop,landing,impact,duration,peak},sequence,snow,solid)
   }
   if(y-floor>limit)return null
   peak=max(peak,gap)
  }
  return null
+}
+
+// A change of trick can never change an already checked trajectory.
+export function styleAir(jump,sequence,snow,solid){
+ const {x,z,y,yaw,grade,speed,duration,peak,edge}=jump,X=sin(yaw),Z=cos(yaw)
+ const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
+ const trick=trickFor(speed,duration,peak,sequence,edge)
+ // Budget a lift and catch, at least .20 s of contact and a clean
+ // release. A steep drop alone doesn't buy the rider any extra time.
+ const withGrab=duration>=1.08&&peak>1.25&&
+  (trick==='360'&&speed>=12||trick==='backflip'&&speed>=13)
+ // A nose press needs smooth snow under both shovels and room for
+ // the tails to sweep out. Reserve it for ungrabbed spins.
+ let butter=trick==='360'&&sequence%2===1&&!withGrab&&speed<=19&&abs(grade)<.42
+ for(let r=0;butter&&r<speed*.5;r+=.5){
+  const h=bed(-r)
+  if(abs(h-y-r*grade)>.23||abs(bed(-r,.7)-bed(-r,-.7))>.32||
+     solid(x-r*X,z-r*Z,1.35)>h+.45)butter=false
+ }
+ return {...jump,trick,withGrab,butter,sign:sequence%4<2?1:-1}
 }
 
 // Integrate angular velocity, with a short ramp as the skis release,
@@ -132,10 +139,25 @@ export function airPose(j,t){
  const angle=j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
   airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration):0
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
- return {airborne,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ const pose={airborne,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,spin:airborne&&j.trick==='360'?angle*j.sign-pivot:0,
   flip:airborne&&j.trick==='backflip'?-angle:0}
+ if(j.rail&&airborne){
+  // Quarter turn on, weight both bindings, then unwind on the exit.
+  // The head stays down the rail as the legs rotate beneath the torso.
+  const balance=smooth(t,.02,j.enter-.04)*(1-smooth(t,j.leave,j.duration-.07))
+  const catchLoad=smooth(t,j.enter-.04,j.enter+.09)*(1-smooth(t,j.enter+.09,j.leave))
+  const release=smooth(t,j.leave-.13,j.leave)*(1-smooth(t,j.leave,j.leave+.16))
+  pose.grind=balance
+  pose.onRail=t>=j.enter&&t<=j.leave
+  pose.pivot=balance*j.sign*PI/2
+  pose.y=j.height(t)
+  pose.grade=lerp(lerp(j.grade,j.rail.grade,smooth(t,0,j.enter-.06)),j.landing,smooth(t,j.leave,j.duration))
+  pose.tuck=0
+  pose.compression=.12*balance+.09*catchLoad-.07*release-.105*extend-.055*reach
+ }
+ return pose
 }
 
 // Cross a genuine groomed boundary. The ungroomed snow must be lower

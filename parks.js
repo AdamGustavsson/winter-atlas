@@ -1,21 +1,20 @@
 import * as T from 'three'
-import {launch} from './airs.js'
 
 // Illustrative lines in resort survey coordinates. The distances on each
 // table are horizontal metres from lip to knuckle, not vertical drops.
 // The Col tow separates the learning line from the medium and large lines.
 const sites={
  balme:[6821,-14933,-.74,.673,[
-  ['Summit Park L',3,175,-58,211,14,[[54,11,1],[134,11,2]]],
-  ['Summit Park M',2,172,-31,245,13,[[46,5,1],[112,8,2],[182,8,3]]],
-  ['Summit Park S',1,45,24,226,10.5,[[43,3,0],[98,4,1],[153,5,2]]]
+  ['Summit Park L',3,109,-58,295,[[120,11],[200,11]],[49,164]],
+  ['Summit Park M',2,98,-31,335,[[120,5],[186,8],[256,8]],[45,206]],
+  ['Summit Park S',1,45,24,239,[[43,3],[98,4],[153,5]],[52,125]]
  ]],
  montets:[5050,-7820,.32,-.947,[
-  ['Grands Montets Snowpark',2,75,34,214,12,[[45,4,0],[104,5,1],[161,6,2]]]
+  ['Grands Montets Snowpark',2,75,34,237,[[45,4],[104,5],[161,6]],[29,65]]
  ]],
  houches:[-9160,1840,.992,.13,[
-  ['Bellevue Snowpark S',1,4,-56,196,10.5,[[44,3,0],[99,4,1],[151,5,2]]],
-  ['Bellevue Snowpark M',2,4,-34,171,13,[[49,5,1],[116,8,2]]]
+  ['Bellevue Snowpark S',1,4,-56,218,[[44,3],[99,4],[151,5]],[51,72]],
+  ['Bellevue Snowpark M',2,4,-34,195,[[49,5],[116,8]],[75]]
  ]]
 }
 const {sin,cos,atan2,abs,min,max,round}=Math
@@ -23,13 +22,13 @@ const smooth=x=>{const t=max(0,min(1,x));return t*t*(3-2*t)}
 export function parkLines(key){
  if(!sites[key])return []
  const [a,b,dx,dz,lines]=sites[key],yaw=atan2(dx,dz),X=sin(yaw),Z=cos(yaw)
- return lines.map(([name,level,start,side,length,speed,tables],i)=>{
+ return lines.map(([name,level,start,side,length,tables,features],i)=>{
   const x=a+X*start+Z*side,z=b+Z*start-X*side
   const at=(d,w=0)=>[x+X*d+Z*w,z+Z*d-X*w]
   const points=Array.from({length:Math.ceil(length/5)+1},(_,i)=>at(min(length,5*i)))
   return {name,id:name.toLowerCase().replaceAll(' ','-'),park:true,level,levels:new Set([level]),
    grade:['','Blue','Red','Black'][level],length,width:5,points,parts:[[-1-i,name,level,5,points]],
-   at,speed,yaw,tables}
+   at,yaw,tables,features}
  })
 }
 
@@ -37,9 +36,14 @@ export function parkLines(key){
 // rendered surface, free steering, shadows and the film on the same snow.
 export function shapeParks(data,lines,height){
  const {x,z,n,field}=data
- for(const {at,yaw,length,tables,level,id} of lines){
+ for(const {at,yaw,length,tables,level,id,features:rails} of lines){
   const [a,b]=at(0),X=sin(yaw),Z=cos(yaw)
   const features=tables.map(([d,size])=>[d,size,height(...at(d))+(size>=8?1.45:.65)])
+  // Groom a straight run-in and runout for standalone rails.
+  const decks=rails.filter(d=>tables.every(([lip])=>abs(d-lip)>35)).map(d=>{
+   const y=height(...at(d)),slope=(height(...at(d-9))-height(...at(d+19)))/28
+   return [d,y,slope]
+  })
   const [u,v]=at(length)
   for(let i=Math.floor((min(a,u)-x-12)/2);i<=(max(a,u)-x+12)/2;i++)
   for(let j=Math.floor((min(b,v)-z-12)/2);j<=(max(b,v)-z+12)/2;j++){
@@ -48,16 +52,21 @@ export function shapeParks(data,lines,height){
    const k=4*(j*n+i),base=(field[k]*256+field[k+1])*.1
    const blend=smooth((9-w)/5)*smooth(d/8)*smooth((length-d)/8)
    let h=base
+   for(const [start,y,slope] of decks){
+    const t=d-start
+    h+=(y-t*slope-h)*smooth((t+19)/10)*smooth((29-t)/10)*blend
+   }
    for(const [lip,size,top] of features){
     const t=d-lip
-    if(t< -26||t>size+27)continue
+    if(t< -31||t>size+27)continue
     const big=size>=8,slope=big?.32:level===1?.22:.29
-    const grade=size===11?-.105:big?-.05:level===1?.065:.02
+    const grade=size===11?-.09:big?-.06:level===1?.065:.02
     // Smooth in-run, short inclined takeoff, dipped deck and a
     // rounded landing crest that rolls down into the transition.
-    const lipDrop=big?0:.58
-    const rise=t<0?-grade*t:t<size?-(big?.95:.52)*Math.sin(Math.PI*t/size)-lipDrop*t/size:-lipDrop-slope*(t-size)
-    const weight=smooth((t+26)/18)*smooth((size+27-t)/16)
+    const lipDrop=big?.55:.58
+    const rise=t<0?-grade*t:t<size?-(big?.4:.52)*Math.sin(Math.PI*t/size)-lipDrop*t/size:-lipDrop-slope*(t-size)
+    const transition=size===6?23:18
+    const weight=smooth(1+(t+8)/transition)*smooth((size+27-t)/16)
     h+=(top+rise-h)*weight*blend
    }
    // Four low rollers on the runout of the small line.
@@ -69,25 +78,6 @@ export function shapeParks(data,lines,height){
  }
 }
 
-// Anchor each air to the crest on the sampled grid. A missed or
-// obstructed takeoff never gets a canned trick or a forced landing.
-export function parkJumps(run,snow,solid){
- const {at,speed,yaw,tables}=run,jumps=[]
- for(const [lip,size,seq] of tables){
-  let best,score=Infinity
-  for(let i=-6;i<=5;i++){
-   const d=lip+i*.2
-   const j=launch(...at(d),yaw,speed,snow,solid,seq)
-   if(!j||j.duration*speed<size+1)continue
-   const target=size>=8?1.25:size>=5?.98:.81
-   const error=abs(j.duration-target)+.02*abs(i)-(j.butter&&size<=5 ? .26 : 0)
-   if(error<score){score=error;best={...j,d,size}}
-  }
-  if(best)jumps.push(best)
- }
- return jumps
-}
-
 export function trickChapters(jumps){
  return jumps.map(j=>{
   const label=j.butter?'Nose butter 360':j.trick[0].toUpperCase()+j.trick.slice(1)
@@ -95,34 +85,19 @@ export function trickChapters(jumps){
  })
 }
 
-// A rolling start and a carved stop, with a constant approach speed
-// through the tables. Sample at the piste film's 10 Hz clock.
-export function parkFilm(run,h,solid){
- const {length,speed,at}=run
- const end=Math.ceil((length/speed+2)*10),coast=end/10-3
- const distance=t=>t<=2?speed*t*(.5+t/8):t<=coast?speed*(t-.5):
-  speed*(coast-.5)+(length-speed*(coast-.5))*(1-(1-(t-coast)/3)**2)
- const dist=Array.from({length:end+1},(_,i)=>distance(i/10))
- const jumps=parkJumps(run,h,solid)
- for(const j of jumps)j.time=j.d/speed+.5
- const pace=dist.map((d,i)=>10*((dist[i+1]??d)-d))
- const path=Array.from({length:length+1},(_,i)=>at(i))
- const X=path.map(p=>p[0]),Z=path.map(p=>p[1])
- return {dist,jumps,pace,skids:end-12,X,Z,px:X,pz:Z,speed:X.map(()=>speed)}
-}
-
 // Color-coded flags, dyed approach lines, and a box or rail alongside
 // the jump line. Keep hard features out of the landing corridor.
 export function parkFixtures(lines,height,add,edges){
- const p=new T.Vector3(),v=new T.Vector3(),q=new T.Quaternion(),forward=new T.Vector3(0,0,1)
- for(const {level,tables,at,yaw} of lines){
+ const p=new T.Vector3(),v=new T.Vector3(),q=new T.Quaternion(),tilt=new T.Euler()
+ edges.rails=[]
+ for(const {level,tables,features,at,yaw} of lines){
   const color=[0,0x0981e5,0xe53036,0x162336][level]
   function bar(d,e,w,y,width,thick,c){
    const [x,z]=at(d,w),[a,b]=at(e,w)
    p.set(x,height(x,z)+y,z);v.set(a,height(a,b)+y,b).sub(p)
    const size=v.length()
    p.addScaledVector(v,.5)
-   add('block',p.x,p.y,p.z,q.setFromUnitVectors(forward,v.normalize()),600,width,thick,size,c)
+   add('block',p.x,p.y,p.z,q.setFromEuler(tilt.set(-Math.asin(v.y/size),yaw,0,'YXZ')),600,width,thick,size,c)
   }
   for(const [d,size] of tables){
    for(const side of [-1,1]){
@@ -135,15 +110,21 @@ export function parkFixtures(lines,height,add,edges){
     for(let i=-6;i<size+4;i++)bar(d+i,d+i+1,side*3,.04,.12,.04,0x319dd1)
    }
   }
-  const length=level===1?2.5:level===2?6:4,side=level===3?-1:1
-  for(const d of [22,tables[0][0]+31]){
-   const w=side*4.8,rail=level===3
+  const length=level===1?6:8,side=level===3?-1:1
+  for(const d of features){
+   const w=side*3.6,rail=level===3
+   const [a,b]=at(d,w),grade=(height(a,b)-height(...at(d+length,w)))/length
+   const feature={x:a,z:b,y:height(a,b)+(rail?.73:.49)+.0275*Math.hypot(1,grade),grade,yaw,length,isRail:rail}
+   edges.rails.push(feature)
    bar(d,d+length,w,rail?.65:.23,rail?.12:.67,rail?.14:.47,color)
    bar(d,d+length,w,rail?.73:.49,rail?.13:.71,.055,0x182b3d)
    for(let i=0;i<=length;i+=.5){
     const [x,z]=at(d+i,w)
-    edges.poles.push({x,z})
-    if(rail&&i%2===0)add('block',x,height(x,z)+.3,z,yaw,420,.1,.7,.1,color)
+    edges.poles.push({x,z,feature})
+    if(rail&&i%2===0){
+     const bottom=height(x,z)-.1,top=feature.y-grade*i-.06
+     if(top>bottom)add('block',x,(bottom+top)/2,z,yaw,420,.1,top-bottom,.1,color)
+    }
    }
   }
  }

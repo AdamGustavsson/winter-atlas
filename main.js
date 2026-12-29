@@ -1965,7 +1965,7 @@ $('#centerLook').onclick=centerLook
 $('#freeToggle').onclick=()=>{
  if(manual)return leaveRun()
  if(!anchor)return
- manual={advance:freeRun(anchor,height,resorts.skiSolid,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane),playing,rate,elapsed:0}
+ manual={advance:freeRun(anchor,height,resorts.skiSolid,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails),playing,rate,elapsed:0}
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }

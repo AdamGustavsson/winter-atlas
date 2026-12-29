@@ -1,4 +1,4 @@
-import {parkFilm,trickChapters} from './parks.js'
+import {trickChapters} from './parks.js'
 import {trailAirs,trailPose} from './trailAirs.js'
 // Named pistes often consist of several mapped ways. Keep disjoint branches
 // separate in the drawing, but give each name one search result and camera.
@@ -254,17 +254,19 @@ export function margins(runs){
  return {poles,guns,nets}
 }
 // The same height query as for trees and houses, with the piste edges added.
-export function fenced(above,{poles,guns,nets},h){
+export function fenced(above,{poles,guns,nets,rails=[]},h){
  const cells=new Map(),key=(x,z)=>Math.floor(x/30)*4096+Math.floor(z/30)
- const add=(x,z,r,tall)=>{const j=key(x,z);if(!cells.has(j))cells.set(j,[]);cells.get(j).push([x,z,r,h(x,z)+tall])}
- for(const {x,z} of poles)add(x,z,.2,2.1)
+ const add=(x,z,r,tall,feature)=>{const j=key(x,z);if(!cells.has(j))cells.set(j,[]);cells.get(j).push([x,z,r,h(x,z)+tall,feature])}
+ for(const {x,z,feature} of poles)add(x,z,feature?.4:.2,feature?1:2.1,feature)
  for(const {x,z} of guns)add(x,z,1.1,2.9)
  for(const {posts} of nets)for(let i=1;i<posts.length;i++)for(let k=i>1?1:0;k<=4;k++)add(lerp(posts[i-1][0],posts[i][0],k/4),lerp(posts[i-1][1],posts[i][1],k/4),.5,1.7)
- return (x,z,r)=>{
+ const query=(x,z,r,ignore)=>{
   let top=above(x,z,r)
-  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const [u,v,s,y] of cells.get(key(x+30*a,z+30*b))||[])if(y>top&&Math.hypot(u-x,v-z)<r+s)top=y
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const [u,v,s,y,feature] of cells.get(key(x+30*a,z+30*b))||[])if(y>top&&(!ignore||feature!==ignore)&&Math.hypot(u-x,v-z)<r+s)top=y
   return top
  }
+ query.rails=rails
+ return query
 }
 // Ground that the lift stations take up: x, z and radius at both ends of a lift.
 export const terminals=paths=>paths.filter(l=>!l.belt).flatMap(l=>[0,-1].map(k=>[l.pts.at(k)[0],l.pts.at(k)[2],l.tri?34:l.big?30:l.gondola?25:l.seat?16:l.rail?8:5,l.pts.at(k)[1]<=l.pts.at(-1-k)[1]]))
@@ -371,7 +373,7 @@ function pisteLine(run,h,above,stations){
   return [X.map((x,i)=>x+ox[i]),Z.map((z,i)=>z+oz[i])]
  }
  ;[X,Z]=pass(X,Z,1.9)
- const ground=ease(X.map((x,i)=>h(x,Z[i])),8)
+ const bed=X.map((x,i)=>h(x,Z[i])),ground=ease(bed,8)
  const grade=ease(ground.map((_,i)=>{const a=Math.max(0,i-9),b=Math.min(n-1,i+9);return (ground[a]-ground[b])/(b-a)}),12)
  // Few, long, sweeping turns that use the width of the piste, straight on
  // flat paths and narrower wherever a tree, tower or house stands beside the track.
@@ -405,7 +407,16 @@ function pisteLine(run,h,above,stations){
   const a=Math.max(0,i-9),b=Math.min(n-1,i+9),u=Math.atan2(X[i]-X[a],Z[i]-Z[a]),v=Math.atan2(X[b]-X[i],Z[b]-Z[i])
   return i===a||i===b?0:Math.abs(Math.atan2(Math.sin(v-u),Math.cos(v-u)))/9
  })
- const speed=ease(grade.map((g,i)=>Math.min(clamp(9+52*g,i>n-90?11.5:8,28),Math.max(i>n-45?8:5.5,Math.sqrt(8.5/Math.max(.004,Math.max(...bend.slice(Math.max(0,i-12),i+30))))))),20).map((v,i)=>Math.min(v,1.2+Math.sqrt(6*i),i>n-45?14:99))
+ // Check speed before compressions as well as bends. Average the
+ // change in pitch over ten metres to ignore individual snow ripples.
+ const compression=bed.map((y,i)=>i<5||i+5>=n?0:Math.max(0,(bed[i-5]+bed[i+5]-2*y)/25))
+ const speed=ease(grade.map((g,i)=>{
+  const a=Math.max(0,i-12),b=i+30
+  const corner=Math.max(.004,...bend.slice(a,b))
+  const hollow=Math.max(.004,...compression.slice(a,b))
+  return Math.min(clamp(9+52*g,i>n-90?11.5:8,28),
+   Math.max(i>n-45?8:5.5,Math.sqrt(8.5/corner)),Math.sqrt(12/hollow))
+ }),30).map((v,i)=>Math.min(v,1.2+Math.sqrt(6*i),i>n-45?14:99))
  // The last metres are one hard stop turn, at more than half a g.
  const brake=s=>Math.max(.5,Math.sqrt(12*Math.max(0,n-2-s)))
  // Smoothing draws the points of a hairpin together, so count real metres.
@@ -423,7 +434,7 @@ function pisteLine(run,h,above,stations){
 // Camera frames, ten a second: eye, target, roll, and the skier's place,
 // heading, lean, tuck and how hard the skis skid in the stop turn.
 export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees}={}){
- const line=run.park?parkFilm(run,h,above):pisteLine(run,h,above,stations)
+ const line=pisteLine(run,h,above,stations)
  const {dist,pace,skids,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
  const at=(a,s)=>{const i=clamp(s,0,n-1.001),k=i|0;return lerp(a[k],a[k+1],i-k)}
  // Then a moment to stand while the snow settles.
@@ -431,9 +442,9 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  const N=dist.length,get=(a,off=0)=>dist.map(s=>at(a,s+off))
  let sx=ease(get(px),2),sz=ease(get(pz),2)
  // Leave room for branches beyond the mapped trunks and for stations.
- const blocked=(x,z,r)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
-  Infinity:Math.max(above(x,z,r),trees?.(x,z,3.8)??-Infinity)
- const jumps=line.jumps??(lane?trailAirs(sx,sz,skids,snow,blocked,lane):[])
+ const blocked=(x,z,r,ignore)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
+  Infinity:Math.max(above(x,z,r,ignore),trees?.(x,z,3.8)??-Infinity)
+ const jumps=lane?trailAirs(sx,sz,skids,snow,blocked,lane,Math.random,above.rails):[]
  const air=t=>trailPose(jumps,t)
  const poses=jumps.length?sx.map((_,i)=>air(i/10)):[]
  const traffic=overtake(sx,sz,crowd,now,(x,z)=>above(x,z,1.1)>h(x,z)+1)

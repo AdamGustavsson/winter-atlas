@@ -706,11 +706,11 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
  $('closeArea').onclick=()=>{clear();focus(null,'');draw()}
  list.onchange=()=>selected.parts?selectPiste(list.value):selectLift(+list.value)
  show.onclick=()=>overlay(!highlight)
- function skiSolid(x,z,r){
+ function skiSolid(x,z,r,ignore){
   const area=sectors.find(s=>s.data&&inside(s,x,z)>4)
   if(!area)return -Infinity
   area.fenced??=fenced(area.above,area.scene.edges,(a,b)=>localHeight(area,a,b))
-  return area.fenced(x,z,r)
+  return area.fenced(x,z,r,ignore)
  }
- return {sectors,height,lane,solid,skiSolid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
+ return {get rails(){return sectors.flatMap(s=>s.scene?.edges.rails??[])},sectors,height,lane,solid,skiSolid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
 }

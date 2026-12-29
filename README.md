@@ -272,12 +272,14 @@ To rebuild, run `python tools/argentiere.py` for the five half-metre IGN sheets,
 
 Open **Pistes → Snowparks** to follow a rider. The chapter menu jumps to the approach for each trick. Press **1×** once on a park run to watch at half speed. Use **V** to switch cameras. The six lines also appear in the piste picker and atlas search.
 
-- **Summit Park** at Balme has small, medium and large lines beside the Col surface lift. Try `#balme-follow-summit-park-m` for a nose butter 360, a backflip with a crossed-ski grab and a 360 with a grab. The [resort's Summit Park description](https://domaineschamonix.montblancnaturalresort.com/en/page/snowpark) gives the three grades, two 11 m tables, two 8 m tables, shorter jumps and a four-roller finish. Table sizes describe horizontal distances.
+- **Summit Park** at Balme has small, medium and large lines beside the Col surface lift. Try `#balme-follow-summit-park-l` for the rail line or `#balme-follow-summit-park-m` for a mix of jumps and boxes. The [resort's Summit Park description](https://domaineschamonix.montblancnaturalresort.com/en/page/snowpark) gives the three grades, two 11 m tables, two 8 m tables, shorter jumps and a four-roller finish. Table sizes describe horizontal distances.
 - **Grands Montets Snowpark** near the Marmottons sector and **Bellevue Snowpark** in Les Houches have shorter lines. Their general locations and styles follow the [Chamonix snowpark guide](https://www.seechamonix.com/ski-area/about-snowparks-in-chamonix-40110). Try `#montets-follow-grands-montets-snowpark` and `#houches-follow-bellevue-snowpark-m`.
 
-The park footprints, shaped snow, obstacles and skier lines are illustrative. Seasonal layouts and opening status can change. The viewer shapes the loaded terrain grid so the camera, rider and visible jumps share a surface. Boxes and rails are scenery outside the jump line. The skier does not perform rail slides.
+The park footprints, shaped snow, obstacles and skier lines are illustrative. Seasonal layouts and opening status can change. The viewer shapes the loaded terrain grid so the camera, rider and visible jumps share a surface.
 
-On ordinary pistes the guided skier looks for crests at horizontal speeds of at least 12 m/s. A jump requires space to straighten the skis, land on the groomed run and rejoin the original turns. Watch Solonges around 28 and 50 seconds in `#balme-follow-1481150077`.
+Park runs and ordinary pistes share the same turns, speed planning, jump search and stop turn. The rider reads the snow ahead, including changes in pitch, and looks for crests at horizontal speeds of at least 12 m/s. A jump requires space to straighten the skis, land on the groomed run and rejoin the original turns. The planner compares linked jumps and grinds, including the time to recover between them. Riders can skip features and favor a different trick on the next jump when it fits. Each new run can choose different tricks within the available airtime, clearance and speed. Seeking and switching cameras preserve those decisions. The chapters describe the resulting ride.
+
+For a rail grind or box slide the skier needs an aligned approach at 8–21 m/s, space to turn both skis across the deck, at least 0.28 s of contact and a clear exit. The rider pops on, bends at the knees to settle onto the sloping surface, balances with open arms and unwinds on the way out. In Free skiing, aim along the centre of the feature and release the turn to let the rider line up.
 
 ## Free skiing and first-person camera
 
@@ -285,7 +287,7 @@ Start with **Ski 3rd person** or **Ski 1st person** on a tour or piste. Use the 
 
 Choose **Free skiing** to leave the line at the current position. The skier starts from rest and faces downhill if the tour was climbing. Use A/D to turn, W to push and S or Space to brake. Arrow keys and the on-screen buttons work too. **Back to route** or Escape restores the original position, playback speed and pause state. Free skiing is unavailable during the abseil and hut blackout.
 
-On open, non-glacier off-piste descents, the three riders look for nearby rolls and drops. Try [Pente de l’Hôtel](https://mont-blanc-winter-atlas.pages.dev/#follow-pente-de-l-hotel) in third person. In **Free skiing**, glide straight at speed to line up a nearby lip. Turning or braking cancels the approach. Once airborne the skier holds the line until touchdown. First person follows the rotation unless the device requests reduced motion.
+On open, non-glacier off-piste descents, the three riders look for nearby rolls and drops. Try [Pente de l’Hôtel](https://mont-blanc-winter-atlas.pages.dev/#follow-pente-de-l-hotel) in third person. In **Free skiing**, glide straight at speed to line up a nearby lip. Holding a turn disables automatic steering. The rider can still pop over a lip on the curved path and checks the actual heading and speed at takeoff. Braking cancels the setup. Once airborne the skier holds the line until touchdown. First person follows the rotation unless the device requests reduced motion.
 
 The simulation samples the snow along the flight and checks the landing and runout. Both the vertical drop from the lip and the sampled gap below the flight path are limited to 10 m. Watch the knees load and extend on the lip, then flex more deeply on harder landings.
 
@@ -293,7 +295,7 @@ Tricks depend on horizontal speed at takeoff, airtime and clearance. The simulat
 
 For a combination the rider needs at least 1.08 s aloft, more than 1.25 m of clearance and 12 m/s for a 360 or 13 m/s for a backflip. The skier reaches across after the pop, holds the grab through the half turn and releases at least 0.29 s before touchdown. On a smooth approach the rider can start a 360 with a nose butter. The tips stay on the snow as the tails lift. That initial pivot counts toward the full turn.
 
-On shallow groomed traverses, the followed rider can pop off a low bank, carve alongside the trail and jump back up onto it. Try La Louve in Balme around 16–20 seconds. Guided playback checks both jumps and the connecting turn before leaving the piste. In **Free skiing**, the rider looks for a return after landing. The available line and speed determine whether the return works. Turning or braking takes priority.
+On shallow groomed traverses, the followed rider can pop off a low bank, carve alongside the trail and jump back up onto it. Try La Louve in Balme at `#balme-follow-1220285513` around 24–27 seconds. Guided playback checks both jumps and the connecting turn before leaving the piste. In **Free skiing**, the rider looks for a return after landing. The available line and speed determine whether the return works. Turning or braking takes priority.
 
 Run `node tools/check-airs.mjs` for the flight, grab, rotation, impact and bank checks and `node tools/check-brevent.mjs` to check ski clearance on the two Le Brévent routes. Run `node tools/check-freeride.mjs` to check movement, steering, braking and obstacle handling and `node tools/check-ski.mjs` for piste playback in both cameras. The terrain and collision model are illustrative.
 

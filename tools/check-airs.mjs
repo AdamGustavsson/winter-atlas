@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {launch,airPose} from '../airs.js'
 import {trailAirs} from '../trailAirs.js'
+import {grind} from '../grinds.js'
+import {fenced} from '../pistes.js'
 import {freeRun} from '../freeride.js'
 import {skier} from '../skier.js'
 import {landscape} from '../acoustics.js'
@@ -73,6 +75,32 @@ for(const fps of [30,60,120]){
   last=r
  }
  assert(veto&&count>fps&&landed&&!last.air)
+}
+
+// A held turn can still reach a broad lip. No steering correction on
+// approach, no sideways drift from input in flight, and braking vetoes it.
+for(const fps of [30,60,120])for(const side of [-1,1]){
+ const snow=(x,z)=>2000-.32*z-1.6*Math.min(1,Math.max(0,(z-80)/4))
+ const start={x:0,z:0,yaw:0}
+ const ski=freeRun(start,snow),brake=freeRun(start,snow)
+ const blocked=freeRun(start,snow,(x,z)=>z>82?3000:-Infinity)
+ let turn=false,load=false,takeoff,landed=false
+ for(let i=0;i<14*fps&&!landed;i++){
+  const keys={left:turn&&side>0,right:turn&&side<0}
+  const r=ski(1/fps,keys).rider
+  const b=brake(1/fps,{...keys,brake:load}).rider
+  const c=blocked(1/fps,keys).rider
+  assert(!b.air?.airborne&&!c.air?.airborne)
+  if(turn&&!takeoff)assert(Math.hypot(c.x-r.x,c.z-r.z)<.02,'Steering assist moved the skier')
+  turn||=r.z>67
+  load||=turn&&r.air?.load>.8
+  if(r.air?.airborne){
+   takeoff??=r
+   assert.equal(r.yaw,takeoff.yaw)
+   assert(['360','backflip'].includes(r.air.trick))
+  }else if(takeoff)landed=true
+ }
+ assert(load&&landed&&takeoff.x*side>4&&takeoff.yaw*side>.7)
 }
 
 const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
@@ -201,14 +229,30 @@ for(const seq of [1,3]){
 }
 
 // A crest on a groomed straight needs enough speed and a clear landing.
-const roller=(speed,snow,solid=open)=>{
+const roller=(speed,snow,solid=open,random)=>{
  const xs=Array(260).fill(0),zs=xs.map((_,i)=>(i-100)*speed/10)
- return trailAirs(xs,zs,250,snow,solid,()=>1)
+ return trailAirs(xs,zs,250,snow,solid,()=>1,random)
 }
 assert.equal(roller(11,roll(1)).length,0)
 assert.equal(roller(14,roll(0)).length,0)
 assert.equal(roller(14,roll(1)).length,1)
 assert.equal(roller(14,roll(1),(x,z)=>Math.abs(z-6)<1?3000:-Infinity).length,0)
+
+// Preferences change the choice of trick, never the chosen line.
+const variants=[0,.25].map(v=>roller(14,roll(2.4),open,()=>v)[0])
+assert.deepEqual(variants.map(j=>j.trick),['backflip','360'])
+for(const key of ['time','x','z','yaw','speed','duration','impact'])assert.equal(variants[0][key],variants[1][key])
+
+// Identical rider preferences can still yield different moves when
+// two lips offer both rotations, with enough space to recover between.
+{
+ const xs=Array(260).fill(0),zs=xs.map((_,i)=>(i-100)*1.4)
+ const snow=(x,z)=>roll(2.4)(x,z)-2.4*Math.min(1,Math.max(0,(z-70)/4))
+ const pair=trailAirs(xs,zs,250,snow,open,()=>1,()=>0)
+ assert.equal(pair.length,2)
+ assert.notEqual(pair[0].trick,pair[1].trick)
+ assert(pair.every(j=>j.withGrab))
+}
 
 // A shelf above ungroomed snow. One launch goes down and away,
 // the other comes back up. A wall under the bank cancels the pair.
@@ -233,3 +277,47 @@ for(let i=0;i<60*14;i++){
  if(air?.airborne)edges.add(air.edge)
 }
 assert.deepEqual([...edges],['off','on'])
+
+// Test both directions of the quarter turn on a sloping deck. Only
+// the chosen rail can be crossed, and the skis meet it at the bindings.
+for(const rail of [false,true]){
+ const floor=(x,z)=>2000-.23*z
+ const feature={x:0,z:68,y:floor(0,68)+(rail?.75:.52),yaw:0,length:8,isRail:rail,grade:.23}
+ const poles=Array.from({length:17},(_,i)=>({x:0,z:68+i*.5,feature}))
+ const edges={poles,guns:[],nets:[],rails:[feature]}
+ const solid=fenced(open,edges,floor)
+ assert(solid(0,70,.5)>floor(0,70)+.45)
+ assert(!grind(feature,7.99,floor,solid,1))
+ assert(!grind(feature,12,floor,fenced(open,{...edges,poles:[...poles,{x:0,z:72}]},floor),1))
+ assert(!grind(feature,12,floor,(x,z)=>z>80?3000:-Infinity,1))
+ for(const sign of [-1,1]){
+  const j=grind(feature,12,floor,solid,sign)
+  assert(j&&j.enter>.3&&j.leave-j.enter>.28)
+  const figure=skier({scene:new T.Scene(),u,extra:{},air:'',snow:floor})
+  for(const t of [j.enter,(j.enter+j.leave)/2,j.leave]){
+   const pose=airPose(j,t),z=j.z+j.speed*t
+   assert(pose.onRail&&pose.pivot===sign*Math.PI/2)
+   figure.update({x:0,z,yaw:0,gaze:0,lean:0,skid:0,speed:j.speed,tuck:0,air:pose},eye,1,t)
+   figure.group.updateMatrixWorld(true)
+   for(const k of [-1,1]){
+    const ski=figure.parts['skiPlank'+k].matrixWorld
+    const base=new T.Vector3().setFromMatrixPosition(ski)
+    assert(Math.abs(base.y-(feature.y-.23*(base.z-68)))<.01)
+    assert(Math.abs(new T.Vector3(0,0,1).transformDirection(ski).x)>.99)
+   }
+  }
+  assert(airPose(j,j.duration-.05).pivot===0)
+  assert(airPose(j,j.duration+.12).sink>.4)
+ }
+ for(const x of [0,.5,1.3]){
+  const ski=freeRun({x,z:0,yaw:0},floor,solid)
+  let contact=false,landed=false
+  for(let i=0;i<60*15;i++){
+   const r=ski(1/60,{}).rider
+   if(r.air?.onRail){contact=true;assert(Math.abs(r.x)<.001)}
+   if(contact&&r.air?.sink>.4)landed=true
+  }
+  assert.equal(contact,x<1,'rail '+rail+' offset '+x)
+  assert.equal(landed,contact)
+ }
+}
