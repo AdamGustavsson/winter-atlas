@@ -30,6 +30,17 @@ On iPhone, iPad and Android, expand **Save as an app** in Settings or on the wel
 
 For a local regression check with Chrome and Playwright installed, serve the site as above and run `node tools/check-mobile.cjs 8000`. It simulates mobile user agents, exercises copying and selection, checks the network requests and opens Midi Z in WebGL. Use real devices to verify native menus and installation.
 
+### Analytics
+
+The public hostname loads a direct Google tag in the viewer only. The Instagram preview, local builds, branch previews, Global Privacy Control and Do Not Track skip the tag. The GA4 stream has enhanced measurement off. Consent Mode keeps analytics and advertising storage denied and uses a fixed page address with no referrer. The tag still contacts Google and can send browser and device details. The viewer's About panel includes a privacy note. Reassess consent requirements and the notice before release. [Google's modeling thresholds](https://support.google.com/analytics/answer/11161109) can leave reports incomplete or empty with all storage denied.
+
+To check the current Google library without sending test events, download the public script and run the optional Playwright check with Chrome installed. The test serves a simulated production origin and intercepts all collection requests locally.
+
+```sh
+curl -fsS 'https://www.googletagmanager.com/gtag/js?id=G-2CK6L19TV6' -o /tmp/winter-atlas-gtag.js
+node tools/check-analytics.cjs /tmp/winter-atlas-gtag.js
+```
+
 ## Build and test
 
 Use Node.js 22 or newer and npm. The lockfile pins Three.js 0.171.0 and esbuild 0.28.2.
