@@ -47,11 +47,38 @@ test('one independent server page_view per navigation, no visitor data', async t
   assert.deepEqual(payload, {
    consent:{ad_user_data:'DENIED',ad_personalization:'DENIED'},
    events:[{name:'page_view',params:{
-    page_title:'Mont Blanc · Winter Atlas',page_location:home,session_id,engagement_time_msec:1
+    page_title:'Mont Blanc · Winter Atlas',page_location:home,session_id,engagement_time_msec:1,
+    atlas_source:'other',atlas_medium:'referral',atlas_campaign:'none'
    }}]
   })
  }
  assert.equal(clients.size, 2)
+})
+
+test('only approved source, medium and campaign labels leave the server', async t => {
+ const post = t.mock.method(globalThis,'fetch',async () => new Response())
+ for (const [query, referer, source, medium, campaign='none'] of [
+  ['', '', 'direct_or_unknown','none'],
+  ['', home+'?utm_source=private', 'direct_or_unknown','none'],
+  ['', 'no URL', 'direct_or_unknown','none'],
+  ['', 'https://l.instagram.com/private', 'instagram','social'],
+  ['', 'https://www.google.se/search?q=private', 'google','organic'],
+  ['', 'https://instagram.com.private/', 'other','referral'],
+  ['', 'https://fakeinstagram.com/', 'other','referral'],
+  ['?ig=reel', '', 'instagram','social','winter_atlas_reel'],
+  ['?utm_source=instagram', '', 'instagram','social'],
+  ['?utm_source=&utm_source=instagram', '', 'instagram','social'],
+  ['?utm_source=Instagram&utm_medium=social&utm_campaign=winter_atlas', 'https://reddit.com/', 'instagram','social','winter_atlas'],
+  ['?utm_source=facebook&utm_medium=paid_social', '', 'facebook','paid_social'],
+  ['?utm_source=private&utm_campaign=private&utm_medium=private', 'https://linkedin.com/private', 'linkedin','social'],
+  ['?utm_source=__proto__&fbclid=private', '', 'direct_or_unknown','none']
+ ]) {
+  await view({url:home+query,extra:{referer}})
+  const [,init] = post.mock.calls.at(-1).arguments
+  assert.doesNotMatch(init.body, /private|utm_|fbclid|instagram\.com|linkedin\.com/)
+  const p = JSON.parse(init.body).events[0].params
+  assert.deepEqual([p.atlas_source,p.atlas_medium,p.atlas_campaign],[source,medium,campaign])
+ }
 })
 
 test('no events for previews, assets, non-navigation, opt-outs or errors', async t => {

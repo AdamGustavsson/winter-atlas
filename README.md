@@ -24,7 +24,7 @@ Freeride uses a synthetic clear winter afternoon. The moving air depends on slop
 
 ### Mobile browsers
 
-The Instagram in-app browser gets a small still of the Chamonix valley, a button to copy the complete URL and a selectable address if clipboard access fails. Only the Instagram user-agent token selects this page. Opening the link in a regular browser loads the original view, including its query and fragment. Keep the 3D script out of static script and preload tags to prevent speculative downloads.
+The Instagram in-app browser gets a small still of the Chamonix valley, a button to copy the complete URL with an Instagram source label and a selectable address if clipboard access fails. Only the Instagram user-agent token selects this page. Opening the link in a regular browser loads the original view, including its query and fragment. Keep the 3D script out of static script and preload tags to prevent speculative downloads.
 
 On iPhone, iPad and Android, expand **Save as an app** in Settings or on the welcome page for home-screen instructions. This guide and the welcome page support Swedish, English and French. The viewer itself retains its English and French controls. The app icon opens the atlas overview and requires a connection. There is no offline terrain cache.
 
@@ -34,7 +34,11 @@ For a local regression check with Chrome and Playwright installed, serve the sit
 
 The [root Pages Function](functions/index.js) reports a GA4 `page_view` for each successful top-level document navigation on the production hostname, including cache revalidation. It skips Instagram, prefetches, known bots, Do Not Track and Global Privacy Control. Browsers without Fetch Metadata headers are omitted. Each reload can count again. In-page changes such as moving the camera or changing the URL fragment do not count.
 
-There is no browser analytics tag, tracking cookie or stored visitor ID. Cloudflare sends a fixed title and URL, fresh random client ID, event time as session ID and a minimal 1 ms engagement parameter to the [GA4 Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4) EU endpoint. Advertising consent fields are denied. Use **Views** or the **page_view** event count. Users, sessions, location, attribution and engagement are not meaningful in this setup.
+There is no browser analytics tag, tracking cookie or stored visitor ID. Cloudflare sends a fixed title and URL, fresh random client ID, event time as session ID and a minimal 1 ms engagement parameter to the [GA4 Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4) EU endpoint. Advertising consent fields are denied. Use **Views** or the **page_view** event count. Users, sessions, location, session attribution and engagement are not meaningful in this setup.
+
+Use **Views** with the event-scoped dimensions **Atlas trafikkälla** (`atlas_source`), **Atlas medium** (`atlas_medium`) and **Atlas kampanj** (`atlas_campaign`). They describe each landing link. A forwarded or reloaded link can keep its original label. Untagged visits with no external referrer appear as `direct_or_unknown`. Unrecognized external sites are grouped as `other`.
+
+The Instagram copy button and manual fallback add `utm_source=instagram` to an untagged link before the view fragment. Existing sources take precedence. For a Reel caption or direct browser opens, use [the short Reel link](https://mont-blanc-winter-atlas.pages.dev/?ig=reel). This selects Instagram, social and `winter_atlas_reel`. The server also recognizes the campaign `winter_atlas` via standard UTM parameters. Only values on the allowlists in [the page function](functions/index.js) are sent. Unknown parameter values, click IDs, referring domains and full URLs are never forwarded.
 
 Keep `GA4_API_SECRET` in the Cloudflare Pages production environment as an encrypted secret. To rotate it, create a secret on the same web stream, update the binding, redeploy, verify in Realtime and retire the previous secret. Missing credentials disable reporting. Delivery runs in the background. Run `node --test tools/check-pageviews.mjs` to check the payload and exclusions without contacting Google.
 

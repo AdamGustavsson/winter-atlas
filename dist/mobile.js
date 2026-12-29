@@ -114,16 +114,29 @@
  }
  window.addEventListener('hashchange', reset)
  window.addEventListener('pageshow', reset)
+ function instagramLink(href) {
+  const params = new URL(href).searchParams
+  if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' ||
+      params.getAll('utm_source').some(value => value.trim()) || params.get('ig') === 'reel') return href
+  // Append before the fragment without re-encoding any existing parameters.
+  const index = href.indexOf('#')
+  const base = index < 0 ? href : href.slice(0, index)
+  const fragment = href.slice(base.length)
+  const query = base.indexOf('?')
+  let separator = '?'
+  if (query >= 0) separator = base.endsWith('&') || query === base.length - 1 ? '' : '&'
+  return base + separator + 'utm_source=instagram' + fragment
+ }
  button.addEventListener('click', async () => {
   reset()
   const url = location.href
   try {
-   await navigator.clipboard.writeText(url)
+   await navigator.clipboard.writeText(instagramLink(url))
    if (location.href !== url) return
    status.textContent = t.copied
    button.classList.add('copied')
   } catch {
-   address.value = location.href
+   address.value = instagramLink(location.href)
    manual.hidden = false
    address.focus()
    address.select()
