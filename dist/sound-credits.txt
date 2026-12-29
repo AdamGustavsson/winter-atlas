@@ -37,3 +37,36 @@ Route Blanche
 The petrol car and diesel truck engine effects were generated with OpenAI
 Sound. The edited mono loops are filtered, levelled and crossfaded by the
 player. Tyre noise and tunnel reflections are synthesized in the atlas.
+
+Avalanche rescue
+The shovel effects were generated with OpenAI Sound. Six mono excerpts
+cover blade contact, scraping and displaced snow. The player varies their
+levels, pitch and stereo positions with each rescuer's shovel strokes.
+
+The skier's first breath was generated with OpenAI Sound. The trimmed
+mono recording brings the intake forward over the softer exhale.
+
+The stereo effects in rescue.mp3 combine avalanche, heartbeat and
+equipment sounds generated with OpenAI Sound with edited excerpts of
+the atlas snow, ice, boot and shovel effects. They are timed to the film.
+
+Glacier Rescue
+All three Freesound recordings below are CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+“Various Vehicle Door Sounds” by Robo9418
+https://freesound.org/people/Robo9418/sounds/873238/
+Sprinter sliding track and separate interior and exterior closing sounds
+edited, filtered and layered for slide.mp3 and door.mp3.
+
+“Sound_Take off Rescue Helicopter EC 145.wav” by ice91prinzeugen
+https://freesound.org/people/ice91prinzeugen/sounds/201844/
+“Helicopter hovering over Yukon River” by SoundsLikeYukon
+https://freesound.org/people/SoundsLikeYukon/sounds/824994/
+Filtered EC145 takeoff, retimed hover bass and stereo wind mixed for rotor.mp3.
+
+The snow collapse, climbing hardware, rope friction, winch motor,
+relay and skier breathing were generated with OpenAI Sound. Edited,
+filtered and levelled for kit.mp3, winch.mp3 and collapse.mp3. The collapse
+also uses the atlas ice effect and staggered reflections from the sides
+of the crevasse.

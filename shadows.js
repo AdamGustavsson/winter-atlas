@@ -5,19 +5,13 @@ import * as T from 'three'
 // every rendered frame. The main camera still sees the normal layer 0.
 export const movingShadowLayer=2
 const movingScale=.625
-export const localLight=`
+export const shadowVisibility=`
 uniform highp sampler2D detailDepth,movingDepth;
 uniform mat4 lightVP;
 uniform float localAmount;
 uniform bool shadowView,hasMovingShadow;
 uniform vec2 localDrift;
 const float movingScale=${movingScale};
-vec4 encodeDepth(){
- // Store 16 bits in three multiples of four. With transparent black
- // behind the caster, a four-sample edge resolves to an exact sum.
- float d=floor(gl_FragCoord.z*65535.+.5);
- return vec4(vec3(floor(d/1024.),mod(floor(d/16.),64.),mod(d,16.))*(4./255.),1.);
-}
 float unpackShadow(vec3 rgb){
  return dot(rgb,vec3(1024.,16.,1.)*(255./(4.*65535.)));
 }
@@ -68,6 +62,16 @@ float occlusion(vec3 p,float outside){
  return mix(outside,light,w);
 }
 float occlusion(vec3 p){return occlusion(p,1.);}`
+
+// Only fragments writing the shadow map have gl_FragCoord.
+export const localLight=shadowVisibility+`
+vec4 encodeDepth(){
+ // Store 16 bits in three multiples of four. With transparent black
+ // behind the caster, a four-sample edge resolves to an exact sum.
+ float d=floor(gl_FragCoord.z*65535.+.5);
+ return vec4(vec3(floor(d/1024.),mod(floor(d/16.),64.),mod(d,16.))*(4./255.),1.);
+}
+`
 
 export function sunlight(renderer,scene,camera,uniforms,N=1536){
  const span=232

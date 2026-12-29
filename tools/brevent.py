@@ -11,6 +11,7 @@ from scipy.sparse.csgraph import dijkstra
 from PIL import Image, ImageDraw
 from pyproj import Transformer
 from ski_fetch import cache
+from couloir import ensa_normals
 
 dist=Path(__file__).resolve().parents[1]/'dist'
 tiles=[('ensa',-2912,-4380),('traverse',-3008,-5360),('hotel',-2440,-6324)]
@@ -41,6 +42,9 @@ def relief(ground,x0,z0,protected,tiles=tiles):
         ground[area]+=blend*(h[::2,::2]-ground[area])
         # Filter the normals independently of the triangular mesh. The third
         # channel distinguishes sheltered gullies from exposed convex spurs.
+        if name=='ensa':
+            ensa_normals(raw,h,dist/'ensaN.jpg')
+            continue
         dz,dx=np.gradient(nd.gaussian_filter(h,.68))
         r=127/np.sqrt(1+dx*dx+dz*dz)
         shelter=(nd.gaussian_filter(h,7)-h).clip(-4,4)

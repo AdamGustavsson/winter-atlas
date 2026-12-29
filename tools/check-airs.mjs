@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {launch,airPose} from '../airs.js'
+import {launch,airPose,glacierAir,planAirs,seekAir} from '../airs.js'
 import {trailAirs} from '../trailAirs.js'
 import {grind} from '../grinds.js'
 import {fenced} from '../pistes.js'
@@ -23,6 +23,47 @@ for(const [v,expected] of [[8.99,'straight'],[9,'tweak'],[10,'grab'],[11,'360'],
  assert.equal(j.trick,expected)
 }
 assert.equal(launch(0,0,0,8.9,roll(5),open).trick,'straight')
+// A glacier choice can change the pose, never the trajectory. Check both
+// spin directions, combinations, the nose press and slow straight airs.
+function checkGlacierPose(p){
+ assert(['straight','grab','tweak'].includes(p.trick))
+ assert(!p.spin&&!p.flip&&!p.pivot&&!p.press)
+}
+for(const j of [jump(5),jump(5,1),jump(1.15,1),jump(1.15,3)]){
+ const counts={straight:0,grab:0,tweak:0}
+ for(let i=0;i<100;i++){
+  const g=glacierAir(j,(i+.5)/100)
+  assert(!g.withGrab&&!g.butter)
+  counts[g.trick]++
+  for(const t of [-.2,0,j.duration*.5,j.duration+.11]){
+   const pose=airPose(g,t)
+   checkGlacierPose(pose)
+   assert.equal(pose.y,airPose(j,t).y)
+  }
+ }
+ assert.deepEqual(counts,{straight:80,grab:10,tweak:10})
+}
+assert.equal(glacierAir(launch(0,0,0,8.9,roll(5),open),0).trick,'straight')
+// A small roller comes first, but taking it would preclude the bigger
+// drop four metres off line. A blocked flight or narrow passage vetoes it.
+for(const side of [-1,1]){
+ const track=t=>({x:0,z:t*13,d:t*13,left:310-t*13,wide:0,open:true})
+ const ramp=x=>Math.min(1,Math.max(0,x))
+ const snow=(x,z)=>2000-.24*z-.55*ramp((z-70)/4)-3*ramp((z-110)/(4+Math.max(0,3.8-side*x)*5))
+ const pick=(solid=open,path=track)=>planAirs(23,path,snow,snow,solid,0)
+ const jumps=pick()
+ assert.equal(jumps.length,1)
+ const [j]=jumps
+ assert(j.x*side>3&&j.drop>6&&j.drop<10&&j.peak>3)
+ const free=seekAir(0,96,0,13,snow,open,0)
+ assert(free.x*side>3&&free.drop>6&&free.peak>3)
+ const wall=(x,z)=>z>116&&z<120?3000:-Infinity
+ const narrow=t=>({...track(t),open:t<7.7||t>10})
+ for(const fallback of [pick(wall),pick(open,narrow)]){
+  assert.equal(fallback.length,1)
+  assert(fallback[0].z<71&&fallback[0].drop<5)
+ }
+}
 // Sample angular speed through two drops. Leave at least a tenth of a
 // second for ski alignment without stopping the rotation high in the air.
 for(const axis of ['spin','flip']){
@@ -53,8 +94,8 @@ assert.equal(land(jump(5),1),null)
 // An off-axis bump attracts an unsteered rider. Input can veto the
 // approach, but cannot drive sideways or brake in the air.
 const bump=(x,z)=>2000-.24*z+1.4*Math.exp(-((x-2.2)**2)/.8-((z-80)**2)/10)
-const run=()=>freeRun({x:0,z:0,yaw:0},bump)
-for(const fps of [30,60,120]){
+for(const fps of [30,60,120])for(const glacier of [false,true]){
+ const run=()=>freeRun({x:0,z:0,yaw:0,glacier},bump)
  const ski=run(),brake=run(),steer=run()
  let last,veto=false,count=0,landed=false
  for(let i=0;i<14*fps;i++){
@@ -63,6 +104,7 @@ for(const fps of [30,60,120]){
   const b=brake(1/fps,{brake:veto}).rider,s=steer(1/fps,{right:veto}).rider
   veto||=!!b.air
   assert(!b.air?.airborne&&!s.air?.airborne)
+  if(glacier&&r.air)checkGlacierPose(r.air)
   if(r.air?.airborne){
    count++
    assert(r.x>1&&r.air.y>=bump(r.x,r.z)-.001)
@@ -79,9 +121,9 @@ for(const fps of [30,60,120]){
 
 // A held turn can still reach a broad lip. No steering correction on
 // approach, no sideways drift from input in flight, and braking vetoes it.
-for(const fps of [30,60,120])for(const side of [-1,1]){
+for(const fps of [30,60,120])for(const side of [-1,1])for(const glacier of [false,true]){
  const snow=(x,z)=>2000-.32*z-1.6*Math.min(1,Math.max(0,(z-80)/4))
- const start={x:0,z:0,yaw:0}
+ const start={x:0,z:0,yaw:0,glacier}
  const ski=freeRun(start,snow),brake=freeRun(start,snow)
  const blocked=freeRun(start,snow,(x,z)=>z>82?3000:-Infinity)
  let turn=false,load=false,takeoff,landed=false
@@ -94,10 +136,11 @@ for(const fps of [30,60,120])for(const side of [-1,1]){
   if(turn&&!takeoff)assert(Math.hypot(c.x-r.x,c.z-r.z)<.02,'Steering assist moved the skier')
   turn||=r.z>67
   load||=turn&&r.air?.load>.8
+  if(glacier&&r.air)checkGlacierPose(r.air)
   if(r.air?.airborne){
    takeoff??=r
    assert.equal(r.yaw,takeoff.yaw)
-   assert(['360','backflip'].includes(r.air.trick))
+   if(!glacier)assert(['360','backflip'].includes(r.air.trick))
   }else if(takeoff)landed=true
  }
  assert(load&&landed&&takeoff.x*side>4&&takeoff.yaw*side>.7)

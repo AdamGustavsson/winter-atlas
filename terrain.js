@@ -85,6 +85,7 @@ vec3 terrainPoint(vec2 p){
    h=mix(h,hotelHeight(p,sampleHeight(skiGround,st)),sw);
    lane=smoothstep(.14,.29,textureLod(skiGround,st+1./sector.z,0.).a)*sw;
  }
+ h=chevreHeight(p,h);
  vec4 shelf=mottets(p);
  h=mix(h,dot(shelf.rg,vec2(6528.,25.5)),shelf.b);
  vec2 moved=p;
@@ -133,7 +134,10 @@ vec3 morph(vec2 p,float width){
  float boost=1.+pinnacle*(1.-smoothstep(100.,310.,distance(p,vec2(1390.,1565.))));
  // Keep the Brévent gullies resolved between the station and both exits.
  vec2 gap=max(abs(p-vec2(-2340.,-4870.))-vec2(435.,1010.),vec2(0.));
- boost+=.91*(1.-smoothstep(70.,265.,length(gap)));
+ vec2 hotelGap=max(abs(p-vec2(-1928.,-5776.))-vec2(384.,256.),vec2(0.));
+ boost+=.91*(1.-smoothstep(70.,265.,min(length(gap),length(hotelGap))));
+ vec2 pas=max(abs(p-vec2(5152.,-5000.))-vec2(1500.),vec2(0.));
+ boost+=.72*(1.-smoothstep(0.,160.,length(pas)));
  float serac=1.-smoothstep(525.,858.,distance(p,vec2(4820.,1245.)));
  boost+=1.24*(1.-smoothstep(415.,680.,distance(p,vec2(882.,2040.))));
  boost+=.9*(1.-smoothstep(480.,760.,distance(p,vec2(-74.,6762.))));
@@ -197,6 +201,14 @@ export function planeHeight(x,z,spacing,height){
  return (1-a-b)*height(x0,z0)+a*height(x0+spacing,z0)+b*height(x0,z0+spacing)
 }
 
+// Match both Brévent refinement regions in the vertex shader. For tiles
+// include the half-width and the existing five-metre transition margin.
+export function breventDistance(x,z,pad=0){
+ const gap=(dx,dz)=>Math.hypot(Math.max(0,dx-pad),Math.max(0,dz-pad))
+ return Math.min(gap(Math.abs(x+2340)-435,Math.abs(z+4870)-1010),
+                 gap(Math.abs(x+1928)-384,Math.abs(z+5776)-256))
+}
+
 // A tile forced by a survey boundary can be much farther away than
 // its siblings. Once all vertices lie on coarser triangle planes,
 // their subdivisions are redundant. Bound distance by the closest point.
@@ -229,10 +241,15 @@ export function ridgeBound(data,x,z,s){
 function grid(n,skirt=n) {
  const verts=[],idx=[]
  for(let j=-1;j<=n+1;j++)for(let k=-1;k<=n+1;k++){
-  const l=verts.length/3,m=n+3
   const side=j<0||k<0||j>n||k>n
   verts.push(T.MathUtils.clamp(k/n,0,1),side?-2/skirt:0,T.MathUtils.clamp(j/n,0,1))
-  if(j<n+1&&k<n+1)idx.push(l,l+m,l+1,l+1,l+m,l+m+1)
+ }
+ // Traverse narrow strips so the GPU can reuse transformed vertices across
+ // successive rows, including the expensive survey lookups on shared edges.
+ const m=n+3
+ for(let x=0;x<m-1;x+=8)for(let j=0;j<m-1;j++)for(let k=x;k<Math.min(x+8,m-1);k++){
+  const l=j*m+k
+  idx.push(l,l+m,l+1,l+1,l+m,l+m+1)
  }
  const geom=new T.BufferGeometry()
  geom.setAttribute('position',new T.Float32BufferAttribute(verts,3));geom.setIndex(idx)
@@ -279,13 +296,15 @@ export function clipmap(scene, camera, sites, height, scenery, sectors) {
    const u=Math.max(0,Math.abs(1390-x-s/2)-s/2-5),v=Math.max(0,Math.abs(1565-z-s/2)-s/2-5)
    boost+=pinnacle*(1-T.MathUtils.smoothstep(Math.hypot(u,v),100,310))
   }
-  const brevent=Math.hypot(Math.max(0,Math.abs(x+s/2+2340)-435-s/2-5),Math.max(0,Math.abs(z+s/2+4870)-1010-s/2-5))
+  const brevent=breventDistance(x+s/2,z+s/2,s/2+5)
   // Refine the LiDAR and glacier insets along the Passon traverse.
   for(const [cx,cz] of [[8292,-9516],[6872,-6608],[7412,-10688],[7172,-8384],[8196,-7808]]){
    const edge=Math.max(Math.abs(x+s/2-cx),Math.abs(z+s/2-cz))-512-s/2
    if(edge<200){boost+=.91*(1-T.MathUtils.smoothstep(edge,0,200));break}
   }
   boost+=.91*(1-T.MathUtils.smoothstep(brevent,70,265))
+  const pas=Math.hypot(Math.max(0,Math.abs(x+s/2-5152)-1500-s/2),Math.max(0,Math.abs(z+s/2+5000)-1500-s/2))
+  boost+=.72*(1-T.MathUtils.smoothstep(pas,0,160))
   const iceDist=Math.hypot(Math.max(0,Math.abs(4985-x-s/2)-s/2-5),Math.max(0,Math.abs(942-z-s/2)-s/2-5))
   const massDist=Math.hypot(Math.max(0,Math.abs(4820-x-s/2)-s/2-5),Math.max(0,Math.abs(1245-z-s/2)-s/2-5))
   const westDist=Math.hypot(Math.max(0,Math.abs(882-x-s/2)-s/2-5),Math.max(0,Math.abs(2040-z-s/2)-s/2-5))
@@ -327,5 +346,21 @@ export function clipmap(scene, camera, sites, height, scenery, sectors) {
   add(-11000,-11600,25600)
   for(let j=count;j<pool.length;j++)pool[j].visible=false
   scenery(frustum,treeReach)
+ }
+}
+
+// Route planning queries the ground millions of times. Retain the survey
+// precedence in each 400 m square, including both sides of every blend.
+// The regional sheet covers all insets. Only the outer sheet extends past it.
+export function surveyIndex(layers){
+ const sheets=layers.map(([t,X,Z,s])=>({X,Z,s,n:t.image.width,h:t.h}))
+ const far=[sheets.at(-1)],region=sheets.at(-2),size=region.n*region.s/64
+ const cells=Array.from({length:64*64},(_,i)=>{
+  const x=region.X+(i%64)*size,z=region.Z+(i>>6)*size
+  return sheets.filter(({X,Z,s,n})=>X<=x+size&&Z<=z+size&&X+n*s>=x&&Z+n*s>=z)
+ })
+ return (x,z)=>{
+  const i=Math.floor((x-region.X)/size),j=Math.floor((z-region.Z)/size)
+  return i>=0&&i<64&&j>=0&&j<64?cells[i+64*j]:far
  }
 }

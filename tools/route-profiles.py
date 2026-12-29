@@ -53,6 +53,8 @@ def sector_heights(points):
     import {gunzipSync} from 'node:zlib'
     import {decode} from './dist/ski/decode.js'
     import {localHeight} from './valley.js'
+    import {installHotel} from './hotelRock.js'
+    installHotel(gunzipSync(readFileSync('dist/hotel.dat')))
     const areas=['brevent','berard','balme','montets'].map(key=>{
       const bytes=gunzipSync(readFileSync('dist/ski/'+key+'.dat'))
       const data=decode(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength))

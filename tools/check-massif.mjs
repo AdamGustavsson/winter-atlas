@@ -1,3 +1,4 @@
+import {checkGlacierOrder} from './glacier-order.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -8,7 +9,8 @@ import {skier} from '../skier.js'
 import {tourPose} from '../motion.js'
 import {outing} from '../outing.js'
 import {planStation,planApron} from '../station.js'
-import {approach,detailFrame} from '../close.js'
+import {approach,closeViews,detailFrame} from '../close.js'
+import {fieldOfView} from '../liftView.js'
 const read=f=>JSON.parse(readFileSync(new URL('../dist/'+f+'.json',import.meta.url)))
 const source=execFileSync('python3',['-c',`import check,sys,numpy as np
 from PIL import Image
@@ -57,7 +59,92 @@ const pieces=[{points:classic.slice(0,26),kind:'foot',step:.5},{points:classic.s
 const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
 globalThis.document={createElement:()=>any}
 const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null},reach:{value:1},time:{value:0}}
-const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[3],pieces:mountain},{ids:[6],pieces}],draw(){}})
+const moyen=read('lines')['Moyen Envers du Plan']
+// Keep both glacier lines in frame and on the visible side of the ridge.
+for(const [route,points] of [['Vallée Blanche classique',classic],['Moyen Envers du Plan',moyen]]){
+ const index=closeViews.findIndex(([name])=>name===route)
+ for(const [w,h] of [[390,844],[602,684],[1024,768],[1280,800],[1920,1080]]){
+  const [x,y,z,d,a,e]=detailFrame(index,w/h)
+  const camera=new T.PerspectiveCamera(fieldOfView(w,h),w/h,1,40000)
+  camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
+  camera.lookAt(x,y,z)
+  camera.updateMatrixWorld()
+  for(const [u,v] of points){
+   const p=new T.Vector3(u,height(u,v)+1.2,v)
+   const q=p.clone().project(camera)
+   assert(Math.abs(q.x)<.88&&q.y>-.57&&q.y<.82,route+' framing '+[w,h,u,v,q.x,q.y])
+   const ray=camera.position.clone().sub(p)
+   for(let t=.002;t<.55;t+=.004){
+    assert(p.y+t*ray.y>height(u+t*ray.x,v+t*ray.z),route+' hidden '+[w,h,u,v])
+   }
+  }
+ }
+}
+const nearest=([x,z])=>classic.reduce((k,p,i)=>Math.hypot(p[0]-x,p[1]-z)<Math.hypot(classic[k][0]-x,classic[k][1]-z)?i:k,0)
+const envers=[pieces[0],{points:[...classic.slice(25,nearest(moyen[0])+1),...moyen]},{points:classic.slice(nearest(moyen.at(-1)))}]
+const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
+// Follow the full descent, including the shared return. Check all three
+// lines and the rider handed to Free skiing from either camera.
+{
+ const trip=crowd.depart(1,12345)
+ const film=outing(trip,{view:'follow',height})
+ for(let member=0;member<3;member++){
+  let airborne=false,first
+  const counts={straight:0,grab:0,tweak:0}
+  for(let t=0;t<trip.duration;t+=.1){
+   const {air,stretch,kind,d}=trip.at(t,{},member)
+   if(member===0)assert.equal(air,null,'Guide left the line at '+t)
+   if(air){
+    assert.equal(kind,'ski')
+    assert(!air.spin&&!air.flip&&!air.pivot&&!air.press)
+    assert(Object.hasOwn(counts,air.trick))
+    const i=Math.round(d/stretch.step)
+    assert(!stretch.open[i]&&!stretch.narrow?.[i])
+    if(air.airborne&&!airborne){
+     counts[air.trick]++
+     first??=t
+    }
+   }
+   airborne=air?.airborne
+  }
+  if(member!==0)assert(first!=null)
+  if(member===2)for(const view of ['follow','ski']){
+   film.view=view
+   const {rider}=film.frame(first)
+   assert(rider.glacier&&rider.air.airborne)
+   assert.equal(rider.air.trick,trip.at(first).air.trick)
+  }
+  console.log('Moyen Envers',member,counts,'first air',first?.toFixed(1)??'none')
+ }
+ // Replay the rolls and the ice survey boundary on the first descent.
+ // An eye below the renderer's clearance gets pushed up in one frame,
+ // even if the original shot had a smooth pitch.
+ const start=trip.chapters.find(([,kind])=>kind==='ski')[0]
+ for(const fps of [30,60]){
+  const chase=outing(trip,{view:'follow',height})
+  const acceleration=[]
+  let lastPitch,lastRate
+  for(let i=0;i<300*fps;i++){
+   const t=start+i/fps
+   const {shot:[x,y,z,X,Y,Z],rider}=chase.frame(t)
+   const pitch=Math.atan2(y-Y,Math.hypot(X-x,Z-z))
+   const rate=(pitch-lastPitch)*fps
+   if(i>2*fps){
+    assert(y-height(x,z)>=2.4,'Abrupt camera lift at '+t)
+    const feet=rider.air?.y??rider.deck??height(rider.x,rider.z)
+    const centre=Math.atan2(y-feet-.95,Math.hypot(x-rider.x,z-rider.z))
+    assert(Math.abs(centre-pitch)<.25,'Lost framing at '+t)
+    acceleration.push(Math.abs(rate-lastRate)*fps)
+   }
+   lastPitch=pitch;lastRate=rate
+  }
+  acceleration.sort((a,b)=>a-b)
+  const p99=acceleration[Math.floor(acceleration.length*.99)]
+  assert(p99<1.6,'Follow pitch acceleration '+p99+' rad/s² at '+fps+' fps')
+  console.log('Moyen Envers follow',fps,'fps, p99 pitch acceleration',p99.toFixed(2),'rad/s²')
+ }
+ crowd.arrive()
+}
 const startView=[2460,2870,1000,11300,-.18,.388],endView=detailFrame(11,1.54)
 const travel=approach(startView,endView,height)
 for(let i=0;i<=2000;i++){
@@ -104,6 +191,7 @@ function checkClimber({shot,rider},time,{actor,woman}){
 }
 for(const id of [3,6]){
  const trip=crowd.depart(id,12345,false)
+ checkGlacierOrder(trip)
  const hutStep=id===3&&trip.chapters.find(([,k])=>k==='boot')[0]
  for(const [t,k,activity] of trip.chapters){
   if(k==='rest'){

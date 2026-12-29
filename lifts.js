@@ -539,7 +539,7 @@ export function pisteFixtures(runs,paths,height,add){
  }
  return edges
 }
-export function equipment(data,raw,paths,u,extra,air,height,parks=[]){
+export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
  const group=new T.Group()
  const mat=skiMaterial(u,extra,air),glazing=skiMaterial(u,extra,air,true),houses=skiMaterial(u,extra,air,false,true),batches=new Map(),moving=new Map()
  const cable=wires(paths,u),pistes=mapLines([...raw.runs,...parks.flatMap(p=>p.parts)],paths,height)
@@ -860,6 +860,7 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[]){
    crowd[o.i].pose(o,pos)
    const [dx,dz]=o.shift
    if(dx||dz){o.x+=dx;o.z+=dz;o.y=crowd[o.i].snow(o.x,o.z,pos)+.025}
+   tracks?.pass(o,o)
    if((o.x-pos.x)**2+(o.y-pos.y)**2+(o.z-pos.z)**2<32**2){
     passingPose(o,height,close[o.i%5])
     continue

@@ -2,7 +2,6 @@
 import sys,subprocess,json,time,os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from pyproj import Transformer
 # x,z origins, span, grid step
 areas={'brevent':(-4600,-10000,7200,2),'montets':(2600,-11600,6400,2),'balme':(1800,-18000,6400,2),'houches':(-11800,-2800,7200,2),
  'montenvers':(3000,-4800,1280,2),
@@ -29,6 +28,7 @@ def dem(key,kind):
    w=size//2;u=1000000+x+a*s//2-1;v=6540000-z-b*s//2+1
    get(f'{key}-{kind}{a}{b}-{w}.bil' if key=='brevent' else f'{key}-{kind}{a}{b}.bil',f'https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=IGNF_LIDAR-HD_{kind}_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&CRS=EPSG:2154&BBOX={u},{v-s//2},{u+s//2},{v}&WIDTH={w}&HEIGHT={w}&FORMAT=image/x-bil;bits=32&STYLES=',w*w*4)
 def osm(key):
+ from pyproj import Transformer
  x,z,s,d=areas[key]
  t=Transformer.from_crs(2154,4326,always_xy=True)
  for i,(l,r,top,bot) in enumerate({

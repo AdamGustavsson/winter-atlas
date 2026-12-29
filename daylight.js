@@ -12,6 +12,13 @@ export const sunAim=`normalize((mode.x*vec3(1.,.74,.34)+mode.y*vec3(-1.,.57,0.)+
 export const sunUp=`min(1.,${total})`
 // The first light of the day is warm.
 export const sunTint=`(mix(vec3(.715,.535,.361),vec3(1.13,.554,.298),mode.z)*mix(vec3(1.),vec3(1.35,.72,.42),clamp(4.*mode.x*(1.-${total}),0.,1.)))`
+// Nearby snow and airborne powder use the same display-space light.
+export const snowIllumination=`
+vec2 localUV(vec2 p){return (p+vec2(11000.,11600.))/25600.;}
+vec3 snowBeam(){return mix(vec3(.575,.465,.285),vec3(.98,.50,.26),mode.z);}
+vec3 snowShade(){return mix(vec3(.30,.435,.665),vec3(.37,.405,.63),mode.z);}
+float snowExposure(float light,float facing){return light*smoothstep(-.02,.2,facing);}
+`
 // Lamps and windows come on as the light goes.
 export const lampTime=`max(mode.z,1.-${sunUp})`
 export function sunWay(m,out=new T.Vector3()){

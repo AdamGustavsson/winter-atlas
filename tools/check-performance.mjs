@@ -153,6 +153,22 @@ for(const scale of [.68,1,1.3])for(const reach of [.255,small.branches,mobile.br
 // must match even when the pixel and shadow budgets are very different.
 const file=name=>readFileSync(new URL('../dist/'+name,import.meta.url))
 const ridges=file('lod.bin').subarray(341,341+32*32)
+// Reordering the triangles for vertex reuse must preserve every quad,
+// including the last partial strip and the skirts, with the same diagonal.
+const checkedWidths=new Set()
+function checkGrid(g){
+ const m=Math.sqrt(g.attributes.position.count)
+ if(checkedWidths.has(m))return
+ checkedWidths.add(m)
+ const seen=new Set(),ix=g.index.array
+ assert.equal(ix.length,6*(m-1)**2)
+ for(let i=0;i<ix.length;i+=6){
+  const a=ix[i]
+  assert.ok(a%m<m-1&&a<m*(m-1)&&!seen.has(a))
+  assert.ok(ix[i+1]===a+m&&ix[i+2]===a+1&&ix[i+3]===a+1&&ix[i+4]===a+m&&ix[i+5]===a+m+1)
+  seen.add(a)
+ }
+}
 let comparisons=0
 for(const profile of [desktop,mobile,small]){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,16/9,.6,90000)
@@ -165,6 +181,7 @@ for(const profile of [desktop,mobile,small]){
  function capture(b){
   assert.ok(b.ratio>0)
   tiles(profile.branches)
+  for(const mesh of scene.children)checkGrid(mesh.geometry)
   return [uniforms.reach.value,uniforms.altitude.value,uniforms.pinnacle.value,
    ...scene.children.filter(m=>m.visible).map(m=>[m.position.x,m.position.z,m.scale.x,m.geometry.index.count])]
  }

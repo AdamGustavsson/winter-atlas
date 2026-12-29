@@ -277,7 +277,7 @@ export function inspection(l,h,above){
  }
  return best
 }
-export function skiValley({scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still,snow}){
+export function skiValley({tracks,scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still,snow}){
  const sectors=regions.map(([key,x,z,w])=>({key,x,z,w,amount:0,stamp:0,retry:0}))
  let active=null,index=-1,generation=0,highlight=false,mode='map',selected,focusTime=0
  const ui=$('skiUI'),panel=$('skiTools'),label=$('areaTitle'),status=$('skiStatus'),list=$('liftSelect')
@@ -313,7 +313,7 @@ export function skiValley({scene,camera,shells,renderer,material,filtering=4,bas
    map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.anisotropy=filtering
    uniforms.midiC={value:map}
    s.mat=material(uniforms)
-   s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z),parks)
+   s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z),parks,tracks)
    s.raw=raw;s.pistes=[...parks,...namedPistes(raw.runs)]
    s.above=obstacles(data,shells,s.scene.paths)
    s.descents=descents(raw.runs,(x,z)=>localHeight(s,x,z),terminals(s.scene.paths))

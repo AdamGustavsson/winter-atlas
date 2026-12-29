@@ -5,6 +5,10 @@ const fractions=[.25,.5,.75]
 export function detours(s,height,solid){
  const {xs,zs,step}=s,n=xs.length
  if(s.kind==='rope'||n<8)return
+ // A mapped ski line can pass through a stem even on smooth snow.
+ // Leave room for branches, ski tips and interpolation between rows.
+ const ski=s.kind==='ski'
+ const blocked=(x,z,y)=>ski?solid(x,z,3.8)>y+.45:solid(x,z,1)>y+1
  const skip=Math.max(1,Math.round(3/step)),h=xs.map((x,i)=>height(x,zs[i]))
  const rough=new Uint8Array(n),narrow=new Float32Array(n)
  // Test between survey vertices too. A thin slot may fit entirely between
@@ -18,7 +22,8 @@ export function detours(s,height,solid){
    }
   }
   const sag=r=>i>=r&&i<n-r?(h[i-r]+h[i+r])*.5-h[i]:0
-  if(dip>.54||(i>=6&&i<n-6&&s.open[i])||sag(2*skip)>1.2||sag(4*skip)>2.6)rough[i]=1
+  const obstructed=ski&&solid(xs[i],zs[i],2.65)>h[i]+.45
+  if(obstructed||dip>.54||(i>=6&&i<n-6&&s.open[i])||sag(2*skip)>1.2||sag(4*skip)>2.6)rough[i]=1
  }
  // Join nearby hollows into a single bend. Each row of candidates spans
  // the track normal. Minimise roughness, sideways motion and extra distance.
@@ -39,7 +44,7 @@ export function detours(s,height,solid){
     const x=xs[j]+k*dz/l,z=zs[j]-k*dx/l,y=height(x,z)
     const hollow=Math.max((height(x-3,z)+height(x+3,z))/2-y,(height(x,z-3)+height(x,z+3))/2-y)
     const bowl=(height(x-9,z)+height(x+9,z)+height(x,z-9)+height(x,z+9))/4-y
-    const cost=.009*k*k+4*sq(Math.max(0,bowl-1))+5*sq(Math.max(0,hollow-.45))+(k&&solid(x,z,1)>y+1?1e5:0)
+    const cost=.009*k*k+4*sq(Math.max(0,bowl-1))+5*sq(Math.max(0,hollow-.45))+((k||ski)&&blocked(x,z,y)?1e5:0)
     let prev=null,best=j===a?0:Infinity
     const center=k+(prior.length-1)/2,reach=Math.ceil(step*.95)
     for(let index=Math.max(0,center-reach);index<=Math.min(prior.length-1,center+reach);index++){
@@ -67,7 +72,7 @@ export function detours(s,height,solid){
   }
   let p=prior[0]
   for(let j=b;j>=a;j--,p=p.prev){xs[j]=p.x;zs[j]=p.z;s.open[j]=0}
-  refine(s,a,b,height,solid)
+  refine(s,a,b,height,blocked)
   for(let j=Math.max(0,a-pad);j<=Math.min(n-1,b+pad);j++)narrow[j]=Math.max(narrow[j],Math.min(1,1+Math.min(j-a,b-j)/pad))
  }
  return narrow
@@ -75,7 +80,7 @@ export function detours(s,height,solid){
 
 // Recheck the fitted line at sub-metre intervals. Refine the bend in both
 // directions when the best crossing lies between the lateral candidates.
-function refine(s,a,b,height,solid){
+function refine(s,a,b,height,blocked){
  const {xs,zs,step}=s
  if(step<2)return
  // Cache all unchanged samples. Moving one point affects only two spans.
@@ -114,7 +119,7 @@ function refine(s,a,b,height,solid){
     if(!u&&!v)continue
     xs[i]=x+u*stride;zs[i]=z+v*stride
     const c=score(i)
-    if(c<best&&solid(xs[i],zs[i],1)<=height(xs[i],zs[i])+1){best=c;X=xs[i];Z=zs[i]}
+    if(c<best&&!blocked(xs[i],zs[i],height(xs[i],zs[i]))){best=c;X=xs[i];Z=zs[i]}
    }
    xs[i]=X;zs[i]=Z;sample(i-1);sample(i)
   }

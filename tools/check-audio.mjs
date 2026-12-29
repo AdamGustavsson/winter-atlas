@@ -216,21 +216,27 @@ for(const key of ['drive','rollers','wire'])assert.ok(flight.some(m=>m[key].gain
 
 // Check the shipped files after MP3 decoding and resampling. At the wrap
 // the very first loop sample should follow the last sample, per channel.
-const tracks=[...Object.keys(loops),'grip','ice','bell','brake','sheaves','buttons','finch','contacts']
+const tracks=[...Object.keys(loops),'kit','collapse','door','grip','ice','bell','brake','sheaves','buttons','finch','chough','contacts','shovel','breath','rescue']
 assert.deepEqual(readdirSync(asset('sound')).filter(s=>!s.startsWith('.')).sort(),tracks.map(s=>s+'.mp3').sort())
 let bytes=0
 for(const name of tracks){
  const file=asset('sound/'+name+'.mp3')
  bytes+=statSync(file).size
  const hz=44100
- const decoded=execFileSync('ffmpeg',['-v','error','-i',file,'-ac','2','-ar',String(hz),'-f','f32le','-'],{maxBuffer:16*1024*1024})
+ const decoded=execFileSync('ffmpeg',['-v','error','-i',file,'-ac','2','-ar',String(hz),'-f','f32le','-'],{maxBuffer:24*1024*1024})
  const pcm=new Float32Array(decoded.buffer,decoded.byteOffset,decoded.length/4)
  let sum=0,peak=0
  for(const x of pcm){sum+=x*x;peak=Math.max(peak,Math.abs(x))}
  assert.ok(peak<1&&Math.sqrt(sum/pcm.length)>.023,name+' levels')
- if(name==='contacts'||name==='finch'){
-  const n=name==='contacts'?hz:2*hz
-  assert.equal(pcm.length,n*(name==='contacts'?7:4))
+ if(name==='door'){
+  const peakAt=pcm.findIndex(x=>Math.abs(x)>.42)/(2*hz)
+  assert.ok(peakAt>0&&peakAt<.07,'Door impact on closing frame')
+  assert.ok(pcm.subarray(-128).every(x=>Math.abs(x)<.005))
+ }
+ if(name==='rescue')assert.equal(pcm.length,67*hz*2)
+ if(name==='chough'||name==='contacts'||name==='finch'||name==='shovel'){
+  const n=name==='chough'?1.2*hz:name==='contacts'?hz:name==='shovel'?1.2*hz:2*hz
+  assert.equal(pcm.length,n*(name==='chough'?2:name==='contacts'?7:name==='shovel'?6:4))
   for(let i=0;i<pcm.length;i+=n){
    const clip=pcm.subarray(i,i+n)
    assert.ok(clip.some(x=>Math.abs(x)>.1))
@@ -291,6 +297,15 @@ function checkSheet(samples,hz){
 const towBytes=['bullwheel','buttons'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
 const roadBytes=['car','truck'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
 const mountainBytes=['arve','finch','contacts'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
-assert.ok(bytes-towBytes-roadBytes-mountainBytes<1300000&&towBytes<170000&&roadBytes<160000&&mountainBytes<145000)
+const breathBytes=statSync(asset('sound/breath.mp3')).size
+assert.ok(breathBytes<50000)
+const shovelBytes=statSync(asset('sound/shovel.mp3')).size
+assert.ok(shovelBytes<50000)
+const rescueBytes=statSync(asset('sound/rescue.mp3')).size
+assert.ok(rescueBytes<625000)
+const glacierBytes=['rotor','slide','door'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
+const foleyBytes=['collapse','kit','winch'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
+assert.ok(glacierBytes<280000&&foleyBytes<180000)
+assert.ok(bytes-rescueBytes-shovelBytes-breathBytes-towBytes-roadBytes-mountainBytes-glacierBytes-foleyBytes<1300000&&towBytes<170000&&roadBytes<160000&&mountainBytes<145000)
 console.log(lifts*2+' lift stations, three Midi towers, '+flight.length+' flight frames, wind shelter, canopy, ice, villages and ski turns passed')
 console.log(tracks.length+' decoded tracks, '+Object.keys(loops).length+' continuous loop joins, '+bytes+' bytes')

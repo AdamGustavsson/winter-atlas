@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {buildings} from '../village.js'
+import {skiBearing} from '../freeride.js'
 import {decode} from '../dist/ski/decode.js'
 import {flight,localLane,localHeight,obstacles,inspection,pylonView,liftRegions,regions,typeNames} from '../valley.js'
 import {liftIcons} from '../atlas.js'
@@ -322,6 +323,10 @@ for(const key of chosen.length?chosen:every){
  fences+=edges.nets.length;poles+=edges.poles.length
  for(const r of list)for(const view of ['ski','follow']){
   const film=descend(r,h,solid,view,stations,[],0,terrain);rides++
+  const mid=film.length>>1,course=film.course(mid/10)
+  const [x,z,yaw]=film[mid].slice(7,10)
+  assert.deepEqual([course.xs[course.index],course.zs[course.index]],[x,z])
+  assert(Number.isFinite(skiBearing(course)({x,z,yaw})))
   if(view==='follow'){
    const edges=film.jumps.filter(j=>j.edge)
    assert.equal(edges.length%2,0)
