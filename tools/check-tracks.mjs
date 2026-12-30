@@ -126,14 +126,14 @@ console.log('Powder bed, outside banks and sideslip passed at 30, 60 and 120 fps
  const place=(time,o)=>Object.assign(o,{x:1,z:time,d:time,yaw:0,stretch:s,kind:time<7?'change':'ski'})
  tracks.reset();tracks.begin(true,10,eye)
  assert(tracks.cut)
- tracks.guide(s,10,place);tracks.render(renderer)
+ tracks.descent(s,10,place);tracks.render(renderer)
  assert(lines.length>100&&lines.every(([x,z,u,v])=>z>=7&&v>z&&v<=10))
  tracks.begin(true,10.1,eye)
  assert(!tracks.cut)
  tracks.begin(true,20,eye)
  assert(tracks.cut)
  tracks.reset();tracks.begin(true,20,eye)
- tracks.guide(s,20,place,10);tracks.render(renderer)
+ tracks.descent(s,20,place,10);tracks.render(renderer)
  assert(lines.some(([,z])=>z<11)&&lines.every(([,z])=>z>=10),'restore a slow traverse beyond the original time gap')
  console.log('Guide track restored on entry and clipped at changeover.')
 }
@@ -177,3 +177,53 @@ console.log('Powder bed, outside banks and sideslip passed at 30, 60 and 120 fps
  assert.equal(lines.length,3,'no bootprints from the previous flight')
  console.log('Bootprints passed for heel strikes, slope, shared steps, seeks, changes and reset.')
 }
+
+// A tour can put the guide two full intervals ahead of the camera.
+// Inspect each texture layer separately, including after a camera shift.
+for(const compact of [false,true]){
+ const marks=skiTracks(compact),leg={},camera=new T.Vector3(0,2000,0)
+ const pages=[[],[]]
+ let page=0,clears=[0,0]
+ const probe={...renderer,
+  setRenderTarget(t,i=0){target=t;page=i},
+  clear(){pages[page].length=0;clears[page]++},
+  render(scene){
+   const {geometry:g,material}=scene.children[0]
+   const {ends}=g.attributes
+   assert.equal(material.uniforms.cutWindow.value,marks.uniforms[page?'partyWindow':'cutWindow'].value)
+   for(let i=0;i<g.instanceCount;i++)pages[page].push([ends.getX(i),ends.getY(i),ends.getW(i)])
+  }
+ }
+ const restore=(time,lead,x)=>{
+  const place=(t,o)=>Object.assign(o,{x,z:t*10+lead,d:t*10+lead,yaw:0,stretch:leg,kind:'ski',
+   air:t>time-.6&&t<time-.3?{airborne:true}:null})
+  marks.descent(leg,time,place,0)
+ }
+ marks.begin(true,1,camera,true)
+ restore(1,76,1);restore(1,38,-1)
+ marks.render(probe)
+ assert.equal(marks.uniforms.skiCuts.value.image.depth,2)
+ assert.equal(marks.uniforms.partyWindow.value.z,1/256)
+ assert.equal(marks.uniforms.cutWindow.value.z,1/(compact?48:80))
+ const extent=(page,sign)=>Math.max(...pages[page].filter(([x])=>x*sign>0).map(([,,z])=>z))
+ assert.equal(extent(1,1),86)
+ assert.equal(extent(1,-1),48)
+ assert(extent(0,1)<86)
+ assert(pages[1].every(([x,start,end])=>end<=(x>0?80:42)||start>=(x>0?83:45)),'no cuts under airborne skis')
+ camera.z=12
+ marks.begin(true,1,camera,true);marks.render(probe)
+ assert.deepEqual(clears,[2,1],'fine grid movement does not repaint the distant layer')
+ camera.z=43
+ marks.begin(true,1,camera,true);marks.render(probe)
+ assert.equal(extent(1,1),86)
+ assert(pages[0].some(([,z])=>z===40),'the same marks return under the close camera')
+ marks.begin(true,.5,camera,true)
+ restore(.5,76,1);restore(.5,38,-1)
+ marks.render(probe)
+ assert.equal(extent(1,1),81,'rewind removes future tracks')
+ assert.equal(extent(1,-1),43)
+ marks.begin(true,.6,camera);marks.render(probe)
+ assert.equal(marks.uniforms.skiCuts.value.image.depth,1)
+ assert.equal(marks.uniforms.partyWindow.value.z,0)
+}
+console.log('Group ski tracks span both companions, preserve jumps, recenter and rewind on desktop and compact grids.')

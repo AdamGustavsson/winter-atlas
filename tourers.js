@@ -1009,6 +1009,18 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    if(k<2)friends[k]??=skier({tracks,scene,u,extra,air,snow,grooming,fine:.66,guide})
   })
  }
+ // A chapter can open in the middle of a descent. Reconstruct the
+ // part of each skier's own line visible between the guide and the
+ // chase camera, including the snow behind the last pair of bindings.
+ function restoreDescent(sceneTime){
+  const rear=place(party[2],sceneTime,{})
+  for(const one of party){
+   const o=one===party[2]?rear:place(one,sceneTime,{})
+   if(o.stretch?.kind!=='ski')continue
+   const from=rear.stretch===o.stretch?Math.max(0,rear.d-26):0
+   tracks.descent(o.stretch,sceneTime,(time,p)=>place(one,time,p),from)
+  }
+ }
  // Friends of the one being followed, as finely drawn, as long as they are near.
  function join(one,sceneTime,now){
   const figure=friends[one.k],s=one.trip.list.at(-1),end=s.from+one.k*s.gap+s.time-.05
@@ -1016,13 +1028,6 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const o=place(one,Math.min(sceneTime,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
   if(o.stretch?.kind==='boot')tracks?.boot(o.stretch,o.d,one,foothold)
   if(o.stretch?.kind==='skin')tracks?.skin(o.stretch,o.d,traverse)
-  // On a cut the guide has already passed the camera skier. Restore
-  // just that part of the guide's actual line, never the snow ahead.
-  if(tracks?.cut&&one===party[0]&&o.stretch?.glacier&&o.stretch.kind==='ski'){
-   const t=Math.min(sceneTime,end-one.start)
-   const rear=place(party[2],sceneTime,{})
-   tracks.guide(o.stretch,t,(time,p)=>place(one,time,p),rear.stretch===o.stretch?rear.d:0)
-  }
   if(!figure||!o.stretch||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
   one.near=true
   // Don't put the lens inside a companion when the track doubles back.
@@ -1130,6 +1135,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const night=sunk>.3
   const meeting=following&&held&&!party&&!rider&&held.ids.some(shown)
   const everyone=meeting?[]:participants??people
+  if(party&&tracks?.cut)restoreDescent(sceneTime)
   if(!party&&!meeting)for(const f of friends)f.update(null)
   cords.count=0
   for(const k of kinds)meshes[k].count=0

@@ -1689,7 +1689,7 @@ function paint(now){
  camera.updateMatrixWorld()
  if(changed)$('#needle').style.transform='rotate('+(Math.PI-a)+'rad)'
  const sceneTime=touring?flightEpoch+(flight.valleyTime?.(progress)??progress)+(manual?.elapsed||0):now*.001
- marks.begin(touring,sceneTime,camera.position)
+ marks.begin(touring,sceneTime,camera.position,touring&&filmKind==='outing'&&doing==='ski')
  if(touring&&filmKind===speedFilm.kind)flight.tracks(marks)
  const effects=resorts.update(state,touring,sceneTime,touring&&!manual&&!flight.frame&&!rescue?cameraFrames()[Math.min(flight.length-1,Math.floor(progress*10)+75)]:null,filmKind,touring?progress/duration:0,changed,
   touring&&(isGlide(filmKind)||filmKind==='outing'&&tourRoute.outing===2)?['brevent']:

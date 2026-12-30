@@ -20,15 +20,22 @@ class Strokes {
 
 export function skiTracks(compact=false){
  const size=compact?1024:2048,span=compact?48:80
- const patch=new T.Vector3(),uniforms={cutWindow:{value:patch},skiCuts:{value:null}}
- const bins=new Map(),added=new Strokes()
- let last,climbs,boots,cut,active,frame=0,time,eye,redraw
+ // The guide can be two 38 m intervals ahead of the camera skier.
+ // Keep the fine patch for bindings and add a coarser one for the party.
+ // Both grids move by whole texels and use the same world-space strokes.
+ const layer=(span,snap)=>({span,snap,window:new T.Vector3(),added:new Strokes(),redraw:true})
+ const local=layer(span,cell),party=layer(256,2*cell)
+ const layers=[local,party],bins=new Map()
+ const uniforms={cutWindow:{value:local.window},partyWindow:{value:party.window},skiCuts:{value:null}}
+ let last,climbs,boots,cut,active,frame=0,time,eye,depth=1
  function reset(){
-  bins.clear();last=new WeakMap();climbs=new WeakMap();boots=new WeakMap();added.length=0;time=undefined;active=false
-  patch.z=0;redraw=true
+  bins.clear();last=new WeakMap();climbs=new WeakMap();boots=new WeakMap();time=undefined;active=false
+  for(const l of layers){l.added.length=0;l.window.z=0;l.redraw=true}
  }
  reset()
- function begin(enabled,now,camera){
+ function begin(enabled,now,camera,groupDescent=false){
+  // On rewind a skier must not leave grooves from the future.
+  if(groupDescent&&now<time)reset()
   active=enabled
   if(!active)return
   eye=camera
@@ -36,9 +43,18 @@ export function skiTracks(compact=false){
   cut=time===undefined||now<time||now-time>.5
   if(cut)last=new WeakMap()
   time=now
-  if(Math.abs(eye.x-patch.x)>cell/2||Math.abs(eye.z-patch.y)>cell/2){
-   patch.set(Math.round(eye.x/cell)*cell,Math.round(eye.z/cell)*cell,0)
-   redraw=true
+  const count=groupDescent?2:1
+  if(count!==depth){
+   depth=count
+   target.setSize(size,size,depth)
+   for(const l of layers){l.window.z=0;l.redraw=true}
+  }
+  for(let i=0;i<depth;i++){
+   const l=layers[i],{window:w,snap}=l
+   if(Math.abs(eye.x-w.x)>snap/2||Math.abs(eye.z-w.y)>snap/2){
+    w.set(Math.round(eye.x/snap)*snap,Math.round(eye.z/snap)*snap,0)
+    l.redraw=true
+   }
   }
  }
  function stroke(ax,az,bx,bz,width,wash=0){
@@ -46,8 +62,11 @@ export function skiTracks(compact=false){
   let bin=bins.get(key)
   if(!bin)bins.set(key,bin=new Strokes())
   bin.push(ax,az,bx,bz,width,wash)
-  if(!redraw&&Math.abs(bx-patch.x)<span/2+7&&Math.abs(bz-patch.y)<span/2+7)
-   added.push(ax,az,bx,bz,width,wash)
+  for(let i=0;i<depth;i++){
+   const l=layers[i],r=l.span/2+7
+   if(!l.redraw&&Math.abs(bx-l.window.x)<r&&Math.abs(bz-l.window.y)<r)
+    l.added.push(ax,az,bx,bz,width,wash)
+  }
  }
  // Join consecutive midpoints with a quadratic through the binding.
  // The last half step stays under the ski. Subdivide only visible bends.
@@ -119,9 +138,8 @@ export function skiTracks(compact=false){
     b.x+side*Math.cos(b.yaw),b.z-side*Math.sin(b.yaw),width)
   }
  }
- // Reconstruct only the few seconds between the guide and the last
- // skier on entry. Stop at a changeover instead of bridging two legs.
- function guide(s,t,place,rear=0){
+ // Walk backwards from contact, stopping at a changeover.
+ function descent(s,t,place,from=0){
   if(!active)return
   let a={},b={}
   place(t,a)
@@ -129,11 +147,11 @@ export function skiTracks(compact=false){
   for(let i=1;i<=1024;i++){
    place(t-i*.05,b)
    if(b.stretch!==s||b.kind!=='ski')break
-   if(a.kind==='ski'){
+   if(a.kind==='ski'&&!a.air?.airborne&&!b.air?.airborne&&!a.air?.grind&&!b.air?.grind){
     grooves(b,a,.156,.218)
     sweep(b.x,b.z,a.x,a.z,displacement(a.lean||0,a.skid||0,0,a.speed||0))
    }
-   if(b.d<=rear)break
+   if(b.d<=from)break
    const prev=a;a=b;b=prev
   }
  }
@@ -193,7 +211,9 @@ export function skiTracks(compact=false){
  // A max blend of round-ended segments joins even at tight bends, without
  // darkening overlaps. RG carry the fine edges and furrows. BA carry the
  // swept powder bed and the ridge thrown up outside a turn.
- const target=new T.WebGLRenderTarget(size,size,{format:T.RGBAFormat,depthBuffer:false})
+ // One sampler even on devices at the fragment texture limit.
+ const target=new T.WebGLArrayRenderTarget(size,size,1,{depthBuffer:false})
+ target.texture.magFilter=target.texture.minFilter=T.LinearFilter
  const buffer=new T.InstancedInterleavedBuffer(new Float32Array(batch*stride),stride).setUsage(T.DynamicDrawUsage)
  const geo=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry()
  geo.setIndex(quad.index)
@@ -202,7 +222,7 @@ export function skiTracks(compact=false){
  geo.setAttribute('radius',new T.InterleavedBufferAttribute(buffer,1,4))
  geo.setAttribute('wash',new T.InterleavedBufferAttribute(buffer,1,5))
  const ink=new T.ShaderMaterial({
-  uniforms:{cutWindow:uniforms.cutWindow},depthTest:false,depthWrite:false,transparent:true,
+  uniforms:{cutWindow:{value:null}},depthTest:false,depthWrite:false,transparent:true,
   blending:T.CustomBlending,blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
   vertexShader:`
    attribute vec4 ends;
@@ -278,11 +298,16 @@ export function skiTracks(compact=false){
  const mesh=new T.Mesh(geo,ink),scene=new T.Scene(),camera=new T.Camera(),clear=new T.Color()
  mesh.frustumCulled=false;scene.add(mesh)
  function render(renderer){
-  if(!active||!bins.size||(!redraw&&!added.length))return
+  if(!active||!bins.size)return
+  for(let i=0;i<depth;i++)if(layers[i].redraw||layers[i].added.length)paint(renderer,layers[i],i)
+ }
+ function paint(renderer,layer,index){
+  const {window:patch,added,span,redraw}=layer
   const previous=renderer.getRenderTarget(),auto=renderer.autoClear,alpha=renderer.getClearAlpha()
   renderer.getClearColor(clear)
   renderer.autoClear=false
-  renderer.setRenderTarget(target)
+  renderer.setRenderTarget(target,index)
+  ink.uniforms.cutWindow.value=patch
   uniforms.skiCuts.value=target.texture;patch.z=1/span
   let used=0
   function flush(){
@@ -308,33 +333,43 @@ export function skiTracks(compact=false){
     if(bin)draw(bin)
    }
   }else draw(added)
-  flush();added.length=0;redraw=false
+  flush();added.length=0;layer.redraw=false
   renderer.setRenderTarget(previous);renderer.autoClear=auto
  }
- return {uniforms,begin,reset,carve,skin,boot,guide,pass,render,get cut(){return active&&cut}}
+ return {uniforms,begin,reset,carve,skin,boot,descent,pass,render,get cut(){return active&&cut}}
 }
 
 // Shape the same cut with the local grooming mask used by the corduroy.
 // A narrow steel edge scores packed snow. In powder, level out wind ripples
 // inside the trench and roll a sun-facing lip along the displaced snow.
 export const trackLight=`
-uniform sampler2D skiCuts;
-uniform vec3 cutWindow;
+uniform highp sampler2DArray skiCuts;
+uniform vec3 cutWindow,partyWindow;
 float skiRelief(vec2 p,float dist,float groom,vec2 da,vec2 db,vec3 bed,inout vec3 n,inout float comb){
  float reach=.5/cutWindow.z-8.;
- if(dist>=reach)return 0.;
+ // At a distance the twin grooves merge to a compacted line. Blend
+ // coverage across the overlap instead of clipping it at the fine grid.
+ float blend=smoothstep(.65*reach,reach,dist),trail=0.;
+ if(blend>0.&&partyWindow.z>0.&&dist<112.){
+  vec2 farUV=.5+(p-partyWindow.xy)*partyWindow.z;
+  vec4 path=textureLod(skiCuts,vec3(farUV,1.),0.);
+  float core=smoothstep(.04,.94,path.g);
+  float pressed=.104*core-.047*max(0.,path.g-path.r)+.037*path.b-.045*path.a;
+  trail=pressed*(1.-.72*groom)*(1.-smoothstep(80.,112.,dist))*blend;
+ }
+ if(dist>=reach)return trail;
  vec2 uv=.5+(p-cutWindow.xy)*cutWindow.z;
- vec4 field=textureLod(skiCuts,uv,0.);
- if(max(field.g,max(field.b,field.a))<.005)return 0.;
+ vec4 field=textureLod(skiCuts,vec3(uv,0.),0.);
+ if(max(field.g,max(field.b,field.a))<.005)return trail;
  vec2 stepUV=vec2(1./float(textureSize(skiCuts,0).x),0.);
- vec4 dx=textureLod(skiCuts,uv+stepUV,0.)-textureLod(skiCuts,uv-stepUV,0.);
- vec4 dz=textureLod(skiCuts,uv+stepUV.yx,0.)-textureLod(skiCuts,uv-stepUV.yx,0.);
+ vec4 dx=textureLod(skiCuts,vec3(uv+stepUV,0.),0.)-textureLod(skiCuts,vec3(uv-stepUV,0.),0.);
+ vec4 dz=textureLod(skiCuts,vec3(uv+stepUV.yx,0.),0.)-textureLod(skiCuts,vec3(uv-stepUV.yx,0.),0.);
  vec2 slope=vec2(dx.g,dz.g),cut=vec2(dx.b,dz.b),pile=vec2(dx.a,dz.a);
  vec2 inward=slope/max(.10,length(slope));
  vec2 across=slope+cut-pile;
  across/=max(.05,length(across));
  float px=length(vec2(dot(da,across),dot(db,across)));
- float fade=(1.-smoothstep(.65*reach,reach,dist))*(1.-smoothstep(.055,.24,px));
+ float fade=(1.-blend)*(1.-smoothstep(.055,.24,px));
  // The floor is compacted by the ski. Chunks break off the banks at
  // two scales, fixed to the snow even when seen from the reverse angle.
  vec2 q=TURN*p;
@@ -371,6 +406,6 @@ float skiRelief(vec2 p,float dist,float groom,vec2 da,vec2 db,vec3 bed,inout vec
  n=normalize(mix(n,bed,loose*max(.57*trough,.48*churn))+vec3(relief.x,0.,relief.y));
  float powder=((.133+.046*broken)*trough+.019*edge-.08*heave)*score;
  powder+=churn*(.061+.040*wash+.084*broken+.046*lump)-.117*ridge;
- return loose*powder+firm*(.078*edge-.017*rim+(.042+.042*broken)*scuff-.036*ridge);
+ return trail+loose*powder+firm*(.078*edge-.017*rim+(.042+.042*broken)*scuff-.036*ridge);
 }
 `
