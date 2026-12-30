@@ -1,3 +1,14 @@
+import {courseObstacles} from './competitionCourse.js'
+import {createHud} from './competitionHud.js'
+import {createSite} from './competitionSite.js'
+import {createSnowfall} from './snowfall.js'
+import {snowPicker} from './snowPicker.js'
+import {day} from './snowDay.js'
+import {nordicGrooming} from './nordicPath.js'
+import {muletsStory} from './muletsStory.js'
+import {iceClimbFilm,iceClimbScene} from './iceClimb.js'
+import {busFilms,busFlight,skiBuses} from './skiBus.js'
+import {nordicFilm,nordicScene} from './nordic.js'
 import {cloudFilm,cloudRide,isGlide} from './inversion.js'
 import {skyShader,aerialPerspective} from './atmosphere.js'
 import heightSheets from './heightSheets.json' with {type:'json'}
@@ -52,7 +63,7 @@ import {initLanguage,put,pair,option,joinLabels,chapterLabel} from './i18n.js'
 initLanguage()
 const $=s=>document.querySelector(s), V=T.Vector3, clamp=T.MathUtils.clamp
 import {installMottets,trailHeight,trailShader} from './mottets.js'
-let marks,vehicles,trains,protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layersAt=()=>[],farLayer,lines=[],loaded=0
+let eventSite,snowfall,marks,vehicles,trains,buses,protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layersAt=()=>[],farLayer,lines=[],loaded=0
 const debug=location.hostname==='127.0.0.1'&&['?stats','?stats=compact'].includes(location.search)
 const simulateSmall=debug&&location.search==='?stats=compact'
 const hints=simulateSmall?{cores:4,memory:4,coarse:true}:{cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData}
@@ -190,6 +201,7 @@ u.ridgeError={value:errorField}
 const divisor=profile.compact?2:1
 const raw=pixels(canopy,divisor),roads=channel(streets,divisor)
 underpasses(roads,divisor)
+nordicGrooming(roads,divisor)
 for(let i=0;i<roads.length;i++)raw[4*i+3]=roads[i]
 const valley=new T.DataTexture(new Uint8Array(raw.buffer),4096/divisor,3000/divisor)
 valley.generateMipmaps=true;valley.magFilter=T.LinearFilter
@@ -263,6 +275,7 @@ u.wallSun={value:wallSun}
 u.west={value:west}
 westLayer=west.h
 u.mode={value:new V(1,0,0)}
+u.snowDay={value:new V(day.cm/45,day.buried,day.fall)}
 lighting=sunlight(renderer,scene,camera,u,profile.shadow)
 u.windClock={value:0}
 const sky=new T.Mesh(new T.SphereGeometry(68000,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:u,vertexShader:`
@@ -297,7 +310,7 @@ uniform sampler2D folds;
 varying vec2 sheetPos;
 vec2 windUV(vec2 p){return mat2(.825,.565,-.565,.825)*p/96.;}
 uniform sampler2D farTex,fn,alps,an,ice,ic,fracture,survey,canopy,granite,aerial,micro,mn,sunMap,midi,midiN,midiC;
-uniform vec3 mode;uniform vec4 place;
+uniform vec3 mode,snowDay;uniform vec4 place;
 varying vec3 world;
 // The same point measured from the camera. Differences between neighbouring
 // pixels a metre away are lost in coordinates counted from the map's origin.
@@ -929,6 +942,8 @@ void main(){
  n=normalize(n+wind*vec3(driftSlope.x,0.,driftSlope.y)*(1.-near));
  // Hollows keep loose powder, open ground is carved by the wind.
  n=normalize(mix(n,even,near));
+ // Keep snow cover on the mapped corridor. Only the grooming is buried.
+ piste*=1.-snowDay.y;
  vec3 calm=n;
  float carved=smoothstep(.38,.62,big.b*.5+grainAt(p/190.).g*.5),ridgeSun=1.;
  vec2 drifts=vec2(.75+.45*carved,(.05+.12*carved)*(1.-smoothstep(90.,300.,dist)))*mix(.35,1.,smoothstep(1500.,2300.,world.y))*(1.-.78*fr.r);
@@ -1141,6 +1156,9 @@ void main(){
   }
  }
  c=atmosphere(c,ray,dist,v,sun);
+ // Suspended crystals scatter light and reduce direct contrast.
+ c=mix(c,c*vec3(.85,.87,.91)+vec3(.05,.06,.073),snowDay.z);
+ c=mix(c,mix(vec3(.74,.805,.875),vec3(.46,.51,.63),mode.z),snowDay.z*.84*(1.-exp(-dist*.00058)));
  gl_FragColor=vec4(c,1.);
 }`})
 for(const s of sites)s.mat=material(s.uniforms)
@@ -1152,6 +1170,8 @@ for(const s of sites)s.mat=material(s.uniforms)
  const m=new T.Mesh(g,material(sites[3].uniforms,true));m.position.set(x,y,z);scene.add(m)
 }
 flakes=flurry(scene,camera,u)
+snowfall=createSnowfall(scene,camera,profile.compact,(x,z)=>Math.max(height(x,z),resorts.solid(x,z,0)))
+eventSite=createSite(scene,camera,height,u,lighting.extra)
 summit=station(stationSpec,scene,sites.slice(0,3).map(s=>s.uniforms),air,lighting.extra,cables=>{highLines=midiLines(cables)})
 const forest=plant(renderer,scene,camera,u,height,trees,lighting.extra)
 const shells=buildings(new Int16Array(village))
@@ -1159,6 +1179,7 @@ protectEye=townCamera(new Int16Array(village),shells)
 nights=nightlight(renderer,camera,shells)
 bridges(scene,u,lighting.extra,height)
 trains=railway(scene,camera,u,lighting.extra)
+buses=skiBuses(scene,camera,u,lighting.extra,height)
 vehicles=motorway(scene,camera,u,lighting.extra)
 const homes=structures(scene,camera,u,village,cells,lighting.extra,shells,height)
 resorts=skiValley({tracks:marks,snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,shells,renderer,material,filtering:profile.filtering,base:sites[2].uniforms,extra:lighting.extra,air,draw,still,
@@ -1178,7 +1199,7 @@ resorts=skiValley({tracks:marks,snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,s
    films.area=Promise.resolve(data)
    const end=(data.length-1)/10
    areaStages=[[0,name]]
-   if(data.park){
+   if(data.park||data.mountain){
     areaStages.push(...data.next,[data.stop,'Finish'])
    }else if(data.view){
     const finish=Math.max(end*.72,end-12)
@@ -1360,8 +1381,8 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
   {ids:[1],glacier:true,pieces:[...lead(moyen),...home],lunch:[moyen[nearest(moyen,[3521,1300])]]},
   {ids:[2],glacier:true,pieces:grandTrip.legs,lunch:[grand[nearest(grand,[2796,951])]]},
   {ids:[3],glacier:true,pieces:mountain,lunch:[[-581,3076,9],[-830,5310],[-1190,6040]]},
-  {ids:[4],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Couloir des Cosmiques'].concat(west.Return.slice(1))}],lunch:[west['Couloir des Cosmiques'].at(-3)]},
-  {ids:[5],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Glacier Rond'].slice(0,west.climb+1),kind:'foot'},{points:west['Glacier Rond'].slice(west.climb).concat(west.Return.slice(1))}],lunch:[west['Glacier Rond'].at(-3)]},
+  {ids:[4],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{steep:true,points:west['Couloir des Cosmiques'].concat(west.Return.slice(1))}],lunch:[west['Couloir des Cosmiques'].at(-3)]},
+  {ids:[5],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Glacier Rond'].slice(0,west.climb+1),kind:'foot'},{steep:true,points:west['Glacier Rond'].slice(west.climb).concat(west.Return.slice(1))}],lunch:[west['Glacier Rond'].at(-3)]},
   {ids:[4,5],lunch:[west.Return[Math.round(west.Return.length*.6)]]},
   {ids:[6],glacier:true,pieces:[ridge,{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...crossing,{points:periades.descent},{points:classic.slice(periades.rejoin)}],lunch:[periades.glacier[toe],periades.descent[Math.round(periades.descent.length*.3)]]},
   {ids:[7],pieces:backTrips[0].legs,lunch:[[-972,-10169],[-1397,-10967]]},
@@ -1374,7 +1395,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  async function openLocation(){
  const link=location.hash.slice(1)
  const linkedTour=backTours.find(key=>link===key+'-flight')
- const rail=[...railFilms,roadFilm].find(f=>link===f.slug+'-flight')
+ const rail=[...railFilms,...busFilms,roadFilm].find(f=>link===f.slug+'-flight')
  const initial=link===rideSlug||link===slug(speedFilm.title)?'pas-de-chevre':link==='tunnel-du-mont-blanc-flight'?'tunnel-du-mont-blanc':rail?rail.slug:linkedTour?slug(closeViews[tourMap[tourRoute[linkedTour]]][0]):link==='grands-mulets-flight'||link==='bosses-ridge'?'grands-mulets':link==='piton-nord-approach'?'piton-nord-station':
   link==='icefall-approach'||link==='panoramic-crossing'?'icefall':link
  const direct=closeViews.findIndex(([title])=>slug(title)===initial)
@@ -1397,6 +1418,8 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  }else if(link===slug(speedFilm.title))startFlight(speedFilm.kind)
  else if(link===slug(cloudFilm.title))startFlight(cloudFilm.kind)
  else if(link==='flight-over-chamonix')startFlight('paraglide')
+ if(link===slug(iceClimbFilm.title))startFlight('iceClimb')
+ if(link===slug(nordicFilm.title))startFlight('nordic')
  if(link==='avalanche-rescue')startFlight('avalanche')
  if(link==='glacier-rescue')startFlight('rescue')
  if(rail)startFlight(rail.kind)
@@ -1410,6 +1433,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
   if(route>=0)goOuting(route,along[1])
  }
  if(link==='bosses-ridge')startFlight('mulets',157.5)
+ if(link==='grands-mulets-story')goOuting(3,'story')
  if(link==='grands-mulets-flight')startFlight('mulets')
  if(link==='piton-nord-approach')startFlight('tram',79.4)
  if(link==='icefall-approach')startFlight('flight',62.6)
@@ -1488,7 +1512,7 @@ function syncRoutes(){
   // tour's colour even when both checkboxes are enabled.
   const preferred=leg.id>=7?(tourFocus==='belvedere'?8:7):tourRoute[tourFocus]
   // People on a tour see the snow, not the line on the map.
-  const visible=touring?filmKind!=='outing'&&tourRoute[filmKind]===leg.id:
+  const visible=touring?filmKind!=='outing'&&!flight.story&&tourRoute[filmKind]===leg.id:
     routeInputs[leg.id].checked&&(!leg.shared||!routeInputs[leg.host].checked||preferred===leg.id)
   leg.lines.forEach(line=>line.visible=visible&&(touring||!resorts?.active))
  }
@@ -1600,7 +1624,7 @@ let frameId=0,dirty=false,moveUntil=0,lastPaint=0,ambient=false,streaming=false
 let lastStep=0,step=1/60,late=0
 function breeze(ground){
  const clear=camera.position.y-ground
- const amount=(1-T.MathUtils.smoothstep(clear,25,90))*T.MathUtils.smoothstep(camera.position.y,1900,2600)*(still.matches?0:1)
+ const amount=day.fall?0:(1-T.MathUtils.smoothstep(clear,25,90))*T.MathUtils.smoothstep(camera.position.y,1900,2600)*(still.matches?0:1)
  u.time.value=still.matches?0:performance.now()*.00084%3600
  flakes(amount*.8)
  return amount>.01
@@ -1648,7 +1672,7 @@ function paint(now){
   late=flight.frame?late+delta-step:0
   const catchUp=late*.1;late-=catchUp
   progress=Math.min(duration,progress+rate*(step+catchUp));place(false)
-  if(progress>=duration){if(flight.frame){progress=0;marks.reset()}else toggle()}
+  if(progress>=duration){if(flight.frame&&!flight.story){progress=0;marks.reset()}else toggle()}
  }
  const phase=moving?'motion':ambient&&!touring?'idle':'still'
  const budget=quality.frame(now,phase,W,H,devicePixelRatio)
@@ -1680,7 +1704,7 @@ function paint(now){
   // At a changeover the wearer bends to the bindings. The legs and
   // boots fill the lower frame here, so the lens can follow the hands.
   const bend=crowd?.rider?.tour?.kind==='change'?22*(1-side):0
-  const limit=T.MathUtils.degToRad((filmKind===speedFilm.kind?94:isGlide(filmKind)?96:66)+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
+  const limit=T.MathUtils.degToRad((filmKind==='nordic'?80:filmKind===speedFilm.kind?94:isGlide(filmKind)?96:66)+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
   const base=Math.min(e,limit)
   lookDip=clamp(lookDip,-1.48-base,limit-base)
   const yaw=-a+lookYaw,pitch=base+lookDip
@@ -1688,7 +1712,16 @@ function paint(now){
   camera.rotateZ(roll)
   if(filmKind===speedFilm.kind&&flight.rotation)camera.quaternion.premultiply(flight.rotation)
  }else if(!rescue){
-  if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  if(touring&&flight.story)camera.position.y=Math.max(camera.position.y,surfaceY+.44)
+  else if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  // Dip under the fabric like a skier following through the start arch.
+  // Limit the effect to the gate so it never pulls down the chase on airs.
+  if(touring&&flight.competition){
+   const [gx,gz]=flight.competition.start
+   const gap=Math.hypot(camera.position.x-gx,camera.position.z-gz)
+   const low=1-T.MathUtils.smoothstep(gap,2.4,12)
+   camera.position.y=T.MathUtils.lerp(camera.position.y,surfaceY+1.66,low)
+  }
   if(!touring&&!following&&!resorts.active)protectEye(camera.position,x,y,z)
   camera.lookAt(x,y,z)
  }
@@ -1698,7 +1731,9 @@ function paint(now){
  marks.begin(touring,sceneTime,camera.position)
  if(touring&&filmKind===speedFilm.kind)flight.tracks(marks)
  const effects=resorts.update(state,touring,sceneTime,touring&&!manual&&!flight.frame&&!rescue?cameraFrames()[Math.min(flight.length-1,Math.floor(progress*10)+75)]:null,filmKind,touring?progress/duration:0,changed,
-  touring&&(isGlide(filmKind)||filmKind==='outing'&&tourRoute.outing===2)?['brevent']:
+  touring&&busFilms.includes(flight.railFilm)?flight.railFilm.sectors:
+  touring&&filmKind==='iceClimb'?['balme']:
+  touring&&(filmKind==='nordic'||isGlide(filmKind)||filmKind==='outing'&&tourRoute.outing===2)?['brevent']:
   (touring?filmKind==='outing'&&tourRoute.outing===11:routeInputs[11].checked&&!tourFocus&&!resorts.active)?passonSurveys:
   (touring&&flight.frame?tourRoute.outing>=7:backTours.includes(touring?filmKind:tourFocus))?(touring||d>3000?overviewSurveys:backSurveys):undefined,touring?flight:null,progress)
  const relaying=redrape(resorts.revision())
@@ -1708,17 +1743,22 @@ function paint(now){
  const ridgeView=location.hash==="#midi-z"&&!routeInputs.some(input=>input.checked)
  const walking=crowd.update(id=>filmed!==undefined?id===filmed:!resorts.active&&(ridgeView?id<3:routeInputs[id].checked),sceneTime,!!following&&!touring)
  marks.render(renderer)
+ const competitionMotion=eventSite.update(sceneTime)
+ snowfall.shelter(touring&&filmKind===roadFilm.kind?T.MathUtils.smoothstep(progress,392,395):0)
+ const snowMotion=snowfall.update(sceneTime,day.fall,day.wind,still.matches)
  const movingCars=vehicles.update(sceneTime,still.matches,touring&&filmKind===roadFilm.kind&&progress>=394.6)
+ const busMotion=buses.update(sceneTime,touring?filmKind:'',progress,location.hash.slice(1),still.matches)
  const trainMotion=trains.update(sceneTime,touring?filmKind:'',progress,location.hash.slice(1),still.matches)
  const refresh=wasStreaming||streaming
- lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting||movingCars||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
+ lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||competitionMotion||crowd.casting||movingCars||busMotion||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
  u.windClock.value=still.matches?0:touring?progress+(manual?.elapsed||0):now*.001
  u.riverTime.value=still.matches?0:sceneTime
  const eye=camera.position
  const byRiver=!still.matches&&eye.y<2000&&eye.x>-3450&&eye.x<2400&&Math.abs(eye.x+eye.z+3970)<2170
- ambient=(breeze(surfaceY)||byRiver||effects.animate||walking||movingCars||trainMotion)&&!touring
+ ambient=(breeze(surfaceY)||snowMotion||byRiver||effects.animate||walking||movingCars||busMotion||trainMotion)&&!touring
  const nearby=sound(now,camera,surfaceY,touring,playing,!fly&&!moving&&!ambient&&!streaming,touring?rate:1,
-  touring&&filmKind==='rescue'?progress:undefined,touring&&filmKind==='avalanche'?progress:undefined,touring&&isGlide(filmKind)?manual?.motion?.time??(progress+(flight.offset||0)):undefined,touring?flight.birds:undefined,isGlide(filmKind)?manual?.motion:undefined,touring?flight.motion:undefined,frameStart)
+  touring&&filmKind==='rescue'?progress:undefined,touring&&filmKind==='avalanche'?progress:undefined,touring&&isGlide(filmKind)?manual?.motion?.time??(progress+(flight.offset||0)):undefined,touring?flight.birds:undefined,isGlide(filmKind)?manual?.motion:undefined,touring?flight.motion:undefined,frameStart,touring&&filmKind==='iceClimb'?progress:undefined,sceneTime,
+  touring&&flight.competition?{...flight.competition,rider:manual?.motion?.rider??anchor}:null)
  if(nearby&&!touring)ambient=true
  if(changed)labels()
  if(rescue&&flight.clouds)flight.clouds(renderer,scene,camera,still.matches)
@@ -1780,7 +1820,7 @@ function resize(){
  }
  if(touring&&flight.railFilm&&Math.abs(W/H-innerWidth/innerHeight)>.001){
   const film=flight.railFilm
-  flight=film===roadFilm?roadFlight(height,innerWidth/innerHeight):railFlight(film,height,innerWidth/innerHeight,resorts.solid)
+  flight=film===roadFilm?roadFlight(height,innerWidth/innerHeight):(busFilms.includes(film)?busFlight:railFlight)(film,height,innerWidth/innerHeight,resorts.solid,protectEye)
   flight.railFilm=film
   place(false)
  }
@@ -1971,8 +2011,17 @@ $('#meet').onclick=()=>{
  state=[...crowd.where(),p.range,best.a,pitch]
  following=state.slice(0,3);draw()
 }
+const eventHud=createHud()
+const cycleSnow=snowPicker(({cm,buried,fall})=>{
+ u.snowDay?.value.set(cm/45,buried,fall)
+ if(snowfall)draw(true)
+})
 addEventListener('keydown',e=>{
- if(e.target.id==='volume')return
+ if(e.target.id==='volume'||e.target.classList.contains('snowPick'))return
+ if(e.code==='KeyP'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!$('#about').open){
+  if(!e.repeat)cycleSnow()
+  return
+ }
  if(guide.shortcut(e))return
  if(touring){
   const clean=document.body.classList.contains('cleanFilm')
@@ -1995,7 +2044,7 @@ addEventListener('keydown',e=>{
     e.preventDefault()
     if(!e.repeat)e.code==='Space'?pauseRide():retryRide()
    }
-   else if(driveKeys[e.code]){e.preventDefault();if(!manual.wing)guide.input(0);hold(e.code,driveKeys[e.code],e.repeat)}
+   else if(driveKeys[e.code]){e.preventDefault();if(!manual.wing||manual.nordic)guide.input(0);hold(e.code,driveKeys[e.code],e.repeat)}
    return
   }
   if(povView()&&!['SELECT','INPUT'].includes(e.target.tagName)){
@@ -2038,9 +2087,11 @@ function stopTour(){
  guide.dismiss()
  if(isGlide(filmKind))camera.near=.6
  if(!touring)return
- if(filmKind===speedFilm.kind)camera.near=.6
+ if(filmKind===speedFilm.kind||filmKind==='nordic')camera.near=.6
  if(manual)leaveRun()
+ eventSite.set(null);eventHud.set(null)
  flight.release?.()
+ if(flight.story)delete films.muletsStory
  if(flight.frameRescue&&location.hash==='#'+slug(flight.title))rememberView(beforeRescue)
  marks.reset()
  if(beforeTourRate!==null){setRate(beforeTourRate);beforeTourRate=null}
@@ -2049,11 +2100,11 @@ function stopTour(){
  touring=false;playing=false;lastStep=0;moveUntil=0
  if(filmKind==='area'&&/-(ride|ski|follow)-/.test(location.hash))rememberView(savedArea)
  crowd?.ride(null);roll=0;rest(false);awake(false)
- if(filmKind==='outing'){crowd.arrive();rememberView(savedOuting);resumeArea?.(savedOuting);resumeArea=null}
+ if(filmKind==='outing'||flight.story){crowd.arrive();rememberView(savedOuting);resumeArea?.(savedOuting);resumeArea=null}
  if(location.hash==='#tunnel-du-mont-blanc-flight')rememberView('Tunnel du Mont Blanc')
  if(flight.railFilm&&location.hash==='#'+flight.railFilm.slug+'-flight')rememberView(flight.railFilm.title)
  if(backTours.includes(filmKind)&&location.hash==='#'+filmKind+'-flight')rememberView(closeViews[tourMap[tourRoute[filmKind]]][0])
- if(location.hash==='#grands-mulets-flight'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
+ if(location.hash==='#grands-mulets-flight'||location.hash==='#grands-mulets-story'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
  if(location.hash==='#piton-nord-approach')rememberView('Piton Nord station')
  if(location.hash==='#icefall-approach'||location.hash==='#panoramic-crossing')rememberView('Icefall')
  document.body.classList.remove('cinema','cleanFilm')
@@ -2074,18 +2125,19 @@ function nightfall(dark){
 function accompany(){
  const live=flight.frame(progress,W/H)
  if(!live)return
+ if(flight.story&&flight.cut!==live.cut){flight.cut=live.cut;marks.reset();swing=[0,0,1]}
  const [x,y,z,tx,ty,tz]=live.shot,d=Math.hypot(x-tx,y-ty,z-tz)
  if(framed&&flight.view==='follow'){
   swing[0]+=state[4]-framed[4];swing[1]=clamp(swing[1]+state[5]-framed[5],-.3,1.2);swing[2]=clamp(swing[2]*state[3]/framed[3],.55,12)
  }
- state=[tx,ty,tz,d*swing[2],Math.atan2(x-tx,tz-z)+swing[0],clamp(Math.asin((y-ty)/d)+swing[1],flight.view==='ski'?-1.5:.02,1.5)]
+ state=[tx,ty,tz,d*swing[2],Math.atan2(x-tx,tz-z)+swing[0],clamp(Math.asin((y-ty)/d)+swing[1],flight.view==='ski'||flight.story?-1.5:.02,1.5)]
  framed=state.slice();roll=live.roll
  passTime(live.hour)
  nightfall(live.dark||0)
  anchor=live.dark||live.rider?.tour?.line?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
  const activity=live.activity??live.kind
- if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
+ if(!flight.story&&activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
 }
 let resumeArea=null,doing='',savedOuting='',lady=Math.random()<.5
 // Go on a tour with one skier, from the first step to the last.
@@ -2097,16 +2149,18 @@ async function goOuting(route,view){
  routeInputs[route].checked=true
  const localTrip=route===2?grandTrip:backTrips[route-7]??localRoutes[route-9]
  if(localTrip)await resorts.prepare([],route===11?passonSurveys:route===7||route===8?overviewSurveys:['brevent'])
- const epoch=performance.now()*.001,woman=!lady,trip=crowd.depart(route,epoch,woman,localTrip?.legs)
+ const story=view==='story',epoch=performance.now()*.001,woman=story||!lady,trip=crowd.depart(route,epoch,woman,localTrip?.legs,story)
  if(!trip)return
- rememberView(view+' '+name)
+ rememberView(story?'grands-mulets-story':view+' '+name)
  const solid=route===3?planStation(resorts.solid):resorts.solid
- const film=outing(trip,{view,height,solid,snow:crowd.snow})
+ const film=story?muletsStory(trip,height,crowd.snow,solid):outing(trip,{view,height,solid,snow:crowd.snow})
  film.skis=drawSkis(film.woman=lady=woman);film.epoch=epoch
  tourRoute.outing=route;tourChapters.outing=trip.chapters.map(([t,kind,activity])=>[t,doings[activity??kind],kind])
  swing=[0,0,1];framed=null;doing=''
- films.outing=Promise.resolve(film)
- await startFlight('outing')
+ const key=story?'muletsStory':'outing'
+ if(story)tourRoute.muletsStory=3
+ films[key]=Promise.resolve(film)
+ await startFlight(key)
 }
 // Left alone, the controls and the pointer go away and the screen stays on.
 let resting=0,lock=null
@@ -2146,6 +2200,7 @@ function place(request=true){
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
+ if(flight.competition&&!manual)eventHud.update(anchor,progress,flight,null)
  if(flight.view)$('#freeToggle').hidden=!anchor&&!flight.takeOver
  const stamp=clock(progress);if($('#elapsed').textContent!==stamp)$('#elapsed').textContent=stamp
  const current=stages.findLastIndex(([at])=>progress>=at)
@@ -2179,7 +2234,7 @@ const guide=skiGuide(()=>{
  }
 })
 function hold(id,key,repeat=false){
- if(!manual||manual.motion.ended||manual.wing&&key==='jump')return
+ if(!manual||manual.motion.ended||manual.wing&&!manual.nordic&&key==='jump')return
  if(!playing){
   if(repeat)return
   pauseRide()
@@ -2198,24 +2253,24 @@ for(const pad of pads){
   // thumb free to steer. Buffer the gesture even between rendered frames.
   let slide
   pad.onpointermove=e=>{
-   if(!manual||slide?.id!==e.pointerId)return
+   if(!manual||manual.nordic||slide?.id!==e.pointerId)return
    manual.grabSlide=slide.y-e.clientY>26
   }
   pad.onpointerup=e=>{
-   if(!manual||slide?.id!==e.pointerId)return
+   if(!manual||manual.nordic||slide?.id!==e.pointerId)return
    manual.grabTap=manual.grabSlide||slide.y-e.clientY>26
    manual.grabSlide=false;slide=null
   }
   pad.onpointercancel=()=>{if(manual){manual.cancelJump=true;manual.tap=manual.grabSlide=manual.grabTap=false}slide=null}
   pad.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')slide={id:e.pointerId,y:e.clientY}})
-  pad.onclick=e=>{if(!e.detail&&manual&&!manual.wing){hold('tap','jump')}}
+  pad.onclick=e=>{if(!e.detail&&manual&&(!manual.wing||manual.nordic)){hold('tap','jump')}}
  }
  const label={left:pair('Turn left','À gauche'),right:pair('Turn right','À droite'),push:pair('↑ Push','↑ Pousser'),brake:pair('↓ Brake','↓ Freiner')}[key]
  if(key==='push'||key==='brake')put(pad,label)
  if(label)put(pad,label,'aria-label')
  pad.onpointerdown=e=>{
   e.preventDefault();pad.setPointerCapture(e.pointerId)
-  if(manual&&!manual.wing)guide.input(e.pointerType==='mouse'?0:1)
+  if(manual&&(!manual.wing||manual.nordic))guide.input(e.pointerType==='mouse'?0:1)
   hold(e.pointerId,key)
  }
  pad.onlostpointercapture=e=>held.delete(e.pointerId)
@@ -2244,10 +2299,11 @@ function switchCamera(view){
 }
 function skiControls(){
  $('#skiControls').hidden=!flight.view
- guide.visible(!!flight.view&&!flight.takeOver,manual)
+ const nordic=filmKind==='nordic'
+ guide.visible(!!flight.view&&(!flight.takeOver||nordic),manual,nordic,flight.mountain,flight.competition)
  $('#centerLook').hidden=!povView()
  put($('#centerLook'),manual?pair('Recenter','Recentrer'):pair('Drag to look around · R to recenter','Glisser pour regarder · R pour recentrer'),'title')
- put($('#skiCamera'),flight.takeOver?pair('Flight camera','Caméra de vol'):'Ski camera','aria-label')
+ put($('#skiCamera'),flight.takeOver&&!nordic?pair('Flight camera','Caméra de vol'):'Ski camera','aria-label')
  for(const button of cameraButtons){
   const own=button.dataset.camera==='ski'
   put(button,flight.takeOver?(own?'1st person':'3rd person'):(own?'Ski 1st person':'Ski 3rd person'),'aria-label')
@@ -2257,9 +2313,9 @@ function skiControls(){
  $('#velocity').hidden=!manual
  deck.show(manual)
  document.body.classList.toggle('manual',!!manual)
- put($('#freeToggle'),flight.takeOver?
+ put($('#freeToggle'),nordic?(manual?pair('Back to film','Retour au film'):pair('Ski the loop','Skier la boucle')):flight.takeOver?
   manual?pair('Back to film','Retour au film'):pair('Freeride','Vol libre'):
-  manual?pair('Back to route','Retour au parcours'):pair('Free skiing','Ski libre'))
+  manual?pair('Back to route','Retour au parcours'):flight.competition?pair('Enter event','Participer'):pair('Free skiing','Ski libre'))
 }
 put($('#centerLook span'),pair('Recenter','Recentrer'))
 put($('#centerLook'),pair('Recenter','Recentrer'),'aria-label')
@@ -2298,24 +2354,28 @@ function watchSkiPad(ride){
  poll()
 }
 function startRide(){
+ if(flight.competition){progress=0;place(false)}
  const wing=!!flight.takeOver
  if(!wing&&!anchor)return
- manual={wing,playing,rate,view:flight.view,near:camera.near,start:wing?progress:skiCheckpoint(anchor,height)}
- if(wing)rememberView(filmKind===cloudFilm.kind?cloudRide:isGlide(filmKind)?glideSlug:rideSlug)
+ manual={wing,nordic:filmKind==='nordic',playing,rate,view:flight.view,near:camera.near,start:wing?progress:skiCheckpoint(anchor,height)}
+ if(manual.nordic)watchSkiPad(manual)
+ else if(wing)rememberView(filmKind===cloudFilm.kind?cloudRide:isGlide(filmKind)?glideSlug:rideSlug)
  else {
   watchSkiPad(manual)
   manual.course=flight.course(progress)
+  manual.start.mountain=flight.mountain
   manual.start.gear=skis[flight.skis]
  }
  retryRide()
 }
 function retryRide(){
+ if(flight.competition)eventHud.reset()
  held.clear();marks.reset()
  manual.tap=manual.cancelJump=manual.grabSlide=manual.grabTap=false
  manual.controller=skiInput()
  if(!manual.wing){manual.bearing=skiBearing(manual.course);manual.chase=skiChase()}
  manual.advance=manual.wing?flight.takeOver(manual.start,resorts.skiSolid):
-  freeRun(manual.start,height,resorts.skiSolid.skier,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
+  freeRun(manual.start,height,courseObstacles(flight.competition,resorts.skiSolid.skier,height),(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }
@@ -2329,7 +2389,7 @@ function pauseRide(){
 function skiStep(dt){
  const keys={}
  for(const key of held.values())keys[key]=true
- if(!manual.wing&&playing&&dt>0){
+ if((!manual.wing||manual.nordic)&&playing&&dt>0){
   if(manual.controller(keys,controllers()))guide.input(2)
   if(manual.tap){keys.jump=true;manual.tap=false}
   if(manual.grabSlide||manual.grabTap){keys.push=true;manual.grabTap=false}
@@ -2340,6 +2400,7 @@ function skiStep(dt){
  const run=manual.advance(dt,keys)
  manual.motion=run
  manual.elapsed=run.elapsed
+ if(flight.competition)eventHud.update(anchor,progress,flight,manual)
  const pace=manual.wing?run.speed:run.rider.speed
  const speed=manual.wing&&run.ended?Math.round(run.distance)+' m':Math.round(pace*3.6)+' km/h'
  if($('#velocity').textContent!==speed)$('#velocity').textContent=speed
@@ -2373,15 +2434,15 @@ function leaveRun(){
  marks.reset()
  playing=manual.playing;rate=manual.rate;lastStep=0
  manual=null;held.clear();framed=null;centerLook();skiControls();place()
- const cinema=playing&&(filmKind==='outing'||!!flight.frameRescue)
+ const cinema=playing&&(filmKind==='outing'||flight.story||!!flight.frameRescue)
  rest(playing&&(cinema||flight.view));awake(cinema)
 }
 function toggle(){
  playing=!playing;lastStep=0;step=1/60;late=0;prev=0;times=[]
  play.textContent=playing?'Ⅱ':'▶';put(play,playing?'Pause flight':'Play flight','aria-label')
  if(playing&&progress>=duration){progress=0;marks.reset()}
- if(flight.view||flight.frameRescue||filmKind==='outing')rest(playing)
- if(flight.frameRescue||filmKind==='outing')awake(playing)
+ if(flight.view||flight.frameRescue||filmKind==='outing'||flight.story)rest(playing)
+ if(flight.frameRescue||filmKind==='outing'||flight.story)awake(playing)
  moveUntil=0;draw()
 }
 async function pilot(kind){
@@ -2389,14 +2450,25 @@ async function pilot(kind){
  if(touring&&filmKind===kind&&!manual)startRide()
 }
 async function startFlight(kind,pausedAt,startAt){
+ if(kind==='muletsStory'&&!films.muletsStory)return goOuting(3,'story')
  const requestedView=location.hash
- const railFilm=[...railFilms,roadFilm].find(f=>f.kind===kind)
+ const railFilm=[...railFilms,...busFilms,roadFilm].find(f=>f.kind===kind)
  if(railFilm){
   if(railFilm!==roadFilm||(startAt??roadFilm.start)<174)await resorts.prepare([],railFilm.sectors)
   if(touring||requestedView!==location.hash)return
-  const frames=railFilm===roadFilm?roadFlight(height,W/H):railFlight(railFilm,height,W/H,resorts.solid)
+  const frames=railFilm===roadFilm?roadFlight(height,W/H):(busFilms.includes(railFilm)?busFlight:railFlight)(railFilm,height,W/H,resorts.solid,protectEye)
   frames.railFilm=railFilm
   films[kind]=Promise.resolve(frames)
+ }
+ if(kind==='iceClimb'){
+  await resorts.prepare([],['balme'])
+  if(touring||requestedView!==location.hash)return
+  films.iceClimb??=Promise.resolve(iceClimbScene(height,u.grain.value,profile.compact))
+ }
+ if(kind==='nordic'){
+  await resorts.prepare([],['brevent'])
+  if(touring||requestedView!==location.hash)return
+  films.nordic??=Promise.resolve(nordicScene((x,z)=>crowd.snow(x,z,{x,z}),u,()=>still.matches))
  }
  if(kind===speedFilm.kind){
   await resorts.prepare([],['montets'])
@@ -2429,18 +2501,20 @@ async function startFlight(kind,pausedAt,startAt){
  if(touring||requestedView!==location.hash){if(kind==='outing'&&!touring)crowd.arrive();return}
  ui.close()
  priorLight=mode
+ if(busFilms.includes(railFilm))rememberView(railFilm.slug+'-flight')
  if(data.frameRescue){
   beforeRescue=requestedView==='#'+slug(data.title)||[rideSlug,glideSlug,cloudRide].includes(requestedView.slice(1))?(kind===speedFilm.kind?'pas-de-chevre':''):requestedView.slice(1)
   rememberView(data.title);setLighting(kind===cloudFilm.kind?2:0)
  }else if(!chosenLight)setLighting(kind==='blanche'||kind==='tour'||kind==='montenversTrain'?1:0)
  marks.reset()
  flight=data
+ eventSite.set(flight.competition||null);eventHud.set(flight.competition||null)
  if(flight.takeOver)flight.view='follow'
  flightEpoch=data.epoch??performance.now()*.001
  filmKind=kind
  // The massif and ski tour flyovers start at 2×. Ski outings also use
  // tourRoute, so exclude them from the faster default.
- if(kind==='flight'||(kind!=='outing'&&Object.hasOwn(tourRoute,kind))){
+ if(kind==='flight'||(kind!=='outing'&&!flight.story&&Object.hasOwn(tourRoute,kind))){
   beforeTourRate=rate
   setRate(2)
  }
@@ -2469,7 +2543,7 @@ function skipTransition(){
 nextTransition.onclick=skipTransition
 $('#sceneName').onchange=e=>seekStage(+e.target.value)
 $('#rate').onclick=()=>{
- const slowMotion=flight.park||filmKind==='rescue'||filmKind==='avalanche'
+ const slowMotion=flight.mountain||flight.park||filmKind==='rescue'||filmKind==='avalanche'
  setRate(rate===1&&slowMotion ? .5 : rate<=1 ? 1.5 : rate===1.5 ? 2 : 1)
 }
 function setRate(value){

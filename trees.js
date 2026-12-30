@@ -1,6 +1,8 @@
 import {onRoad,roadHeight} from './blanche.js'
 import {onTrack,railHeight} from './montenversTrack.js'
 import {onTrail} from './mottets.js'
+import {onBusRoad} from './skiBusPath.js'
+import {onNordic} from './nordicPath.js'
 import {sunAim} from './daylight.js'
 import {localLight} from './shadows.js'
 import * as T from 'three'
@@ -333,7 +335,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
  for(let k=0;k<raw.length;k+=3){
   const x=raw[k]/3-6000,z=raw[k+1]/3-8000,h=(raw[k+2]&32767)/20
   const i=Math.floor(x/160),j=Math.floor(z/160),key=i*1000+j
-  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z))continue
+  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z)||onNordic(x,z)||onBusRoad(x,z))continue
   const y=height(x,z)-.57
   if(last!==key){
    cell={x:i*160+80,z:j*160+80,lo:y,hi:y+h,data:[]}
@@ -420,7 +422,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
     for(let i=start;i<end;i+=3){
      const u=stems[i],v=stems[i+1],at=(v*n+u)*4
      const X=sec.x+u*2,Z=sec.z+v*2,Y=(field[at]*256+field[at+1])*.1
-     if(onTrail(X,Z)||onTrack(X,Z)||onRoad(X,Z))continue
+     if(onTrail(X,Z)||onTrack(X,Z)||onRoad(X,Z)||onNordic(X,Z)||onBusRoad(X,Z))continue
      const d2=(X-pos.x)**2+(Y-pos.y)**2+(Z-pos.z)**2
      if(d2>=1740**2)continue
      const hash=variance(X,Z),seed=(hash&65535)/65536

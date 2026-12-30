@@ -1,6 +1,9 @@
 // English labels are also the source strings. Names and survey identifiers
 // stay intact, and formatted labels can provide a whole phrase per language.
+export const addTranslations=labels=>Object.assign(fr,labels)
 const fr={
+ 'Ten more steps':'Encore dix pas',
+ 'Layout backflip':'Salto arrière tendu','Spread eagle':'Écart en étoile','Kick grab':'Grab tendu',
  'Sea of clouds':'Mer de nuages','Paragliding · Last light over Chamonix':'Parapente · Dernières lueurs sur Chamonix',
  'Over the inversion':'Au-dessus de la mer de nuages','Follow the shadow':'Suivre l’ombre','The glory':'La gloire','The last light':'Les dernières lueurs',
  'Fly':'Voler','Watch':'Voir','Watch flyover':'Voir le survol','Choose a flight':'Choisir un vol','Settings':'Réglages',

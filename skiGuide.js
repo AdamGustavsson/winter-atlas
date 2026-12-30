@@ -15,12 +15,23 @@ const moves=[
  [pair('Spin','Rotation'),pair('J + turn','J + virage'),pair('Jump + turn','Saut + virage'),pair('Jump + stick','Saut + stick'),
   pair('Turn as you release a full jump. In the air, steer with the spin to speed up or against it to slow down. Line up the skis for landing.',
    'Tournez au décollage d’un grand saut. En l’air, tournez à l’inverse pour ralentir et aligner les skis.')],
+ [pair('Snow','Neige'),'P',pair('Snowflake','Flocon'),pair('Snowflake','Flocon'),
+  pair('Choose snow beside Sound. Deep snow buries the grooming, slows your skis and widens turns.','Choisissez la neige à côté du son. La poudreuse recouvre le damage, ralentit les skis et élargit les virages.')],
  [pair('Retry','Recommencer'),'R', '↻',pair('Top button · Y / △','Bouton du haut · Y / △')],
  [pair('Pause','Pause'),pair('Space','Espace'),'Ⅱ',pair('Start / Menu','Start / Menu')],
  [pair('Camera','Caméra'),'V',pair('View buttons','Boutons de vue'),pair('Left button · X / □','Bouton gauche · X / □')],
  [pair('Back to route','Retour au parcours'),'Esc',pair('Back to route','Retour au parcours'),pair('Right button · B / ○','Bouton droit · B / ○')]
 ]
+const nordicMoves=[
+ [pair('Change lane','Changer de trace'),'A D','← →',moves[0][3]],
+ [pair('Drive the stride','Accélérer'),'W',moves[1][2],moves[1][3]],
+ moves[2],
+ [pair('Change stride','Changer de pas'),'J',pair('Stride','Pas'),moves[3][3],
+  pair('Cycle through classic, skating and double poling. Release Push to glide.','Alternez pas alternatif, patinage et poussée simultanée. Relâchez pour glisser.')],
+ ...moves.slice(7)
+]
 export function skiGuide(onOpen){
+ let nordic=false,mountain=false,competition=false
  const open=el('skiKeys'),dialog=el('skiGuide'),done=el('skiGuideDone'),devicesBar=el('skiDevices')
  const steer=el('steer'),tip=el('skiTip'),jump=steer.querySelector('[data-drive=jump]')
  let device=matchMedia('(pointer:coarse)').matches?1:0,indicator=null,restore=null,charge=-1
@@ -42,14 +53,21 @@ export function skiGuide(onOpen){
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
   const list=el('skiMoves')
   list.replaceChildren()
-  for(const [name,...labels] of moves){
+  const rows=nordic?nordicMoves:moves.slice()
+  if(mountain)rows.splice(6,0,[pair('Layout backflip','Salto arrière tendu'),pair('Hold J · 1 s','Maintenir J · 1 s'),pair('Hold Jump · 1 s','Maintenir Saut · 1 s'),pair('Hold A / × · 1 s','Maintenir A / × · 1 s'),
+   pair('Hold until the layout cue. Release straight off a big drop, without Push or a turn. On short jumps the skier stays upright.',
+    'Attendez le signal du salto. Relâchez sur une grosse barre, sans pousser ni tourner. Sur un petit saut, le skieur reste debout.')])
+  if(competition)rows.unshift([pair('Aiguilles Open','Aiguilles Open'),pair('100 points','100 points'),pair('100 points','100 points'),pair('100 points','100 points'),
+   pair('Finish between the pads. Line, control, linked turns, flow and air each earn 20 points. Land one clean air in each half. Change direction on both edges as you descend.',
+    'Passez entre les protections. Ligne, contrôle, virages, fluidité et sauts valent 20 points chacun. Réussissez un saut par section et alternez les carres en descendant.')])
+  for(const [name,...labels] of rows){
    const row=document.createElement('div')
    const keys=labels[index],text=labels[3]
    row.append(put(document.createElement('dt'),name),put(document.createElement('dd'),keys))
    if(text)row.append(put(document.createElement('dd'),Array.isArray(text)?text[index]:text))
    list.append(row)
   }
-  put(el('skiPractice'),index===2?
+  put(el('skiPractice'),nordic&&index!==2?pair('Follow the groomed trail. You can steer across the track.','Suivez la piste damée et changez de trace à votre rythme.'):index===2?
    pair('Back / View opens this guide. Use the D-pad to scroll or change tabs. Press the lower button to close.',
     'Back / View ouvre ce guide. Utilisez la croix pour défiler ou changer d’onglet. Appuyez en bas pour fermer.'):index===0?
    pair('Arrow keys work too. Press ? to return here. Tricks need speed, airtime and a clear landing. On glaciers, jump straight.',
@@ -77,6 +95,8 @@ export function skiGuide(onOpen){
   start:[pair('Hold J, then release to jump','Maintenez J puis relâchez pour sauter'),pair('Hold Jump, then release','Maintenez Saut puis relâchez'),pair('Hold the lower button, then release','Maintenez le bouton du bas puis relâchez')],
   pad:pair('View / Back for controls','View / Back pour les commandes'),
   grab:[pair('Hold W to grab · Turn to spin','Maintenez W pour le grab · Tournez pour pivoter'),pair('Slide up for a grab · Turn to spin','Glissez vers le haut pour un grab'),pair('Right trigger to grab · Stick to spin','Gâchette droite pour le grab · Stick pour tourner')],
+  layout:pair('Layout ready · Release on a big drop','Salto prêt · Relâchez sur une grosse barre'),
+  landedGrab:pair('Ski caught · Let go of Push to release','Ski saisi · Relâchez la poussée pour lâcher'),
   armed:pair('Grab ready · Release to jump','Grab prêt · Relâchez pour sauter'),
   caught:pair('Caught an edge · Slow the spin sooner','Carre accrochée · Ralentissez plus tôt'),
   over:pair('Over-rotated · Steer against the spin','Rotation excessive · Contre-braquez'),
@@ -94,10 +114,10 @@ export function skiGuide(onOpen){
   const level=Math.round(100*r.load)
   if(level!==charge){charge=level;jump.style.setProperty('--charge',level+'%')}
   const cue=!playing?'':r.crash?.caught&&r.crash.time<r.crash.rise?'caught':
-   r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(r.air.trick==='360'?'spin':''):
+   r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(r.air.trick==='360'?'spin':keys.push&&Math.abs(r.air.kick)>.69?'landedGrab':''):
    r.air?.after>=0&&Math.abs(r.air.error)>.42?(r.air.error>0?'over':'short'):
    r.jumpBlocked?'blocked':keys.jump&&r.speed<4?'slow':
-   keys.jump&&r.load>0?(keys.push?'armed':'grab'):run.stopped?'retry':
+   keys.jump&&r.layoutReady?'layout':keys.jump&&r.load>0?(keys.push?'armed':'grab'):run.stopped?'retry':
    run.elapsed>8?'':r.speed<1?'push':r.air?'':device===2&&run.elapsed<3?'pad':'start'
   const id=cue+device
   if(id===indicator)return
@@ -107,9 +127,11 @@ export function skiGuide(onOpen){
  return {
   update,
   input(i){device=i;steer.classList.toggle('keyed',!i)},
-  visible(available,manual){
+  visible(available,manual,classic=false,big=false,event=false){
+   nordic=classic;mountain=big;competition=event
+   if(nordic){charge=-1;jump.style.removeProperty('--charge')}
    open.hidden=!available
-   steer.classList.toggle('keyed',!device&&!!manual&&!manual.wing)
+   steer.classList.toggle('keyed',!device&&!!manual&&(!manual.wing||manual.nordic))
    if(!manual||manual.wing){tip.hidden=true;indicator=null}
   },
   dismiss(){restore=null;dialog.close()},

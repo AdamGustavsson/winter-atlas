@@ -1,0 +1,84 @@
+import {skiPop,popFlight} from '../skiPop.js'
+import {airPose} from '../airs.js'
+import {readFileSync as file} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import assert from 'node:assert/strict'
+import {decode} from '../dist/ski/decode.js'
+import {mountainLines,trimLips,mountainLine} from '../bigMountain.js'
+import {localHeight} from '../valley.js'
+import {riderStyle} from '../pistes.js'
+import {conditions,selectSnow} from '../snowDay.js'
+
+assert.equal(riderStyle({park:true},.1),'jibber')
+assert.equal(riderStyle({name:'Kandahar',level:3},.8),'racer')
+assert.equal(riderStyle({name:'Village',level:0},.8),'carver')
+let count=0
+for(const key of ['brevent','montets']){
+ const data=decode(gunzipSync(file(new URL('../dist/ski/'+key+'.dat',import.meta.url))).buffer),s={...data,data},h=(x,z)=>localHeight(s,x,z)
+ const lines=mountainLines(key),before=data.field.slice()
+ const {x,z,n,field}=data
+ trimLips(data,lines,h)
+ let changed=0
+ for(let k=0;k<field.length;k+=4){
+  const cut=(before[k]-field[k])*256+before[k+1]-field[k+1]
+  assert.equal(field[k+2],before[k+2]);assert.equal(field[k+3],before[k+3])
+  if(!cut)continue
+  assert(cut>0&&cut<=2)
+  assert(lines.some(l=>l.features.some(f=>{
+   const dx=x+2*(k/4%n)-f.x,dz=z+2*Math.floor(k/4/n)-f.z,c=Math.cos(f.yaw),u=Math.sin(f.yaw)
+   const d=dx*u+dz*c
+   return d>=-4.5&&d<=-.5&&Math.abs(dx*c-dz*u)<=1.65
+  })))
+  changed++
+ }
+ console.log(key,changed,'snow samples shaved, 20 cm limit')
+ if(key==='brevent'){
+  const f=lines[0].features[0]
+  const take=(long,push=false,turn=0)=>popFlight(f.x,f.z,f.yaw,f.speed,1,turn,push,h,()=>-Infinity,false,turn,true,long)
+  const arc=take(true)
+  assert(arc.layout&&arc.drop>10)
+  assert.equal(airPose(arc,arc.duration*.5).layout,1)
+  assert(airPose(arc,arc.duration-.01).flip< -6.27)
+  assert.equal(take(false).trick,'straight')
+  assert.equal(take(true,true).kick,true)
+  assert.equal(take(true,false,1).trick,'360')
+  for(const hz of [20,30,60,120]){
+   const jump=skiPop()
+   for(let i=0;i<hz;i++){
+    assert(!jump.longHold)
+    jump.step(1/hz,true,false)
+   }
+   assert(jump.longHold)
+   let impulse
+   for(let i=0;i<hz&&!impulse;i++)impulse=jump.step(1/hz,false,false)
+   assert(impulse===1&&jump.longHold)
+   jump.reset()
+   assert(!jump.longHold)
+  }
+ }
+ for(const line of lines){
+  assert.equal(riderStyle(line,.1),'mountain')
+  for(const {id} of conditions){
+   selectSnow(id)
+   for(const seed of [.1,.6,.93]){
+    const {jumps,dist,pace}=mountainLine(line,h,()=>-Infinity,()=>seed)
+    assert.equal(jumps.length,line.features.length)
+    assert(dist.every((d,i)=>!i||d>dist[i-1]))
+    for(const j of jumps){
+     const n=Math.round(j.time*10)
+     assert(Math.abs(dist[n]-j.lip)<.001)
+     assert(Math.abs(j.speed-pace[n])<.1)
+     assert(j.drop>=10&&j.drop<=30&&j.impact<10.5)
+     const t=j.duration,d=t*j.speed
+     const y=h(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw))
+     assert(Math.abs(j.y+j.vy*t-4.905*t*t-y)<.001)
+     count++
+    }
+    if(line.competition)assert.equal(new Set(jumps.map(j=>j.trick)).size,2)
+   }
+  }
+  assert.equal(mountainLine(line,h,()=>Infinity).jumps.length,0)
+ }
+}
+selectSnow('firm')
+console.log(count,'ballistic arcs checked against the local elevation fields')

@@ -1,15 +1,18 @@
+import {onBusRoad} from './skiBusPath.js'
+import {mountainLines,trimLips} from './bigMountain.js'
 import {parkLines,shapeParks} from './parks.js'
 import {onRoad} from './blanche.js'
 import {onTrack} from './montenversTrack.js'
 import {makeHomes,homeBounds,replacesLodge,replacesShell} from './mountainHomes.js'
 import {hotelHeight} from './hotelRock.js'
 import {onTrail} from './mottets.js'
+import {onNordic} from './nordicPath.js'
 import {draw as drawSkis} from './skis.js'
 import * as T from 'three'
 import {chairLayout,prepareChairSnow} from './chairSpecs.js'
 import {stationModel} from './village.js'
 import {skiWalls} from './skiWalls.js'
-import {namedPistes,pisteView,descents,descend,terminals,fenced,skiTrack} from './pistes.js'
+import {namedPistes,pisteView,descents,descend,riderStyle,terminals,fenced,skiTrack} from './pistes.js'
 import {buttonRider} from './buttons.js'
 import {equipment,liftPath} from './lifts.js'
 import {liftView} from './liftView.js'
@@ -105,7 +108,7 @@ export function obstacles(data,shells,paths){
  const side=Math.ceil(n/8),heads=new Int32Array(side*side),links=new Int32Array(stems.length/3)
  for(let p=0;p<stems.length;p+=3){
   const x=data.x+2*stems[p],z=data.z+2*stems[p+1]
-  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z))continue
+  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z)||onBusRoad(x,z)||onNordic(x,z))continue
   const cell=(stems[p]>>3)+(stems[p+1]>>3)*side
   links[p/3]=heads[cell];heads[cell]=p+1
  }
@@ -292,6 +295,16 @@ export function inspection(l,h,above){
  }
  return best
 }
+// Two rectangular proxies for irregular buildings leave less than two
+// metres of the D213 opposite Les Houches Mairie. Trim the road-facing
+// dimensions before the rendering, camera and wall indices diverge.
+export function fitMairieLodges(data){
+ if(data.key!=='houches')return
+ for(const p of data.lodges){
+  if(p[0]===-5543.9&&p[2]===619.3)p[4]=Math.min(p[4],12)
+  if(p[0]===-5569.1&&p[2]===612)p[3]=Math.min(p[3],21.4)
+ }
+}
 export function skiValley({tracks,scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still,snow}){
  const sectors=regions.map(([key,x,z,w])=>({key,x,z,w,amount:0,stamp:0,retry:0}))
  let active=null,index=-1,generation=0,highlight=false,mode='map',selected,focusTime=0
@@ -315,10 +328,12 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   const lines=areaLines(sectors.indexOf(s))
   s.promise=Promise.all([load(s.key),lines]).then(([data,raw])=>{
    if(data.key!==s.key||s.x!==data.x||s.z!==data.z||s.w!==data.w)throw Error('Survey mismatch')
+   fitMairieLodges(data)
    const paths=raw.lifts.map(liftPath)
    prepareChairSnow(data,paths)
    s.data=data
-   const parks=parkLines(s.key)
+   const parks=parkLines(s.key),faces=mountainLines(s.key)
+   trimLips(data,faces,(x,z)=>localHeight(s,x,z))
    shapeParks(data,parks,(x,z)=>localHeight(s,x,z))
    const uniforms={...base,...areaUniforms()}
    uniforms.sector.value.set(s.x,s.z,s.w,0)
@@ -329,7 +344,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    uniforms.midiC={value:map}
    s.mat=material(uniforms)
    s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z),parks,tracks)
-   s.raw=raw;s.pistes=[...parks,...namedPistes(raw.runs)]
+   s.raw=raw;s.pistes=[...parks,...faces,...namedPistes(raw.runs)]
    s.above=obstacles(data,shells,s.scene.paths)
    s.descents=descents(raw.runs,(x,z)=>localHeight(s,x,z),terminals(s.scene.paths))
    scene.add(s.scene.group)
@@ -471,7 +486,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   if(!run||!active?.data)return
   const h=(x,z)=>localHeight(active,x,z)
   active.fenced??=fenced(active.above,active.scene.edges,h)
-  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above})
+  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above,style:riderStyle(run)})
   // Every other ride is a woman's. Who goes first is left to chance.
   // The skis are drawn from the men's or the women's range.
   path.view=view;path.woman=woman=!woman;path.skis=drawSkis(woman)

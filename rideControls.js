@@ -20,10 +20,13 @@ export function rideControls(pause,retry){
  let last='',reading=''
  function show(manual){
   const wing=manual?.wing
-  deck.querySelector('[data-drive=jump]').hidden=!manual||!!wing
+  const jump=deck.querySelector('[data-drive=jump]')
+  jump.hidden=!manual||!!wing&&!manual.nordic
+  put(jump,manual?.nordic?pair('Stride','Pas'):pair('Jump','Saut'))
+  describe(jump,manual?.nordic?pair('Change stride (J)','Changer de pas (J)'):pair('Hold and release to jump (J) · Hold Push for a grab','Maintenir et relâcher pour sauter (J) · Maintenir Pousser pour un grab'))
   el('rideInfo').hidden=!manual
-  const forward=wing?pair('↑ Dive','↑ Plonger'):pair('↑ Push','↑ Pousser')
-  const brake=wing?pair('↓ Flare','↓ Arrondir'):pair('↓ Brake','↓ Freiner')
+  const forward=wing&&!manual.nordic?pair('↑ Dive','↑ Plonger'):pair('↑ Push','↑ Pousser')
+  const brake=wing&&!manual.nordic?pair('↓ Flare','↓ Arrondir'):pair('↓ Brake','↓ Freiner')
   for(const [key,text] of [['push',forward],['brake',brake]]){
    const pad=deck.querySelector('[data-drive='+key+']')
    put(pad,text);put(pad,text,'aria-label')
@@ -45,10 +48,10 @@ export function rideControls(pause,retry){
   const air=r.rider?.air,hit=r.rider?.crash
   const ski=hit?(!hit.hard?'glance':hit.time<hit.rise?'fall':'recover'):air?.onRail?'rail':air?.airborne?(air.kick?'grab':'air'):
    r.rider?.pop>0&&r.rider?.load>0?'extend':r.rider?.load>.97?'ready':'ski'
-  const label=r.ended||(!playing?'pause':r.touchdown?'landing':r.stopped?'stopped':r.rider?ski:r.gap<.01?'ski':Math.ceil(r.gap))
+  const label=r.ended||(!playing?'pause':r.nordic?r.status:r.touchdown?'landing':r.stopped?'stopped':r.rider?ski:r.gap<.01?'ski':Math.ceil(r.gap))
   if(label===last)return
   last=label
-  const message={
+  const message=r.nordic&&playing&&!r.ended?r.status:{
    bouchet:'Bois du Bouchet',landing:pair('Landing','Atterrissage'),
    stopped:pair('Stopped','À l’arrêt'),landed:pair('Landed','Au sol'),
    finish:'Mer de Glace',blocked:pair('Obstacle','Obstacle'),edge:pair('Map edge','Limite'),

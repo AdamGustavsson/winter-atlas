@@ -835,6 +835,7 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
   near.length=shown.length=0
   for(let i=0;i<crowd.length;i++){
    const s=crowd[i]
+   if(film?.reserved?.has(s))continue
    if((s.x-pos.x)**2+(s.z-pos.z)**2>(s.size+850*coverage)**2)continue
    const o=s.at(clock,poses[i])
    if(!o.cover||(o.x-pos.x)**2+(o.z-pos.z)**2>(850*coverage)**2)continue

@@ -55,9 +55,9 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
   if(view==='ski'){
    // On rappel the body faces into the wall. Look out over the brake
    // shoulder towards the landing, with the eye just off the face.
-   let want=o.yaw
+   let want=o.yaw-(o.slip||0)*.8
    if(rappel)want+=PI+wrap(uphill-o.yaw)*S(grade,.3,.85)-.21
-   if(ski){trip.at(t+2.2,p);if(p.stretch&&hypot(p.x-o.x,p.z-o.z)>2)want=o.yaw+.6*wrap(atan2(p.x-o.x,p.z-o.z)-o.yaw)}
+   if(ski){trip.at(t+2.2,p);if(p.stretch&&hypot(p.x-o.x,p.z-o.z)>2)want+=.6*wrap(atan2(p.x-o.x,p.z-o.z)-want)}
    else if(kind==='skin'||kind==='boot')want+=.42*sin(t/13)*S(o.soon,3,8)*S(sin(t/29),-.2,.5)
    else if(!rappel&&!o.kick)want+=(o.rest?tour.scan:.95*sin(t/8)*(kind==='stand'?1:.15))
    if(wall){
@@ -108,7 +108,7 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    // stands in front of the view they are looking at.
    const vista=o.view!==undefined
    scenic=to(scenic,vista?1:0,3);if(!o.rest)since=t
-   const narrow=ski&&o.stretch.turnLimit!=null
+   const narrow=ski&&(o.stretch.turnLimit!=null||!!o.stretch.headwall)
    const reach=narrow?10:ski?45:110,[dx,dz]=trip.way(o,reach)
    if(rappel){
     way=at?.rider?.tour?.line?round(way,uphill,.7):uphill
@@ -217,7 +217,7 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
   }
   // The skier measures dip down from horizontal, as on piste.
   at={kind,activity:kind==='boot'?o.stretch.activity:null,shot,roll,dark:o.dark,hour:o.hour,
-   rider:{air,glacier:trip.glacier,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
+   rider:{air,glacier:trip.glacier,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,slip:o.slip,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
   return at
  }
  return {frame,course:()=>trip.course(o),get view(){return view},set view(next){

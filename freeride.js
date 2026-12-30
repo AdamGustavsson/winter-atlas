@@ -1,3 +1,4 @@
+import {groomed,powderDrag} from './snowDay.js'
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
 import {landingFall,resolveHit,skiHit,slideStep} from './skiImpact.js'
@@ -68,7 +69,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   for(let d=.54*v;d<1.1*v;d+=.6){
    const a=yaw+rate*d/v,r=v/rate
    const u=x+r*(cos(yaw)-cos(a)),w=z+r*(sin(a)-sin(yaw))
-   const j=launch(u,w,a,v,snow,solid,sequence)
+   const j=launch(u,w,a,v,snow,solid,sequence,null,0,start.mountain)
    if(j&&(!best||j.duration+cliffValue(j)>best.duration+cliffValue(best)))best={...j,remaining:d}
   }
   return best
@@ -92,7 +93,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     if(j)return j
    }
   }
-  return seekAir(x,z,yaw,v,snow,solid,sequence,lane)
+  return seekAir(x,z,yaw,v,snow,solid,sequence,lane,0,start.mountain)
  }
  // On a climb, start facing down the fall line.
  const gx=grade(Math.PI/2,4),gz=grade(0,4)
@@ -100,7 +101,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  function lift(j,overrun,push){
   crash=slide=null
   jump=j
-  if(push&&!start.glacier)jump.kick=true
+  if(push&&!start.glacier&&!jump.layout)jump.kick=true
   jumpControl.reset()
   airborne=true;target=null
   takeoff=elapsed-overrun/jump.speed
@@ -136,7 +137,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    }
    if(airborne){
     const time=elapsed-takeoff
-    if(push&&!start.glacier&&time<=.12)jump.kick=true
+    if(push&&!start.glacier&&!jump.layout&&time<=.12)jump.kick=true
     // Keep an early tap buffered. If Push stays down after reaching
     // for the ski, its release commands the hand to let go.
     if(jump.kick&&time>.12){
@@ -189,7 +190,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    }
    if(jump&&elapsed-takeoff>jump.duration+.96)jump=null
    const pace=min(1,speed/7)
-   const depth=lane?1-min(1,max(trailGrooming(x,z),lane(x,z))):0
+   const depth=lane?1-min(1,groomed(max(trailGrooming(x,z),lane(x,z)))):0
    soft+=(depth-soft)*(1-exp(-dt*(3+speed*.45)))
    const patch=contactPatch(height,x,z,yaw,speed,support,dt)
    support=patch.support
@@ -230,7 +231,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    const impulse=jumpControl.step(dt,held,brake||speed<4||jump&&elapsed-takeoff<jump.duration+.48)
    if(impulse){
     const rotation=spinUntil>=elapsed?spinIntent:turn
-    const j=popFlight(x,z,yaw,speed/patch.scale,impulse,rotation,grabUntil>=elapsed,snow,solid,start.glacier,edge)
+    const j=popFlight(x,z,yaw,speed/patch.scale,impulse,rotation,grabUntil>=elapsed,snow,solid,start.glacier,edge,start.mountain,jumpControl.longHold)
     if(j){blockedUntil=0;lift(j,j.speed*dt,push);continue}
     blockedUntil=elapsed+1.2
    }
@@ -274,7 +275,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    stroke=min(1,stroke+dt*(.85+.075*speed))
    const thrust=brake||jumpControl.busy?0:poleDrive(stroke,speed)
    // A fast film entry can exceed the normal cap. Let drag slow it down.
-   const scrub=forces.scrub
+   const scrub=forces.scrub+powderDrag(speed,edge,gear.float)
    speed=max(0,min(max(28,speed),speed+dt*(acc+thrust-.42-.009*speed*speed-scrub)))
    if(braking>=.5&&speed<.16)speed=0
    const step=dt*speed/scale,nx=x+step*sin(yaw),nz=z+step*cos(yaw)
@@ -292,7 +293,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
        grind(rail,horizontal,snow,solid,target.sign,dx*X+dz*Z):null
       if(jump)yaw=rail.yaw
      }else jump=target.edge?crossEdge(u,w,yaw,horizontal,snow,solid,lane,sequence,target.side):
-      launch(u,w,yaw,horizontal,snow,solid,sequence)
+      launch(u,w,yaw,horizontal,snow,solid,sequence,null,0,start.mountain)
      jump=style(jump)
      target=null
      if(jump){
@@ -346,6 +347,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   const y=bed+max(.48,1.64-stance*balance-(fall?.drop||0))
   return {elapsed,stopped:speed===0&&!!brake&&!crash,state:[ex+25*sin(gaze)*cos(dip),y-25*sin(dip),ez+25*cos(gaze)*cos(dip),25,-gaze,dip],
    rider:{x,z,yaw:yaw+facing,course:yaw,view,air,stroke,pivot,edge,slip:crash?.caught?yaw-view:facing,pressure,load,pop,gaze,dip,speed:pace,
+    layoutReady:!!start.mountain&&jumpControl.longHold&&!push&&Math.abs(turn)<=.5&&spinUntil<elapsed&&grabUntil<elapsed,
     wall:wall||null,crash:crash&&{...crash},jumpBlocked:blockedUntil>elapsed,lean:lean*settle*balance,tuck:tuck*balance,skid,
     own:true,roll:bank*.29*settle*balance+(fall?.roll||0),tour:null,deck:null}}
  }

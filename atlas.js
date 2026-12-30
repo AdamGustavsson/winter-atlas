@@ -1,3 +1,13 @@
+import {busProfile} from './skiBus.js'
+import {storyFilm,storyLabels} from './muletsStory.js'
+import {busFilms} from './skiBusPath.js'
+import {iceClimbFilm,iceClimbProfile,iceClimbLabels} from './iceClimb.js'
+import {nordicFilm,nordicProfile,nordicLabels} from './nordic.js'
+import {addTranslations} from './i18n.js'
+import {mountainLines} from './bigMountain.js'
+addTranslations(nordicLabels)
+addTranslations(iceClimbLabels)
+addTranslations(storyLabels)
 import {cloudFilm,cloudProfile} from './inversion.js'
 import {speedFilm,speedProfile} from './speedPath.js'
 import {flightFilm,flightProfile} from './flightPath.js'
@@ -77,8 +87,9 @@ const otherTitles={2:'Glacier surface',7:'Beside the séracs',10:'Upper cabin',2
 const captions={7:'Séracs du Géant',8:'Téléphérique · Departure',9:'Chamonix to Plan',10:'Plan to Aiguille du Midi',23:'Chamonix to Plan',24:'Seasonal cabins · Static study',13:'Aiguille du Midi · West face',14:'Aiguille du Midi · West face',19:'Ski tour · Mont Blanc',20:'Ski tour · Mont Blanc'}
 const filmEntry=f=>[f.kind,f.title,f.sub,Math.floor(f.duration/60)+':'+String(f.duration%60).padStart(2,'0'),f.stages.length]
 const filmList=[
- ...[cloudFilm,flightFilm,speedFilm,avalancheFilm,rescueFilm].map(filmEntry),
+ ...[storyFilm,cloudFilm,flightFilm,speedFilm,{...nordicFilm,sub:nordicFilm.area},iceClimbFilm,avalancheFilm,rescueFilm].map(filmEntry),
  ['tram','Aiguille du Midi','Cable car from Chamonix','1:36',7],
+ ...busFilms.map(f=>filmEntry({...f,title:'Bus '+f.title})),
  ...railFilms.map(filmEntry),
  filmEntry(roadFilm),
  ['flight','Massif flyover','Chamonix to Mont Blanc','2:15',7],
@@ -235,6 +246,17 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
   }else $('smallAreas').append(row(name,'','map',fn))
  }
  // Direct park playback, with the full selection also in each piste list.
+ const big=node('div','')
+ $('majorAreas').previousElementSibling.before(node('h3','',pair('Big mountain','Grand ski')),big)
+ for(const key of ['brevent','montets']){
+  const i=areaIndex(regions.findIndex(([k])=>k===key))
+  for(const line of mountainLines(key)){
+   const sub=joinLabels(destinations[i][0],pair(line.competition?'Freeride competition':'Big mountain',line.competition?'Compétition de freeride':'Grand ski'))
+   const watch=add(line.name,sub,'flight',()=>area().visit(i,true,line.id,'follow'),'freeride backcountry big mountain '+line.id)
+   big.append(row(line.name,sub,'play',watch,''))
+  }
+ }
+ big.append(row(nordicFilm.title,nordicFilm.area,'play',()=>{close();fly('nordic')},''))
  const parks=node('div','')
  $('majorAreas').after(node('h3','','Snowparks'),parks)
  for(const key of ['balme','montets','houches']){
@@ -259,7 +281,7 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
  async function getLines(k){
   if(!pending.has(k))pending.set(k,areaLines(k).then(data=>{
    const list=data.lifts.slice().sort((a,b)=>a[1].localeCompare(b[1],'fr'))
-   const runs=[...parkLines(regions[k][0]),...namedPistes(data.runs)]
+   const runs=[...parkLines(regions[k][0]),...mountainLines(regions[k][0]),...namedPistes(data.runs)]
    const i=areaIndex(k)
    lines.set(k,{list,runs})
    for(const [id,name,type] of list){
@@ -357,7 +379,7 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
  for(const b of document.querySelectorAll('[data-detail]'))b.onclick=()=>showDetail(+b.dataset.detail)
  const dedicatedFilms=new Set(['flight'])
  for(const b of document.querySelectorAll('[data-film]')){
-  dedicatedFilms.add(b.dataset.film)
+  if(b.dataset.film!=='muletsStory')dedicatedFilms.add(b.dataset.film)
   b.onclick=()=>{close();fly(b.dataset.film)}
  }
  // Every route can be travelled in real time, behind a skier or as the skier.
@@ -420,12 +442,14 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
   const b=row(name,sub,'play',watch,'')
   b.className='item film'
   b.append(node('small','duration',time))
+  const bus=busFilms.find(f=>f.kind===kind)
+  if(bus&&!busProfile(bus).length)continue
   const profile=node('div','profile');b.append(profile)
   $('films').append(b)
   put(b,pair(chapters+' chapters',chapters+' chapitres'),'title')
   // Height of the camera along the film. Generated at build time from
   // samples of each track, so the index can open before any film streams.
-  const path=(profiles[kind]??(kind===roadFilm.kind?roadProfile:null)??railProfile(railFilms.find(f=>f.kind===kind))).map((h,i)=>i+','+h).join(' ')
+  const path=((bus?busProfile(bus):profiles[kind])??(kind===roadFilm.kind?roadProfile:null)??railProfile(railFilms.find(f=>f.kind===kind))).map((h,i)=>i+','+h).join(' ')
   profile.innerHTML='<svg preserveAspectRatio="none" viewBox="0 0 119 35" aria-hidden="true"><polygon points="0,35 '+path+' 119,35"/><polyline points="'+path+'"/></svg>'
  }
  function move(delta){
@@ -466,4 +490,4 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
  }
  return {close,locationView,thumbs,player,updateRoutes,following,activity}
 }
-const profiles={inversion:cloudProfile,paraglide:flightProfile,speedfly:speedProfile,avalanche:avalancheProfile,rescue:rescueProfile,"flight":[31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,28,28,28,27,27,26,26,26,26,26,26,26,25,25,24,24,24,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,17,16,15,13,13,13,13,13,14,14,14,14,14,15,15,16,16,17,17,18,18,18,19,18,18,17,15,13,11,9,8,8,7,7,6,6,5,5,5,5,4,4,4,3,3,3],"tour":[3,3,3,4,4,4,4,4,5,5,5,5,6,6,7,8,8,9,10,10,11,11,12,12,13,13,14,15,15,16,16,16,17,17,18,18,19,19,19,20,21,21,21,22,22,21,20,20,19,18,17,16,16,15,14,13,13,13,12,12,11,9,8,7,7,7,7,8,8,9,10,11,11,12,13,14,15,16,17,17,18,19,20,21,21,21,22,22,22,22,23,23,23,23,23,23,23,24,24,24,25,25,25,26,26,27,27,28,28,29,29,29,30,30,30,30,31,31,31,31],"mulets":[31,31,31,30,30,29,29,29,29,29,29,29,28,28,28,27,27,27,27,26,26,26,26,26,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,23,23,23,23,22,21,21,21,20,20,20,20,20,20,20,19,19,18,18,18,17,17,17,16,16,15,15,15,15,15,15,14,14,14,13,13,13,12,12,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,7,7,6,6,5,5,5,5,5,4,4,4,4,4,4,4,4,4,3,3],"tram":[31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,30,29,29,29,29,28,28,27,27,26,26,25,25,25,24,24,23,23,23,22,22,22,22,22,21,21,21,21,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,17,17,17,16,16,15,15,14,13,12,11,10,9,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3],"crochues":[10,10,10,10,9,9,8,8,7,6,6,6,5,5,4,4,3,3,3,4,5,5,6,7,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,10,10,11,12,12,13,13,14,15,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,23,23,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,26,26,26,26,26,27,27,27,28,28,28,28,28,28,28,29,29,29,29,29,29,29,30,30,31,31,31],"belvedere":[10,10,10,11,11,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,13,13,13,13,13,13,13,13,13,13,13,13,12,12,12,12,11,11,10,9,8,8,7,6,6,5,5,4,4,3,3,3,4,5,6,8,9,10,11,13,14,15,16,17,18,19,20,21,21,22,22,23,23,24,24,24,24,24,24,25,25,25,25,25,25,25,26,26,26,26,26,26,26,27,27,27,28,28,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31]}
+const profiles={muletsStory:[31,31,31,31,31,30.5,30.5,30.5,30.5,30.5,30.6,30.6,30.6,30.6,28.7,28.7,28.7,28.7,28.7,28.7,26.7,26.7,26.7,26.7,25.2,25.2,25.2,25.2,23.1,23.1,23.1,23.1,23.1,23,23,23,23,23,23,23,23,23,23,22.3,22.3,22.3,22.3,22.3,19.7,19.7,19.7,19.7,19.7,16.1,16.1,16.1,16.1,16.1,16.1,13.1,13.1,13.1,13.1,13.1,13.1,9.8,9.8,9.8,9.8,9.8,8.8,8.8,8.8,8.8,8.8,6.9,6.9,6.9,6.9,6.9,5.1,5.1,5.1,5.1,5.1,4.1,4.1,4.1,4.1,4.1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4],iceClimb:iceClimbProfile.map(y=>31-27*(y-Math.min(...iceClimbProfile))/(Math.max(...iceClimbProfile)-Math.min(...iceClimbProfile))),nordic:nordicProfile.heights.map(y=>31-(y-1037)*1.28),inversion:cloudProfile,paraglide:flightProfile,speedfly:speedProfile,avalanche:avalancheProfile,rescue:rescueProfile,"flight":[31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,28,28,28,27,27,26,26,26,26,26,26,26,25,25,24,24,24,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,17,16,15,13,13,13,13,13,14,14,14,14,14,15,15,16,16,17,17,18,18,18,19,18,18,17,15,13,11,9,8,8,7,7,6,6,5,5,5,5,4,4,4,3,3,3],"tour":[3,3,3,4,4,4,4,4,5,5,5,5,6,6,7,8,8,9,10,10,11,11,12,12,13,13,14,15,15,16,16,16,17,17,18,18,19,19,19,20,21,21,21,22,22,21,20,20,19,18,17,16,16,15,14,13,13,13,12,12,11,9,8,7,7,7,7,8,8,9,10,11,11,12,13,14,15,16,17,17,18,19,20,21,21,21,22,22,22,22,23,23,23,23,23,23,23,24,24,24,25,25,25,26,26,27,27,28,28,29,29,29,30,30,30,30,31,31,31,31],"mulets":[31,31,31,30,30,29,29,29,29,29,29,29,28,28,28,27,27,27,27,26,26,26,26,26,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,23,23,23,23,22,21,21,21,20,20,20,20,20,20,20,19,19,18,18,18,17,17,17,16,16,15,15,15,15,15,15,14,14,14,13,13,13,12,12,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,7,7,6,6,5,5,5,5,5,4,4,4,4,4,4,4,4,4,3,3],"tram":[31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,30,29,29,29,29,28,28,27,27,26,26,25,25,25,24,24,23,23,23,22,22,22,22,22,21,21,21,21,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,17,17,17,16,16,15,15,14,13,12,11,10,9,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3],"crochues":[10,10,10,10,9,9,8,8,7,6,6,6,5,5,4,4,3,3,3,4,5,5,6,7,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,10,10,11,12,12,13,13,14,15,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,23,23,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,26,26,26,26,26,27,27,27,28,28,28,28,28,28,28,29,29,29,29,29,29,29,30,30,31,31,31],"belvedere":[10,10,10,11,11,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,13,13,13,13,13,13,13,13,13,13,13,13,12,12,12,12,11,11,10,9,8,8,7,6,6,5,5,4,4,3,3,3,4,5,6,8,9,10,11,13,14,15,16,17,18,19,20,21,21,22,22,23,23,24,24,24,24,24,24,25,25,25,25,25,25,25,26,26,26,26,26,26,26,27,27,27,28,28,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31]}

@@ -1,0 +1,30 @@
+Chamonix · Winter Atlas
+Bus routes / Lignes de bus
+
+Transdev Chamonix, GTFS Chamonix Mobilité, 7 December 2026 / 7 décembre 2026
+CC de la Vallée de Chamonix-Mont-Blanc
+https://www.data.gouv.fr/datasets/gtfs-reseau-chamonix-mobilite
+Licence Ouverte / Open Licence 2.0
+https://www.etalab.gouv.fr/licence-ouverte-open-licence/
+
+Source archive / Archive d’origine
+https://static.data.gouv.fr/resources/gtfs-reseau-chamonix-mobilite/83a2f241-a0a4-4901-b77b-8a71572a9f6a/20261207-163347/gtfs-chamonix-mobilite.zip
+
+SK140017   SKI 14   Les Planards → Brévent
+SK150045   SKI 15   Le Grépon → Le Tour
+010368     1        Le Prarion → Les Praz Flégère
+050084     5        Le Buet → Vallorcine Gare
+
+Paths projected into Lambert-93, rounded and smoothed for the animated model.
+The buses, paintwork, roadside details and accelerated journeys are illustrations.
+Use the operator's current network guide to plan travel.
+
+Tracés reprojetés en Lambert-93, arrondis et lissés pour l’animation.
+Les bus, les livrées, les aménagements routiers et les trajets accélérés sont illustratifs.
+Pour voyager, consultez les horaires en vigueur auprès du transporteur.
+
+https://www.chamonix-mobilite.com/
+
+Les Houches, D213 alignment / Tracé de la D213 aux Houches
+© IGN BD TOPO, December 2026 / décembre 2026, Licence Ouverte 2.0
+https://geoservices.ign.fr/bdtopo

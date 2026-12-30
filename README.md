@@ -139,6 +139,30 @@ Once the hand reaches for the ski, let go of Push for an earlier release. For a 
 
 The 35 ski models use their catalogue dimensions to vary turn response and resistance in loose snow. The simulation estimates support from slope curvature, limits grip with a simplified snow model and projects the landing velocity along the slope. The results are illustrative. Run `node tools/check-ski-dynamics.mjs`, `node tools/check-stance.mjs` and `node tools/check-kick-air.mjs` for focused checks.
 
+## Snow and the Aiguilles Open
+
+Press **P** to change the snow, use Settings on the map or the snowflake beside Sound during a run. The four choices are fictional days. The two deep days bury the grooming on downhill pistes. Powder is clear with fresh snow. Heavy snow has thicker wind-driven flakes, a shorter view and more wind noise. Reduced motion limits the snow effect.
+
+| Condition | Fresh cover | Downhill grooming |
+|---|---:|---|
+| Firm | 0 cm | Intact |
+| Flurries | 6 cm | Partly covered |
+| Powder | 28 cm | Buried |
+| Heavy snow | 45 cm | Buried |
+
+Loose snow affects speed, turn response, spray and the depth of the skis. Wider skis retain more speed. Free skiing responds during a run. An automatic descent chooses the skier and plans its line at the start. Restart a piste after changing conditions to see a new run. The guided high drops keep a checked approach speed. Snow depth is relative to the snow surface, so it leaves the elevation survey and built structures intact.
+
+In **Pistes → Big mountain**, watch [Aiguille Pourrie](http://127.0.0.1:8000/#brevent-follow-pourrie) or choose **Enter event** to ski from the gate. The finish is between the pads under the red arch. Hold Jump alone for one second until the layout cue. Release straight from a big drop for a layout backflip if there is enough airtime. The five 20-point categories reward line, control, changes of direction on both edges, flow and cleanly landed airs. The Aiguilles Open is an original, fictional event inspired by [the 2016 face at La Flégère](https://www.skipass.com/news/130321-fwt-chamonix-la-face.html). The competitors, route, gates and judging are invented. The [Cornu line](http://127.0.0.1:8000/#brevent-follow-chamois-face) draws on [Le Chamois](https://www.seechamonix.com/reviews/the-swatch-freeride-world-tour-2015-chamonix-mont-blanc-region-680120). Grands Montets adds [Italian Bowl](https://www.chamonix.net/english/winter-activities/off-piste-skiing/grands-montets) and [Lavancher](https://pistehors.com/backcountry/wiki/Haute-Savoie/Le-Lavancher).
+
+The four lines use the existing IGN terrain. For these five airs, only six proud snow samples just uphill of the takeoffs are trimmed by up to 20 cm per sample in memory. Ground elevation at the landing is unchanged. The solver searches the resulting surface, rejects obstructed trajectories and checks the rollout. A 28 m drop means the difference in elevation between takeoff and landing. The maximum gap above the falling slope is much smaller. Neither the simulated lines nor the measured drops establish real-world geography or safety.
+
+## People in the valley
+
+- [Ten more steps](http://127.0.0.1:8000/#grands-mulets-story) is a fictional, captioned sibling story set on the [Grands Mulets tour](https://www.chamonix-guides.com/fr/activites/details/ski-de-randonnee-mont-blanc). The camera samples the moving party on the full route. The cuts compress the journey into 146 seconds.
+- [Bois du Bouchet](http://127.0.0.1:8000/#cross-country-skiing) follows a game adaptation of the [Chamonix green Nordic loop](https://en.chamonix.com/things-to-see-and-do/sports-and-outdoor/skiing-in-the-chamonix-mont-blanc-valley/cross-country-choose-your-ski-school/pistes-de-ski-de-fond/domaine-nordique-chamonix-piste-bois-du-bouchet). Choose **Ski the loop**. Use **W** to drive, **A/D** to change tracks, **S** to brake and **J** to cycle between classic, skating and double poling.
+- [Cascade de Bérard](http://127.0.0.1:8000/#ice-climbing) follows a climber on an illustrated icefall. See [setting and movement references](dist/iceClimbSources.txt).
+- Lines 14, 15, 1 and 5 link the valley and ski areas. Look in Experiences for four rides. The buses use [Chamonix Mobilité open data](dist/skiBusSources.txt) and compressed schedules.
+
 ## Route Blanche and the Mont Blanc Tunnel
 
 Choose **Explore → Route Blanche · N205**. **Fly route** opens at Les Chavants, one minute into the film. Rewind or choose **Viaduc des Égratz** to see the earlier bridges. Follow the motorway and switchbacks to the French toll station, or choose **Tunnel du Mont Blanc → Enter tunnel** to start at the portal. See [Route Blanche views and survey notes](ROUTE-BLANCHE.md) for links, sources and checks.

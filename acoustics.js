@@ -1,3 +1,4 @@
+import {groomed} from './snowDay.js'
 import {skiContact} from './skiAudio.js'
 import {trailGrooming} from './mottets.js'
 import {nearestArve} from './arve.js'
@@ -326,7 +327,7 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
    if(gain>step.gain){step.gain=gain;step.pan=direction;step.speed=.86;step.cutoff=8200}
   }
   if(!walking){
-   const firm=grooming?Math.max(trailGrooming(x,z),grooming(x,z)):1
+   const firm=grooming?groomed(Math.max(trailGrooming(x,z),grooming(x,z))):1
    underfoot=skiContact(rider,direction,firm)
    underfoot.reflect=()=>skiReturn(eye,rx,rz,height)
   }
