@@ -10,6 +10,7 @@ import {breventDistance,planeHeight} from './terrain.js'
 import {looks,skier} from './skier.js'
 import {draw as drawSkis} from './skis.js'
 import {tourPose} from './motion.js'
+import {arrival,arrivalPose} from './refugeClimb.js'
 import {hesitation} from './muletsStory.js'
 import {bootBearing} from './tourSupport.js'
 import {bridge} from './outing.js'
@@ -847,7 +848,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    Math.min(s.time*.12,Math.max(0,4/s.legs[0].v-23))*(2-one.k)*
    S(elapsed,0,23*(2-one.k))*(1-S(elapsed,.5*s.time,s.time)):0
   const now=elapsed+advance+extra
-  o.stretch=null
+  o.stretch=null;o.climb=null
   if(t+1e-8<one.k*list[0].gap||wait>0&&i===list.length-1)return o
   o.stretch=s
   o.hour=9+t/3600
@@ -894,7 +895,11 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
     if(skid>0){const c=across(one,i,s);o.yaw+=c*SKID*skid;o.lean=lerp(o.lean,-c*.62*S(v,.3,4.5),skid);o.skid=skid*S(v,1,4)}
    }else if(bend&&now>leg.from+leg.time){
     o.kind='kick';o.turned=clamp((now-leg.from-leg.time)/KICK,0,1)
-    o.kick=kickTurn(o.turned,bend.yaw,bend.delta)
+    if(bend.rise==null){
+     const {x,z}=bend,[a,b]=uphill(bend.yaw,bend.delta)
+     bend.rise=height(x+.5*a,z+.5*b)-height(x-.5*a,z-.5*b)
+    }
+    o.kick=kickTurn(o.turned,bend.yaw,bend.delta,bend.rise)
     o.x=bend.x+o.kick.hip[0];o.z=bend.z+o.kick.hip[1];o.g=0;o.yaw=o.kick.yaw
    }else traverse(s,Math.max(0,j0),o.d,o)
    const reach=s.kind==='ski'?22:7
@@ -1041,7 +1046,10 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const figure=friends[one.k],s=one.trip.list.at(-1),end=s.from+one.k*s.gap+s.time-.05
   // Whoever arrives first waits for the others.
   const delay=one.story?hesitation(rider?.storyTime):0
-  const o=place(one,Math.min(sceneTime-delay,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
+  const o=place(one,Math.min(sceneTime-delay,end-one.start),mate)
+  const climb=one.story&&arrival(rider?.storyTime,true,height)
+  if(climb)arrivalPose(o,climb)
+  const D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
   if(o.stretch?.kind==='boot')tracks?.boot(o.stretch,o.d,one,foothold)
   if(o.stretch?.kind==='skin')tracks?.skin(o.stretch,o.d,traverse)
   // On a cut the guide has already passed the camera skier. Restore
@@ -1051,8 +1059,8 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    const rear=place(party[2],sceneTime,{})
    tracks.guide(o.stretch,t,(time,p)=>place(one,time,p),rear.stretch===o.stretch?rear.d:0)
   }
-  if(one.k===0&&(rider?.storyTime>=110||rider?.storyTime>=40&&rider.storyTime<46)){figure.update(null);return true}
-  if(!figure||!o.stretch||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
+  if(one.k===0&&(rider?.storyTime>=110||rider?.storyTime>=34&&rider.storyTime<52)){figure.update(null);return true}
+  if(!figure||!o.stretch&&!climb||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
   one.near=true
   // Don't put the lens inside a companion when the track doubles back.
   if(D<2||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
@@ -1244,7 +1252,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
       const f=o.kick.feet[k],[dx,dz]=f.at,x=o.x+dx,z=o.z+dz,A=Math.sin(f.yaw)*.7,B=Math.cos(f.yaw)*.7
       const ahead=snow(x+A,z+B,eye),behind=snow(x-A,z-B,eye)
       feet[k]=[dx*Z-dz*X,Math.max(snow(x,z,eye),(ahead+behind)/2)-y+f.lift,dx*X+dz*Z,wrap(f.yaw-o.yaw)]
-      return Math.atan((ahead-behind)/1.4)+f.tip
+      return Math.atan((ahead-behind)/1.4+Math.tan(f.tip))
      })
      show(one.group.harness,kind,o.x,y,o.z,o.yaw,0,0,0,one.outfit,lit,...tips,cover,feet);return
     }

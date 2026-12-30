@@ -19,7 +19,7 @@ function atlasLink(rel, href) {
  document.head.append(link)
  return link
 }
-const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=pow7')
+const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=story9b')
 document.documentElement.style.visibility = 'hidden'
 sheet.onload = sheet.onerror = () => { document.documentElement.style.visibility = '' }
 atlasLink('icon', inInstagram ? 'data:,' : 'atlas-192.png')
@@ -189,7 +189,7 @@ if (!inInstagram) {
 </dialog>
 <section id="player" aria-label="Flight controls" class="glass">
  <button id="nextTransition" hidden aria-keyshortcuts="N" title="Next transition (N)"><i data-icon="skip"></i><span>Next transition</span><strong></strong><kbd>N</kbd></button>
- <button id="play" aria-label="Pause flight">Ⅱ</button>
+ <button id="play" aria-label="Pause flight" aria-keyshortcuts="Space">Ⅱ</button>
  <div id="chapter"><small id="filmName"></small><select id="sceneName" aria-label="Flight chapter"></select><i data-icon="chevron"></i></div>
  <div id="timeline"><input id="seek" type="range" aria-label="Flight position" min="0" max="135" step=".1" value="0"><div id="ticks"></div></div>
  <span id="elapsed">0:00</span><span id="total"></span>
@@ -290,7 +290,7 @@ function atlasScript(src) {
  script.src = src
  document.head.append(script)
 }
-if (!inInstagram) atlasScript('app.js?v=pow7')
+if (!inInstagram) atlasScript('app.js?v=mulets9')
 if (inInstagram || atlasAndroid || atlasIOS) {
  atlasScript('mobile.js?v=2')
 }

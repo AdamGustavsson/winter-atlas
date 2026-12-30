@@ -58,8 +58,8 @@ export function skiGuide(onOpen){
    pair('Hold until the layout cue. Release straight off a big drop, without Push or a turn. On short jumps the skier stays upright.',
     'Attendez le signal du salto. Relâchez sur une grosse barre, sans pousser ni tourner. Sur un petit saut, le skieur reste debout.')])
   if(competition)rows.unshift([pair('Aiguilles Open','Aiguilles Open'),pair('100 points','100 points'),pair('100 points','100 points'),pair('100 points','100 points'),
-   pair('Finish between the pads. Line, control, linked turns, flow and air each earn 20 points. Land one clean air in each half. Change direction on both edges as you descend.',
-    'Passez entre les protections. Ligne, contrôle, virages, fluidité et sauts valent 20 points chacun. Réussissez un saut par section et alternez les carres en descendant.')])
+   pair('Finish between the pads. Line, control, linked turns, flow and air each earn 20 points. Only your best clean air in each of two sections counts. Link turns on both edges.',
+    'Passez entre les protections. Ligne, contrôle, virages, fluidité et sauts valent 20 points chacun. Seul le meilleur saut bien réceptionné de chacune des deux sections compte. Alternez les carres.')])
   for(const [name,...labels] of rows){
    const row=document.createElement('div')
    const keys=labels[index],text=labels[3]

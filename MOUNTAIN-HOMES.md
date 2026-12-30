@@ -19,3 +19,9 @@ Window counts, materials, signs, unseen elevations, structural supports and snow
 ## Verification
 
 Run `node tools/check-homes.mjs` to check footprint replacement, geometry, roof normals, the rail alignment sample, close-up framing and route clearance. It samples nearby route centre lines at intervals of at most 20 cm against oriented bounding rectangles including eaves and decks. This measures clearance in plan only. Run `node tools/check-terminals.mjs` for the separate lift camera checks. When changing a building, inspect it from the route as well as the close-up, then rotate the viewport and check the lower edge against the snow.
+
+## Grands Mulets approach
+
+The [2010 profile](https://media.camptocamp.org/c2corg-active/1275841169_372257387BI.jpg), [2017 view](https://media.camptocamp.org/c2corg-active/1495978788_89932500BI.jpg) and [2021 detail](https://www.camptocamp.org/images/1308206) informed the two straight steel flights, the projecting terrace, mesh guards and solar panels. The [2017 ski tour](https://skitour.fr/sorties/79175) and [rock traverse](https://skitour.fr/photos_rep/1886/188690/5MJ5R.jpg) informed the ledge approach. The game uses original geometry and materials. The stair dimensions, tread count and cable anchors are fitted to the game terrain.
+
+In *Ten more steps*, the siblings climb the rock at 0:34 and appear on the longer flight at 0:40. The cut skips the walk across the landing. The two climbers sample the same stair geometry with staggered footfalls. Their poles stay on their packs. The short flight leads to the terrace at the solar end. Both the story and the route are fictional illustrations unsuitable for navigation.

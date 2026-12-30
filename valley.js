@@ -88,7 +88,7 @@ export function localLane(s,x,z){
  return smooth(field[k]/255,.14,.29)
 }
 function load(key){
- const worker=new Worker('ski/decode.js?v=arg2',{type:'module'})
+ const worker=new Worker('ski/decode.js?v=pourrie1',{type:'module'})
  let timer
  const job=new Promise((resolve,reject)=>{
   worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
@@ -486,7 +486,9 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   if(!run||!active?.data)return
   const h=(x,z)=>localHeight(active,x,z)
   active.fenced??=fenced(active.above,active.scene.edges,h)
-  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above,style:riderStyle(run)})
+  // Plan the same clear passage a player needs if taking over mid-turn.
+  const wall=run.mountain?null:(active.skier??=skierObstacles(active,shells)).wall
+  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above,wall,style:riderStyle(run)})
   // Every other ride is a woman's. Who goes first is left to chance.
   // The skis are drawn from the men's or the women's range.
   path.view=view;path.woman=woman=!woman;path.skis=drawSkis(woman)
@@ -742,7 +744,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   area.fenced??=fenced(area.above,area.scene.edges,(a,b)=>localHeight(area,a,b))
   return area.fenced(x,z,r,ignore)
  }
- // Only manual skiing uses wall clearances. The lift and guided cameras
+ // The skier and line planner use wall clearances. The lift and guided cameras
  // and the wing still need the larger envelopes including projecting roofs.
  let outside
  function manual(x,z){

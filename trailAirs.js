@@ -94,12 +94,18 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
   for(let i=18;i<stop-32;i++){
    const dx=rail.x-xs[i],dz=rail.z-zs[i]
    if(abs(dx)>14||abs(dz)>14||abs(dx*Z-dz*X)>5)continue
-   const vx=xs[i+9]-xs[i],vz=zs[i+9]-zs[i],speed=hypot(vx,vz)/.9
-   if(vx*X+vz*Z<.85*speed)continue
    const lead=dx*X+dz*Z
-   if(abs(lead+.45-speed*.44)>1.4)continue
-   const j=grind(rail,speed,snow,solid,preference()<2?1:-1,lead)
-   if(j)candidates.push({i,j,value:1.75+2*(j.leave-j.enter)-abs(j.enter-.44)})
+   // A skier accelerating through a box can be well ahead of the
+   // approach pace by the dismount. Try both the short approach and
+   // the full manoeuvre, each measured from the unedited line.
+   let sign
+   for(const ahead of [9,15]){
+    const vx=xs[i+ahead]-xs[i],vz=zs[i+ahead]-zs[i],length=hypot(vx,vz),speed=length*10/ahead
+    if(vx*X+vz*Z<.85/.9*length||abs(lead+.45-speed*.44)>1.4)continue
+    sign??=preference()<2?1:-1
+    const j=grind(rail,speed,snow,solid,sign,lead)
+    if(j)candidates.push({i,j,value:1.75+2*(j.leave-j.enter)-abs(j.enter-.44)})
+   }
   }
  }
  // Compare whole lines. A long air can cost the next two takeoffs.
@@ -108,7 +114,11 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
  const plans=[{end:0,score:0}]
  // A longer entry and exit can accommodate changes of speed on a
  // steeper landing. Reserve the actual frames used by each option.
- const options=candidates.flatMap(c=>(c.j.rail?[16]:[10,15]).map(frames=>({
+ // The shorter turns of a jibber can need a full two seconds to match
+ // the piste velocity again after a long flight. Test the longer join
+ // against the same curvature, clearance and recovery constraints.
+ const joins=style==='jibber'?[10,15,20]:[10,15]
+ const options=candidates.flatMap(c=>(c.j.rail?[16]:joins).map(frames=>({
   ...c,frames,start:c.i-frames-1,end:c.i+Math.ceil(c.j.duration*10)+frames+1
  })))
  for(const {i,j,value,start,end,frames} of options.sort((a,b)=>a.end-b.end)){

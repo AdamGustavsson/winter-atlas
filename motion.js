@@ -8,6 +8,7 @@ const pulse=(t,a,b,c,d)=>S(t,a,b)*(1-S(t,c,d))
 export function tourPose(o){
  const {kind,phase,go,kick,stride,pause,elapsed}=o
  const pose={kind,phase,go,kick,stride,pause,elapsed}
+ if(o.climb)pose.climb=o.climb
  if(kind==='ski')pose.left=o.left
  if(o.stretch?.kind==='boot')pose.walk={stretch:o.stretch,d:o.d}
  if(kind==='rope')pose.line={stretch:o.stretch,d:o.d}

@@ -1107,8 +1107,9 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const ready=Math.max(jump?.ready||0,Math.min(1,preload+pop))
   const grab=jump?.grab||0,scissors=jump?.scissors||0,tweak=jump?.tweak||0,kick=jump?.kick||0
   const grind=jump?.grind||0,press=jump?.press||0,pivotYaw=r.stabilize&&!grind?0:jump?.pivot||0
-  const surface=r.deck==null?(x,z)=>snow(x,z,eye):(x,z)=>Math.max(r.deck,snow(x,z,eye))
-  const bed=surface(r.x,r.z)
+  const climb=tour?.climb
+  const surface=climb&&!climb.rock?()=>climb.y:r.deck==null?(x,z)=>snow(x,z,eye):(x,z)=>Math.max(r.deck,snow(x,z,eye))
+  const bed=climb?.y??surface(r.x,r.z)
   const dt=last?now-last.now:0,travelled=last?Math.hypot(r.x-last.x,r.z-last.z):0
   const cut=!last||dt<0||dt>.5||travelled>6,still=cut||dt===0
   // In flight the running surfaces follow the skis, independent of the
@@ -1138,7 +1139,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const march=packed?travel:0,skin=mode==='skin'?travel:0,glide=mode==='ski'?travel:0
   const stand=1-travel-change,W=1-glide
   let wall=0,yaw=r.yaw+pivotYaw+edgeCatch+airSlip,slope=0
-  if(packed&&travel){
+  if(packed&&travel&&!climb){
    const dx=snowAt(r.x+.5,r.z)-snowAt(r.x-.5,r.z),dz=snowAt(r.x,r.z+.5)-snowAt(r.x,r.z-.5)
    slope=Math.hypot(dx,dz)
    wall=travel*(rope?S(slope,.36,.95):S(slope,1.15,2.2))
@@ -1185,7 +1186,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   // Follow the snow in the direction of travel. On unfilmed lines sample
   // a few metres around the bindings in place of the film's compression.
   const alongSnow=d=>snowAt(r.x+X*d,r.z+Z*d)
-  const fall=(alongSnow(-1)-alongSnow(1))/2,grade=clamp(fall,-.5,1.3)
+  const fall=climb?(climb.rock?-.59:-.32):(alongSnow(-1)-alongSnow(1))/2,grade=clamp(fall,-.5,1.3)
   const flex=r.flex??(moving?Math.tanh((alongSnow(-2.6)+alongSnow(2.6)-2*ground)*2.1)*moving:0)
   const body=balance(r,dt>.004?dt:0,cut||!glide,moving,ready,flex,retraction,crouch)
   const {tuck,release,upper:shoulderBank,slide,landing,fall:falling}=body
@@ -1275,6 +1276,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   if(press)hip.addScaledVector(tangent,.42*press).addScaledVector(normal,.075*press)
   hip.y-=.095*Math.abs(sideReach)+(packed?.055*handling:.55*dipToSki)
   if(pivot)for(const k of signs)hip.addScaledVector(L,-.063*k*pivotStep(pivot,k).lift)
+  if(climb){
+   hip.addScaledVector(F,climb.rock?-.21:-.05)
+   hip.y-=climb.rock?.145:.062
+  }
   if(wall){hip.addScaledVector(F,-.36*wall);hip.y-=.12*wall}
   if(lower){
    hip.lerp(sum([F,-.45-.27*wall+.047*drop],[U,.72-.19*wall+.044*drop],[L,-.042*weight]),lower)
@@ -1375,6 +1380,13 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     edge=clamp(lean*1.1,-.95,.95)
     foot.y=Math.max(snowAt(wx,wz),(front+back)/2)-ground+.054*Math.abs(Math.sin(edge))*.8+(step?.lift||0)+.018*skin*go*gait.lift+.084*(shuffle?.lift||0)+march*go*(.116+.066*S(-fall,.1,.6))*gait.lift-.034*(1-on)
    }
+   if(climb){
+    const p=climb.feet[k]
+    foot.set(p.x-r.x,p.y-ground-.037,p.z-r.z)
+    along.copy(F1)
+    if(climb.rock)along.addScaledVector(U,.25-.22*p.swing).normalize()
+    else along.addScaledVector(U,-.085*p.swing).normalize()
+   }
    if(lower){
     // Reach down to a new foothold while the other toe bears the load.
     // Probe each side of the wall separately on diagonal traverses.
@@ -1435,7 +1447,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const weight=flying||grind?0:carving*(1-S(shuffle?.lift||0,0,.2))*clamp(.65+.25*((r.pressure??1)-1)+k*lean*.48,.18,1)
    bendBoard[k](boardFlex.value,k,dt,cut,weight,model,root,foot,along,roll,snowAt)
    const patch=patches[k],{position,uv}=patch.geometry.attributes
-   patch.visible=!flying&&Math.hypot(eye.x-wx,eye.z-wz)<40
+   patch.visible=!climb&&!flying&&Math.hypot(eye.x-wx,eye.z-wz)<40
    if(patch.visible){
     patch.material.uniforms.strength.value=.34*(1-S(foot.y+ground-snowAt(wx,wz),.04,.22))
     for(let j=0;j<position.count;j++){
@@ -1448,9 +1460,13 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    put('ski'+k,foot,roll,along);put('skiPlank'+k,foot,roll,along,v(model.waist/108,1,model.length/184))
    // On skins the heel lifts off the ski as that leg trails behind, and a ski
    // hanging from the toes leaves the boot nearly level.
-   const rollFoot=go*gait.toe*(1-wall)+.5*S(-k*stride,.05,1)*wall
+   const rollFoot=climb?0:go*gait.toe*(1-wall)+.5*S(-k*stride,.05,1)*wall
    const unclip=packed?0:cue.step
-   const heel=step?(step.heel??step.tip*.85):.5*S(-gait.lead*stepLength,.05,1)*skin+(rope?0:rollFoot*march),hinge=sum([foot],[along,.15],[roll,.04])
+   // On a steep conversion the boot rides on the climbing riser.
+   // Keep the cuff from folding the shin down into its own shovel.
+   const riser=step?tour.kick.turning*.30*S(along.y,.32,.6):0
+   const heel=step?Math.max(riser,step.heel):.5*S(-gait.lead*stepLength,.05,1)*skin+(rope?0:rollFoot*march)
+   const hinge=sum([foot],[along,.15],[roll,.04])
    const sole=sum([along,Math.cos(heel)],[roll,-Math.sin(heel)]),shaft=sum([roll,Math.cos(heel)],[along,Math.sin(heel)]),boot=sum([hinge],[sole,-.15],[shaft,-.04])
    boot.addScaledVector(U,.124*unclip).addScaledVector(L,-k*.03*unclip)
    put('boot'+k,boot,shaft,sole)
@@ -1464,7 +1480,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     hip.addScaledVector(normal,Math.min(0,limit-rise))
    }
   }
-  const stepping=(skin+march)*go*(1-wall)*(1-lower)
+  const stepping=tour?.kick?.turning||(skin+march)*go*(1-wall)*(1-lower)
   if(stepping)climbHeight(hip,pelvis,stance,stepping)
   // Hip height may have changed to accommodate a low ski. Build the
   // shoulders from the solved pelvis so the torso cannot stretch.
@@ -1578,10 +1594,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   // Spot the next arc with the eyes before the chest catches up.
   // Scan down the fall line again while catching a breath after a stop.
   const glance=quiet*(.115*Math.sin(now*1.14)+.058*Math.sin(now*2.7))
-  const look=clamp(turn(r.gaze-face),-1.6,1.6)*.6+face-.24*bank*moving+glance-.095*moving*Math.tanh(rate)+.8*spot
+  const look=clamp(turn(r.gaze-face+(climb?.look||0)*(climb?.rock?-.17:.27)),-1.6,1.6)*.6+face-.24*bank*moving+glance-.095*moving*Math.tanh(rate)+.8*spot
   const dipHead=-.1-.35*heave+.068*laugh-clamp(fall,-.2,.6)*.45-.055*body.brace+.028*quiet*breath
    +.19*Math.sin(Math.abs(jump?.flip||0))+.11*Math.abs(spot)-.09*(jump?.reach||0)+(landing?.chin||0)
-  const H=v(Math.sin(look),lerp(dipHead,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0)),W),Math.cos(look)).normalize()
+  const H=v(Math.sin(look),lerp(dipHead,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0))+(climb?-.23+.35*climb.look+.035*Math.sin(phase):0),W),Math.cos(look)).normalize()
   const crown=v().crossVectors(H,v().crossVectors(U,H).normalize())
   const headAxis=sum([crown,1],[L,-Math.sin(shoulderBank*.13)])
   const headUp=crash?mix(U,spine,.77*falling.down).normalize():U
@@ -1765,10 +1781,11 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
      const {foothold,X,Z}=stance[-k],trail=.06+.13*back
      tip.lerp(v(foothold.x-X*trail+Z*k*.3,0,foothold.z-Z*trail-X*k*.3),followPrint)
     }
-    tip.y=snowAt(r.x+tip.x,r.z+tip.z)-ground+(.08+.041*skin)*back+(step?.lift||0)*.6
+    if(step?.plant)tip.lerp(v(step.plant[0],0,step.plant[1]),t)
+    tip.y=snowAt(r.x+tip.x,r.z+tip.z)-ground+(.08+.041*skin)*back+.10*Math.sin(t*Math.PI)
     // The length of the pole decides how high the hand is.
     walk.y=clamp(tip.y+Math.sqrt(Math.max(0,1.21-(walk.x-tip.x)**2-(walk.z-tip.z)**2)),hip.y-.04,hip.y+.27)
-    if(stepping&&!q)climbPole(walk,tip,shoulder,fore,B,k,limit,stepping)
+    if(stepping&&!q&&!climb)climbPole(walk,tip,shoulder,fore,B,k,limit,stepping)
     // One's own hands come into view as they reach forward.
     if(q){walk.copy(sum([hip],[U,.29+.07*sw+.05*t],[P,.57+.22*sw],[R,k*(.29+.12*t)]));tip.addScaledVector(P,.27)}
     const {foot,knee}=stance[k]
@@ -1865,7 +1882,12 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    }
    const poleMesh=(q?'gripPole':'pole')+k
    let stick=grip,shaft=pole
-   if(rope){
+   if(climb){
+    const p=climb.hands[k]
+    grip=p?v(p.x-r.x,p.y-ground,p.z-r.z):sum([hip],[F,.15-.1*k*beat],[L,k*.29],[U,.035])
+    pole=sum([U,.62],[F,.78]).normalize()
+   }
+   if(rope||climb){
     // Carry both poles under the side straps, baskets down.
     stick=sum([hip],[spine,.58],[D,-.28],[chest,k*.21])
     shaft=sum([spine],[chest,-k*.1]).normalize()

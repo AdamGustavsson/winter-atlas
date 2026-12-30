@@ -539,35 +539,9 @@ export function pisteFixtures(runs,paths,height,add){
  }
  return edges
 }
-export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
- const group=new T.Group()
- const mat=skiMaterial(u,extra,air),glazing=skiMaterial(u,extra,air,true),houses=skiMaterial(u,extra,air,false,true),batches=new Map(),moving=new Map()
- const cable=wires(paths,u),pistes=mapLines([...raw.runs,...parks.flatMap(p=>p.parts)],paths,height)
- group.add(cable,pistes)
- let trace=null,current=null
- function mark(run){
-  if(current===run)return
-  if(trace){
-   trace.removeFromParent();trace.geometry.dispose();trace.material.dispose()
-   trace=null
-  }
-  current=run
-  if(!run)return
-  trace=mapLines(run.parts,[],height)
-  group.add(trace)
- }
- const xyz=new V(),size=new V()
- let owner=null
- function add(key,x,y,z,yaw,range,sx=1,sy=1,sz=1,color=0xffffff,from=0){
-  if(!batches.has(key))batches.set(key,[])
-  const rot=yaw?.isQuaternion?yaw:q.setFromAxisAngle(up,yaw)
-  const matrix=new T.Matrix4().compose(xyz.set(x,y,z),rot,size.set(sx,sy,sz))
-  batches.get(key).push({x,y,z,range:range*range,from:from*from,matrix,color,owner})
- }
- function beam(a,b,width,h,color,range){
-  v.subVectors(b,a)
-  add('block',(a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5,q.setFromUnitVectors(forward,v.clone().normalize()),range,width,h,v.length(),color)
- }
+// Place the fixed equipment once in the same coordinate system for the
+// instanced drawing and for the skier's structural collision index.
+export function fixedLifts(paths,height,add,beam,{select,structureOnly=false}={}){
  // Four raking legs with crossed ties, set on separate footings.
  function trestle(x,y,z,h,yaw){
   const top=y-1.6,X=Math.cos(yaw),Z=-Math.sin(yaw),leg=(a,b,t)=>{
@@ -589,9 +563,8 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
   add('head:tricable::0',x,y,z,yaw,6500,1,1,1,0xffffff,420);add('head:tricable::1',x,y,z,yaw,420)
  }
  for(const l of paths){
-  owner=l
-  const {pts,big,tri,seat,gondola,belt,type,skin,batch,spans}=l
-  if(!belt&&!l.tow&&!l.button)moving.set(batch,(moving.get(batch)||0)+(tri||l.rail?l.count:2*l.count))
+  select?.(l)
+  const {pts,big,tri,seat,gondola,belt,type,skin,spans}=l
   for(let i=0;i<pts.length;i++){
    const [x,y,z,h]=pts[i],end=i===pts.length-1,yaw=spans[end?spans.length-1:i].yaw
    if(!i||end){
@@ -639,6 +612,7 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
     add('tube',x,(h+y)*.5-.94,z,yaw,2400,diam,high+1.1,diam,0x91a4ad)
     add('block',x,h-.55,z,yaw,800,diam*1.65,2.4,diam*1.65,0x88857f)
     add('tube',x,h+1.25,z,yaw,600,diam*1.35,2.42,diam*1.35,base?0xe45a23:0x3577ae)
+    if(structureOnly)continue
     add('head:'+type+'::0',x,y,z,yaw,2450,1,1,1,0xffffff,260)
     add('head:'+type+'::1',x,y,z,yaw,260)
     const X=Math.cos(yaw),Z=-Math.sin(yaw)
@@ -663,7 +637,7 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
    }
   }
   // A pair of cantilevers carries the rollers beside each moving grip.
-  for(const {anchor,curve,yaw} of l.guides)for(const side of [-1,1]){
+  if(!structureOnly)for(const {anchor,curve,yaw} of l.guides)for(const side of [-1,1]){
    const axis=new V(Math.cos(yaw),0,-Math.sin(yaw))
    const at=(p,offset,rise)=>new V(p[0],p[1]+rise,p[2]).addScaledVector(axis,(l.gauge+offset)*side)
    const reach=tri?.81:.38
@@ -676,7 +650,7 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
    }
   }
   if(l.rail){
-   for(const x of [-l.gauge,l.gauge]){
+   if(!structureOnly)for(const x of [-l.gauge,l.gauge]){
     const p=l.point(0,x),q=l.point(l.length,x)
     beam(new V(p.x,p.y,p.z),new V(q.x,q.y,q.z),.14,.23,0x384353,1750)
    }
@@ -686,7 +660,7 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
     if(j%6===0)add('block',p.x,(p.y+lo)*.5,p.z,p.yaw,1200,1.52,p.y-lo,.38,0x7d848a)
    }
   }
-  if(belt)for(const {a,b} of spans){
+  if(belt&&!structureOnly)for(const {a,b} of spans){
    const N=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/3)
    let last
    for(let i=0;i<=N;i++){
@@ -696,6 +670,40 @@ export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
    }
   }
  }
+}
+export function equipment(data,raw,paths,u,extra,air,height,parks=[],tracks){
+ const group=new T.Group()
+ const mat=skiMaterial(u,extra,air),glazing=skiMaterial(u,extra,air,true),houses=skiMaterial(u,extra,air,false,true),batches=new Map(),moving=new Map()
+ const cable=wires(paths,u),pistes=mapLines([...raw.runs,...parks.flatMap(p=>p.parts)],paths,height)
+ group.add(cable,pistes)
+ let trace=null,current=null
+ function mark(run){
+  if(current===run)return
+  if(trace){
+   trace.removeFromParent();trace.geometry.dispose();trace.material.dispose()
+   trace=null
+  }
+  current=run
+  if(!run)return
+  trace=mapLines(run.parts,[],height)
+  group.add(trace)
+ }
+ const xyz=new V(),size=new V()
+ let owner=null
+ function add(key,x,y,z,yaw,range,sx=1,sy=1,sz=1,color=0xffffff,from=0){
+  if(!batches.has(key))batches.set(key,[])
+  const rot=yaw?.isQuaternion?yaw:q.setFromAxisAngle(up,yaw)
+  const matrix=new T.Matrix4().compose(xyz.set(x,y,z),rot,size.set(sx,sy,sz))
+  batches.get(key).push({x,y,z,range:range*range,from:from*from,matrix,color,owner})
+ }
+ function beam(a,b,width,h,color,range){
+  v.subVectors(b,a)
+  add('block',(a.x+b.x)*.5,(a.y+b.y)*.5,(a.z+b.z)*.5,q.setFromUnitVectors(forward,v.clone().normalize()),range,width,h,v.length(),color)
+ }
+ fixedLifts(paths,height,add,beam,{select(l){
+  owner=l
+  if(!l.belt&&!l.tow&&!l.button)moving.set(l.batch,(moving.get(l.batch)||0)+(l.tri||l.rail?l.count:2*l.count))
+ }})
  owner=null
  for(const [x,h,z,w,d,a,y] of data.lodges){
   if(replacesLodge(x,z))continue

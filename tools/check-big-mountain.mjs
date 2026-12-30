@@ -12,6 +12,32 @@ import {conditions,selectSnow} from '../snowDay.js'
 assert.equal(riderStyle({park:true},.1),'jibber')
 assert.equal(riderStyle({name:'Kandahar',level:3},.8),'racer')
 assert.equal(riderStyle({name:'Village',level:0},.8),'carver')
+function checkFace(line,h,{px,pz,jumps,dist}){
+ const {runs}=JSON.parse(file(new URL('../dist/ski/brevent.json',import.meta.url)))
+ const [x,z]=line.competition.start,[fx,fz,yaw]=line.competition.finish
+ const top=h(x,z)
+ let high=top
+ for(let a=-40;a<=40;a+=2)for(let b=-40;b<=40;b+=2)high=Math.max(high,h(x+a,z+b))
+ assert(top>2555&&high-top<3&&top-h(fx,fz)>550,'Start near the summit, high above the finish')
+ // Sample both walls of the upper gullies, ten metres across the line.
+ let slot=0,nearest=Infinity
+ for(let i=1;i<px.length-1;i+=2){
+  const u=px[i],v=pz[i],a=px[i+1]-px[i-1],b=pz[i+1]-pz[i-1]
+  const width=10/Math.hypot(a,b)
+  if(i<300&&Math.min(h(u+b*width,v-a*width),h(u-b*width,v+a*width))>h(u,v)+7)slot+=2
+  for(const [,,,,points] of runs)for(let j=1;j<points.length;j++){
+   const [sx,sz]=points[j-1],dx=points[j][0]-sx,dz=points[j][1]-sz
+   if(Math.abs(u-sx)>200+Math.abs(dx)||Math.abs(v-sz)>200+Math.abs(dz))continue
+   const t=Math.max(0,Math.min(1,((u-sx)*dx+(v-sz)*dz)/(dx*dx+dz*dz||1)))
+   nearest=Math.min(nearest,Math.hypot(u-sx-dx*t,v-sz-dz*t))
+  }
+ }
+
+ assert(slot>=60&&Number.isFinite(nearest)&&nearest>150,'Stay inside the rock ribs and away from the pistes')
+ assert(jumps.length===3&&jumps.every(j=>j.drop>20)&&jumps.filter(j=>j.peak>6).length>=2)
+ const i=Math.floor(dist.at(-1)),a=px[i]-fx,b=pz[i]-fz
+ assert(a*Math.sin(yaw)+b*Math.cos(yaw)>6&&Math.abs(a*Math.cos(yaw)-b*Math.sin(yaw))<.1,'Stop beyond the finish arch')
+}
 let count=0
 for(const key of ['brevent','montets']){
  const data=decode(gunzipSync(file(new URL('../dist/ski/'+key+'.dat',import.meta.url))).buffer),s={...data,data},h=(x,z)=>localHeight(s,x,z)
@@ -61,7 +87,9 @@ for(const key of ['brevent','montets']){
   for(const {id} of conditions){
    selectSnow(id)
    for(const seed of [.1,.6,.93]){
-    const {jumps,dist,pace}=mountainLine(line,h,()=>-Infinity,()=>seed)
+    const ride=mountainLine(line,h,()=>-Infinity,()=>seed)
+    const {jumps,dist,pace}=ride
+    if(line.competition&&id==='firm')checkFace(line,h,ride)
     assert.equal(jumps.length,line.features.length)
     assert(dist.every((d,i)=>!i||d>dist[i-1]))
     for(const j of jumps){

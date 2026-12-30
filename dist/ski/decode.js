@@ -70,7 +70,7 @@ export function decode(buffer) {
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=async({data:key})=>{
   try{
-   const a=await fetch(key+'.dat?v='+(key==='montets'?'arg2':key==='brevent'?'relief3':key==='balme'?'lebuet1':'traverses2'))
+   const a=await fetch(key+'.dat?v='+(key==='montets'?'arg2':key==='brevent'?'pourrie1':key==='balme'?'lebuet1':'traverses2'))
    if(!a.ok)throw Error('Terrain unavailable')
    const data=decode(await new Response(a.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
    self.postMessage(data,[data.field.buffer,data.shade.buffer,data.stems.buffer,data.relief.buffer])

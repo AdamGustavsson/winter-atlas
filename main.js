@@ -35,6 +35,7 @@ import {freeRun,skiCheckpoint,skiBearing} from './freeride.js'
 import {winterRidge} from './winterRidge.js'
 import {bridges,underpasses} from './bridges.js'
 import {chevreHeight,chevreShader,chevreLayers,installChevre} from './chevre.js'
+import {packPourrie,pourrieSurvey,skiCliffs} from './skiCliffs.js'
 import {hotelLayers,hotelShader,installHotel} from './hotelRock.js'
 import {arveLight,packArve} from './arve.js'
 import {adaptive,deviceProfile} from './performance.js'
@@ -79,7 +80,7 @@ quality=adaptive(profile)
 renderer.capabilities.maxTextures=renderer.getContext().getParameter(renderer.getContext().MAX_COMBINED_TEXTURE_IMAGE_UNITS)
 const loader=new T.TextureLoader()
 const files=['far.png','far.jpg','alps.png','alps.jpg','ice.png','ice.jpg','fissures.jpg','grain.jpg','survey.jpg','canopy.jpg','granite.jpg','aerial.jpg','micro.png','mn.jpg','sun.jpg','iceSun.jpg','powder.jpg','schist.jpg','blueice.jpg','streets.png','midi.png','midiN.jpg','midiC.jpg','alpine.jpg','line.png','lineN.jpg','lineC.jpg','val.png','valN.jpg','valC.jpg','folds.jpg','iceCast.jpg','drifts.jpg','glaze.jpg']
-files.push('west.png','westN.jpg','westSun.jpg','westC.jpg','dent.png','dentN.jpg','dentC.jpg','face.png','faceS.jpg','hut.png','hutN.jpg','summit.png','summitN.jpg','summitC.jpg','farSun.jpg','ensaN.jpg','traverseN.jpg','hotelN.jpg','ensa-nor_gl.jpg','ensa-ao.jpg','ensa-disp.jpg','passonN.jpg','rognonN.jpg','tourglacierN.jpg','argentiereN.jpg','argentiereUpperN.jpg','argentiereDepth.jpg')
+files.push('west.png','westN.jpg','westSun.jpg','westC.jpg','dent.png','dentN.jpg','dentC.jpg','face.png','faceS.jpg','hut.png','hutN.jpg','summit.png','summitN.jpg','summitC.jpg','farSun.jpg','ensaN.jpg','traverseN.jpg','hotelN.jpg','ensa-nor_gl.jpg','ensa-ao.jpg','ensa-disp.jpg','passonN.jpg','rognonN.jpg','tourglacierN.jpg','argentiereN.jpg','argentiereUpperN.jpg','argentiereDepth.jpg','pourrieN.jpg')
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
 function pixels(t,scale=1){
  const w=t.image.width/scale,h=t.image.height/scale
@@ -188,7 +189,7 @@ async function loadTerrain(){
  await Promise.all(Array.from({length:profile.decoding},worker))
  return result
 }
-const [[far,fn,alps,an,ice,ic,fract,grain,survey,canopy,granite,aerial,micro,mn,sunMap,iceSun,powder,schist,blueice,streets,midi,midiN,midiC,alpine,line,lineN,lineC,val,valN,valC,folds,iceCast,drifts,glaze,west,westN,westSun,westC,dent,dentN,dentC,wallMap,wallSun,hut,hutN,crown,crownN,crownC,farSun,ensaN,traverseN,hotelN,wallNormal,wallAO,wallHeight,passonN,rognonN,tourglacierN,argN,argUpperN,argDepth],routes,trees,village,cells,descents,tower,ridges,periades,mulets,tours,down,breventLines,passon,exitLegs,exitSheet,chevre,hotelSheet,stationSpec]=await Promise.all([
+const [[far,fn,alps,an,ice,ic,fract,grain,survey,canopy,granite,aerial,micro,mn,sunMap,iceSun,powder,schist,blueice,streets,midi,midiN,midiC,alpine,line,lineN,lineC,val,valN,valC,folds,iceCast,drifts,glaze,west,westN,westSun,westC,dent,dentN,dentC,wallMap,wallSun,hut,hutN,crown,crownN,crownC,farSun,ensaN,traverseN,hotelN,wallNormal,wallAO,wallHeight,passonN,rognonN,tourglacierN,argN,argUpperN,argDepth,pourrieN],routes,trees,village,cells,descents,tower,ridges,periades,mulets,tours,down,breventLines,passon,exitLegs,exitSheet,chevre,hotelSheet,stationSpec]=await Promise.all([
  loadTerrain(),fetch('lines.json?v=classic-bend1').then(r=>r.json()),fetchBinary('trees.bin'),fetchBinary('village.dat'),fetch('village.json').then(r=>r.json()),fetch('west.json?v=winterZ').then(r=>r.json()),fetchBinary('dent.bin'),fetchBinary('lod.bin'),fetch('periades.json?v=notch').then(r=>r.json()),fetch('mulets-track.json?v=snow-bends').then(r=>r.json()),fetch('tours.json?v=pass1').then(r=>r.json()),fetch('mulets-down.json').then(r=>r.json()),fetch('brevent-lines.json?v=apron1').then(r=>r.json()),fetch('passon.json?v=bank1').then(r=>r.json()),fetch('mottets.json').then(r=>r.json()),fetchBinary('mottets.dat'),fetchBinary('chevre.dat'),fetchBinary('hotel.dat'),
  loadStation()
 ])
@@ -235,6 +236,7 @@ canvas.width=canvas.height=1024
 ctx.drawImage(fn.image,0,0,1024,1024)
 maps.set(ctx.getImageData(0,0,1024,1024).data,4*1024*1024*4)
 sheets.forEach((t,i)=>i!==4&&maps.set(pixels(t),4*1024*1024*i))
+packPourrie(maps,pixels(pourrieN))
 // Rock Face 03, layer 13. Keep normal XY, pack cavity and relief into BA.
 {
  const cavity=channel(wallAO), relief=channel(wallHeight)
@@ -522,6 +524,7 @@ void main(){
      fr.g=argIce*smoothstep(.6,9.,depth);
     }
    }
+   ${pourrieSurvey}
    // One-metre winter normals and shelter in Brévent and Passon close-ups.
    bool passonArea=p.x>6360.&&p.x<8804.&&p.y< -6096.&&p.y> -11200.;
    if(passonArea||(p.x< -1400.&&p.x> -3010.&&p.y< -3356.&&p.y> -6324.)){
@@ -860,6 +863,7 @@ void main(){
   float shelf=even.y+.19*shelter+.27*(faceNormal.y-even.y)+.16*(block.a-.57)+.08*(chip.a-.57);
   snow=mix(snow,smoothstep(.555,.617,shelf),wallMix);
  }
+ ${skiCliffs}
  // In the snowy Belvédère scene the apron fills in below the lip.
  // Fade by elevation and cross-slope distance to retain the rocky ribs.
  vec2 chute=p-vec2(-109.9,-10754.1);
@@ -1721,8 +1725,17 @@ function paint(now){
   if(touring&&flight.competition){
    const [gx,gz]=flight.competition.start
    const gap=Math.hypot(camera.position.x-gx,camera.position.z-gz)
-   const low=1-T.MathUtils.smoothstep(gap,2.4,12)
-   camera.position.y=T.MathUtils.lerp(camera.position.y,surfaceY+1.66,low)
+   const low=1-T.MathUtils.smoothstep(gap,.5,6.6)
+   if(low>0){
+    // At a convex summit the skier drops out of sight before the
+    // lens reaches the arch. Keep the ray to the chest above the roll.
+    let floor=surfaceY+1.75
+    for(let i=1;i<12;i++){
+     const f=i/12,u=x+(camera.position.x-x)*f,v=z+(camera.position.z-z)*f
+     floor=Math.max(floor,y+(height(u,v)+.46-y)/f)
+    }
+    camera.position.y=T.MathUtils.lerp(camera.position.y,floor,low)
+   }
   }
   if(!touring&&!following&&!resorts.active)protectEye(camera.position,x,y,z)
   camera.lookAt(x,y,z)
@@ -2085,7 +2098,7 @@ const periadesFlight=[[0,'Aiguille du Midi'],[11,'Vallée Blanche'],[34,'Séracs
 const muletsFlight=[[0,'Plan de l’Aiguille'],[14,'Les Pèlerins'],[27,'Glacier des Bossons'],[38,'La Jonction'],[46,'Montée au refuge'],[62,'Grands Mulets'],[76,'Au-dessus du refuge'],[96,'Petit Plateau'],[114,'Grand Plateau'],[132,'Col du Dôme'],[146,'Abri Vallot'],[154,'Arête des Bosses'],[174,'Mont Blanc']]
 let stage=-1
 const films={}
-const seek=$('#seek'),play=$('#play')
+const seek=$('#seek'),play=$('#play'),player=$('#player')
 function stopTour(){
  guide.dismiss()
  if(isGlide(filmKind))camera.near=.6
@@ -2165,13 +2178,17 @@ async function goOuting(route,view){
  films[key]=Promise.resolve(film)
  await startFlight(key)
 }
-// Left alone, the controls and the pointer go away and the screen stays on.
+// The story keeps its pause button and pointer while the rest fades.
 let resting=0,lock=null
 function rest(on){
  clearTimeout(resting);document.body.classList.remove('resting')
- if(on)resting=setTimeout(()=>{if(touring&&playing&&!$('#player').matches(':focus-within:has(:focus-visible)'))document.body.classList.add('resting')},3500)
+ if(on)resting=setTimeout(()=>{
+  if(!touring||!playing||player.querySelector(':focus-visible'))return
+  if(flight.story&&document.querySelector('header :focus-visible'))return
+  document.body.classList.add('resting')
+ },3500)
 }
-const stir=()=>{if(touring&&!manual&&(flight.view||flight.frameRescue||filmKind==='outing'))rest(playing)}
+const stir=()=>{if(touring&&!manual&&(flight.view||flight.frameRescue||filmKind==='outing'||flight.story))rest(playing)}
 for(const type of ['pointermove','pointerdown','keydown','wheel'])addEventListener(type,stir,{passive:true})
 async function awake(on){
  if(!on){lock?.release?.().catch(()=>{});lock=null;return}
@@ -2215,7 +2232,9 @@ function place(request=true){
   if(nextStage>=0)put(nextTransition.querySelector('strong'),stages[nextStage][1])
  }
  seek.value=progress
- seek.style.setProperty('--pos',(progress/duration*100).toFixed(3)+'%')
+ const position=(progress/duration*100).toFixed(3)+'%'
+ seek.style.setProperty('--pos',position)
+ if(flight.story)play.style.setProperty('--pos',position)
  if(request)draw()
 }
 let manual=null,anchor=null,lookYaw=0,lookDip=0
@@ -2376,7 +2395,10 @@ function retryRide(){
  held.clear();marks.reset()
  manual.tap=manual.cancelJump=manual.grabSlide=manual.grabTap=false
  manual.controller=skiInput()
- if(!manual.wing){manual.bearing=skiBearing(manual.course);manual.chase=skiChase()}
+ if(!manual.wing){
+  manual.bearing=skiBearing(manual.course);manual.chase=skiChase()
+  manual.back=manual.rise=undefined
+ }
  manual.advance=manual.wing?flight.takeOver(manual.start,resorts.skiSolid):
   freeRun(manual.start,height,courseObstacles(flight.competition,resorts.skiSolid.skier,height),(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
  playing=true;rate=1;lastStep=0
@@ -2421,8 +2443,33 @@ function skiStep(dt){
   // Follow the same free skier, lifting the camera over terrain and obstacles.
   // Keep the chase camera moving as the skis come to an abrupt stop.
   const follow=crash?T.MathUtils.lerp(crash.speed,pace,T.MathUtils.smoothstep(crash.time,0,.49)):pace
-  const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,back=7+follow*.18
-  state=manual.chase(x,y,z,yaw,back,dt,height,resorts.solid,resorts.skiSolid.skier.wall);roll=0
+  const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,reach=7+follow*.18
+  manual.back??=reach
+  manual.back+=(reach-manual.back)*(1-Math.exp(-11*dt))
+  state=manual.chase(x,y,z,yaw,manual.back,dt,height,resorts.solid,resorts.skiSolid.skier.wall);roll=0
+  if(flight.competition){
+   // Look through the next roll before it gets between skier and lens.
+   // The current sweep remains a hard minimum, even on a sudden turn.
+   const back=manual.back,dx=-Math.sin(state[4]),dz=Math.cos(state[4]),rise=state[3]*Math.sin(state[5])
+   let desired=rise
+   if(!run.rider.air?.airborne&&pace>4){
+    const step=Math.min(1.1,pace*.056),offset=y-height(x,z)
+    for(let i=1;i<=5;i++){
+     const u=x+i*step*dx,v=z+i*step*dz,base=height(u,v)+offset
+     for(let k=1;k<=4;k++){
+      const f=k*.25
+      desired=Math.max(desired,(height(u-back*f*dx,v-back*f*dz)+1.1-base)/f-i*.24)
+     }
+    }
+   }
+   manual.rise??=rise
+   const rate=desired>manual.rise?8:4
+   manual.rise=Math.max(rise,manual.rise+(desired-manual.rise)*(1-Math.exp(-rate*dt)))
+   state[3]=Math.hypot(back,manual.rise)
+   state[5]=Math.atan2(manual.rise,back)
+  }
+ }else{
+  manual.back=manual.rise=undefined
  }
  crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman})
 }
@@ -2436,9 +2483,16 @@ function leaveRun(){
  const cinema=playing&&(filmKind==='outing'||flight.story||!!flight.frameRescue)
  rest(playing&&(cinema||flight.view));awake(cinema)
 }
+function playbackButton(){
+ play.textContent=playing?'Ⅱ':'▶'
+ const label=flight.story
+  ? playing?pair('Pause film','Mettre le film en pause'):pair('Play film','Lire le film')
+  : playing?'Pause flight':'Play flight'
+ put(play,label,'aria-label')
+}
 function toggle(){
  playing=!playing;lastStep=0;step=1/60;late=0;prev=0;times=[]
- play.textContent=playing?'Ⅱ':'▶';put(play,playing?'Pause flight':'Play flight','aria-label')
+ playbackButton()
  if(playing&&progress>=duration){progress=0;marks.reset()}
  if(flight.view||flight.frameRescue||filmKind==='outing'||flight.story)rest(playing)
  if(flight.frameRescue||filmKind==='outing'||flight.story)awake(playing)
@@ -2525,11 +2579,12 @@ async function startFlight(kind,pausedAt,startAt){
  seek.max=duration;flightTimes=[]
  fly=0;prior=state.slice();touring=true;progress=0
  ui.player(kind,stages,duration,flight.frameRescue?undefined:flight.view)
+ player.classList.toggle('story',!!flight.story)
  document.body.classList.add('cinema')
  progress=pausedAt??startAt??railFilm?.start??0
  syncRoutes();resize();place();skiControls()
  if(pausedAt===undefined)toggle()
- else {play.textContent='▶';put(play,'Play flight','aria-label')}
+ else playbackButton()
 }
 const nextTransition=$('#nextTransition')
 let nextStage=-1

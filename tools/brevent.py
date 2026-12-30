@@ -14,7 +14,8 @@ from ski_fetch import cache
 from couloir import ensa_normals
 
 dist=Path(__file__).resolve().parents[1]/'dist'
-tiles=[('ensa',-2912,-4380),('traverse',-3008,-5360),('hotel',-2440,-6324)]
+tiles=[('ensa',-2912,-4380),('traverse',-3008,-5360),('hotel',-2440,-6324),
+       ('pourrie',-1416,-7520)]
 
 def smooth(v):
     t=np.clip(v,0,1)

@@ -4,6 +4,8 @@ import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {buildings} from '../village.js'
 import {skiBearing} from '../freeride.js'
+import {skiWalls} from '../skiWalls.js'
+import {skiHit} from '../skiImpact.js'
 import {decode} from '../dist/ski/decode.js'
 import {flight,localLane,localHeight,obstacles,inspection,pylonView,liftRegions,regions,typeNames} from '../valley.js'
 import {liftIcons} from '../atlas.js'
@@ -14,7 +16,7 @@ import {PerspectiveCamera,Vector3} from 'three'
 import {shape} from '../liftModels.js'
 import {chairLines,prepareChairSnow,chairDeck} from '../chairSpecs.js'
 import {fleet} from '../livery.js'
-import {namedPistes,pisteView,descents,descend,terminals,fenced,aside,skiTrack} from '../pistes.js'
+import {namedPistes,pisteView,descents,descend,terminals,fenced,aside,skiTrack,riderStyle} from '../pistes.js'
 const read=f=>readFileSync(new URL('../dist/ski/'+f,import.meta.url))
 const town=gunzipSync(read('../village.dat'))
 const shells=buildings(new Int16Array(town.buffer,town.byteOffset,town.byteLength/2))
@@ -310,7 +312,9 @@ for(const key of chosen.length?chosen:every){
  }
  // Every descent, through the skier's eyes and from behind: smooth, above the
  // snow, clear of trees and houses, and never inside a lift station.
- const terrain={trees:above,lane:(x,z)=>localLane(s,x,z)}
+ const {wall}=skiWalls(data,shells,paths,h)
+ const structures=Object.assign(()=>-Infinity,{wall})
+ const terrain={trees:above,lane:(x,z)=>localLane(s,x,z),wall}
  const edges=pisteFixtures(raw.runs,paths,h)
  parkFixtures(parks,h,()=>{},edges)
  const solid=fenced(above,edges,h),stations=terminals(paths),list=descents(raw.runs,h,stations)
@@ -321,8 +325,17 @@ for(const key of chosen.length?chosen:every){
  for(const d of list)assert.ok(playable.has(d),d.name+' has no selection')
  list.push(...parks)
  fences+=edges.nets.length;poles+=edges.poles.length
- for(const r of list)for(const view of ['ski','follow']){
-  const film=descend(r,h,solid,view,stations,[],0,terrain);rides++
+ // A carver intentionally stays on the piste. Exercise the same route
+ // with a freestyle rider wherever that style is selectable, so the
+ // paired off-piste airs are actually covered as well.
+ function ridesFor(r){
+  const views=[['ski'],['follow']]
+  if(!r.park&&riderStyle(r,.99)==='jibber')views.push(['follow','jibber'])
+  return views
+ }
+ for(const r of list)for(const [view,extra] of ridesFor(r)){
+  const travel=extra?{...terrain,style:extra}:terrain
+  const film=descend(r,h,solid,view,stations,[],0,travel);rides++
   const mid=film.length>>1,course=film.course(mid/10)
   const [x,z,yaw]=film[mid].slice(7,10)
   assert.deepEqual([course.xs[course.index],course.zs[course.index]],[x,z])
@@ -335,7 +348,8 @@ for(const key of chosen.length?chosen:every){
     // Remove all park metadata and replay on the same snow. The
     // camera and trick preference can change, the physics cannot.
     const plain={points:r.points,width:r.width,level:r.level}
-    const piste=descend(plain,h,solid,view,stations,[],0,terrain)
+    // Hold the rider style fixed. Parks default to a different turn radius.
+    const piste=descend(plain,h,solid,view,stations,[],0,{...terrain,style:film.style})
     const arcs=f=>f.jumps.map(j=>[j.time,j.x,j.z,j.speed,j.duration,j.impact])
     assert.deepEqual(arcs(film),arcs(piste))
     assert.deepEqual(film.map(p=>p.slice(7)),piste.map(p=>p.slice(7)))
@@ -368,7 +382,7 @@ for(const key of chosen.length?chosen:every){
      }
     }else{
      if(!r.park)rollers++
-     assert(j.speed>=12&&terrain.lane(j.x,j.z)>.5)
+     assert(j.speed>=(extra?9:12)&&terrain.lane(j.x,j.z)>.5)
     }
     assert.equal(terrain.lane(j.x+Math.sin(j.yaw)*end,j.z+Math.cos(j.yaw)*end)>.5,j.edge!=='off')
     const i=Math.round(j.time*10)
@@ -390,6 +404,10 @@ for(const key of chosen.length?chosen:every){
    if(above(x,z,.7)>y-.6){wrong('obstacle',i/10);break}
    // Skis, knees and elbows need about half a metre; the camera flies over.
    if(solid(X,Z,.45,contactRail(film,i/10))>h(X,Z)+1){wrong('hits a net, pole or gun',i/10);break}
+   // The rider can take over at any frame. Sweep the actual boards
+   // between samples, including the thin supports under a chairlift.
+   const prev=film[Math.max(0,i-1)]
+   if(wall(X,Z,.316)||skiHit(structures,prev[7],prev[8],X,Z,h(X,Z),film[i][9])){wrong('hits a fixed structure',i/10);break}
    if(solid(x,z,.5)>y-.3){wrong('camera in a net, pole or gun',i/10);break}
    if(stations.some(([p,q,s])=>Math.min(Math.hypot(x-p,z-q),Math.hypot(X-p,Z-q))<s*(i<30?1:.4))){wrong('inside a station',i/10);break}
    if(i<2)continue

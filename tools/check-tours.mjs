@@ -257,10 +257,10 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
  let grade=0
  const model=skier({scene:new T.Scene(),u,extra:{},air:'',snow:x=>grade*x})
  const point=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4()
- for(const deg of [-175,-120,-70,61,110,155,180])for(grade of [0,.32,.6]){
+ for(const deg of [-175,-120,-70,61,110,155,180])for(grade of [0,.32,.6,.87,1.05]){
   const delta=deg*Math.PI/180
   for(let i=10;i<=83;i++){
-   const kick=kickTurn(i/100,(Math.PI-delta)/2,delta),[x,z]=kick.hip
+   const kick=kickTurn(i/100,(Math.PI-delta)/2,delta,grade),[x,z]=kick.hip
    model.update({...base,x,z,yaw:kick.yaw,gaze:kick.yaw,lean:0,speed:0,tour:{kind:'kick',phase:0,go:0,kick}},eye,1,i/10)
    const side=Math.sign(delta)*(i<45?1:-1)
    inverse.copy(model.parts['skiPlank'+side].matrix).invert()

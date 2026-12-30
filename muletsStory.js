@@ -1,3 +1,4 @@
+import {arrival,arrivalPose} from './refugeClimb.js'
 import {tourPose} from './motion.js'
 import {bridge} from './outing.js'
 import {pair,put} from './i18n.js'
@@ -17,13 +18,14 @@ export const storyLabels={
 const edits=[
  [0,498,1.12,1.46,3.55,3.85,1.1,.97,.19],
  [6,1044,-.25,-.46,23,36,9,1,1.2],
- [12,2781,-1.47,-1.25,4.2,3.8,1.45,1.02,-.35],
+ // A gentler bend below La Jonction keeps both ski sweeps in view.
+ [12,3651.32,1.86,1.71,4.62,4.1,1.55,.97,.16],
  [17,7790,1.6,1.33,26,19,10,.88,1.5],
  [24,10920,-.44,-.89,6,4.4,2.5,1.08,-.32],
  [29,13496,1.79,1.48,3.85,4.25,1.32,.81,.19],
- [34,16882,1.28,1.45,14,10,5,1.6,-.6],
- [40,17071,1.98,2.08,8,7.35,3.45,2.08,1.05],
- [46,17093,-1.8,-1.68,19,22,10,3,-2],
+ [34,16882,2.56,2.32,10,7.1,3.9,1.94,.26],
+ [40,17071,2.3,1.94,7.2,6.25,2.5,1.53,-.79],
+ [46,17077,2.09,2.54,10,21,5.3,1.8,-.52],
  [52,19128,2.62,2.48,7.3,5.9,1.67,1.08,-.32],
  [58,19134,2.16,1.87,3.54,3.24,1.51,1.24,.17],
  [65,29884,2.01,2.56,3.3,3.05,1.84,1.36,-.18],
@@ -106,13 +108,18 @@ export function muletsStory(trip,height,snow,solid){
   const p=(t-start)/(end-start),when=storyTime(t)
   trip.at(when,o);trip.at(clock+(end-start)/2,mid)
   const partner=trip.at(when-hesitation(t),{},1)
+  const climb=arrival(t,false,height)
+  if(climb){
+   arrivalPose(o,climb)
+   mid.yaw=climb.yaw
+  }
   // After the summit cut, Lou has joined Jules on the same small shelf.
   // Leave them facing one another, a pole length apart.
   if(t>=115){
    const f=min(1,1.72/hypot(o.x-partner.x,o.z-partner.z))
    o.x=mix(partner.x,o.x,f);o.z=mix(partner.z,o.z,f)
   }
-  const base=bridge(o,height)??snow(o.x,o.z,o)
+  const base=climb?.y??bridge(o,height)??snow(o.x,o.z,o)
   const time=t>=52&&t<72?5.1+(t-52)*.041:o.hour
   const tour=tourPose(o)
   const rider={storyTime:t,x:o.x,z:o.z,glacier:true,yaw:o.yaw,gaze:o.yaw+(tour.scan||0),deck:bridge(o,height),

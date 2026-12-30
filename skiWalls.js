@@ -1,5 +1,6 @@
 import {makeHomes,replacesLodge,replacesShell} from './mountainHomes.js'
 import {stationModel,surveyMesh} from './village.js'
+import {liftWalls} from './liftWalls.js'
 
 // Each segment is [x0,z0,x1,z1]. Parity handles either winding, courtyards
 // and several adjoining loops. A corner has a round clearance, so a pole
@@ -130,6 +131,7 @@ export function skiWalls(data,shells,paths,ground){
  }
  for(const [x,h,z,w,d,a,y] of data?.lodges||[])if(!replacesLodge(x,z))
   add(rectangle(x,z,w,d,a),h+1.12*y,h-.85*y,h+.77*y)
+ if(paths.length)liftWalls(paths,ground,rectangle,add)
  for(const site of makeHomes().models){
   const {x,z,y,offset=0}=site
   if(!near(x,z))continue
