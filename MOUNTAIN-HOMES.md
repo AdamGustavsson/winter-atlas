@@ -4,7 +4,7 @@ Open **Explore → Mountain huts & restaurants** or search by name. The close-up
 
 ## Refuge du Requin
 
-Use `#refuge-du-requin` for the exterior and `#follow-refuge-du-requin` to join the group during the terrace stop in the Vallée Blanche classique film. Switch to first person to look back across the glacier. The group walks back to its skis before the second descent.
+Use `#refuge-du-requin` for the exterior and `#follow-refuge-du-requin` to join the group during the terrace stop in the Vallée Blanche classique film. Switch to first person to look back across the glacier. The group glides and poles across the high traverse, then carries skis up the last bank and through the glacier-facing gate. After the break they walk back down and clip in for the second descent.
 
 The [winter view on Bergsteigen](https://www.bergsteigen.com/service/huetten/refuge-du-requin/) informed the stone wings, roof angles and solar panels. The timber terrace, ramp, bench, furnishings and colors are an interpretation. The illustrated approach and the game’s snow surface are unsuitable for navigation.
 

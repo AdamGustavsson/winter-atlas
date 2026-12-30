@@ -1,4 +1,4 @@
-import {classicSkiLine} from './glacier.js'
+import {classicUpper,classicLower} from './glacier.js'
 
 // Local coordinates on the front terrace. The ridge runs along local X.
 // The survey contains the old roof and the snow apron below the deck.
@@ -34,16 +34,20 @@ export function clearRequinRoof(pixels,width,stride,heights){
  }
 }
 
-// A fictional out-and-back boot track in the game. Keep the two downhill
-// sections joined at exactly the same changeover point on the snowfield.
+// Keep height across the snowfield. Carry skis up the last bank
+// and clip back in at the same spot after the break. Atlas mesh coordinates only.
 export function requinStop(classic){
- // Below the refuge, the classic overlay doubles back into the party.
- // Keep the descent on the descending shelf across the hairpin.
- const line=classicSkiLine(classic,1252),junction=classic[1177],i=line.indexOf(junction)
- const walk=[junction,[4572,953],[4578,945],[4579,940],[4577,933],[4572,930],
-  [4565,927],[4560,919],[4560,912],[4565,902],[4572,895],[4583,886],
-  [4595,873],[4604,857],[4612,842],[4623,828],[4629,811],[4635,795],
-  [4636,789],[4633,780],[4630,777],[4629,773],[4631,771],
+ const changeover=[4622,807]
+ const approach=[...classicUpper(classic),
+  [4412,1188],[4416,1166],[4421,1152],[4423,1140],[4424,1126],
+  [4428,1116],[4437,1107],[4444,1096],[4449,1084],
+  [4459.1,1070.6],[4461.2,1063.1],[4461.6,1053.5],[4463.9,1047.1],[4466,1043.1],
+  [4476.7,1027.3],[4481.8,1009.1],[4491.5,992.7],[4496.3,982],[4502.7,969.5],
+  [4511.4,961],[4517.3,953.5],[4529,941.7],[4538.8,928],[4548.6,916.1],
+  [4553.8,907.8],[4559.4,892.1],[4561.6,888.3],[4570.5,878.2],[4585.7,865.1],
+  [4595,855.9],[4602.4,844.5],[4609.2,835.9],[4613,829],[4618,817],changeover]
+ const walk=[changeover,[4624,802],[4627,796],[4628,792],[4627,789],[4624,786],
+  [4625,783],[4628,779],[4629,776],[4629,773],[4631,771],
   // Turn onto the ramp from the snow apron, skirt the table and
   // approach the bench from in front so the others can pass behind.
   ...[[-17,2.4],[-15,5.6],[-13.8,7.2],[gate.edge-gate.length,gate.center],
@@ -51,9 +55,12 @@ export function requinStop(classic){
    [-2.25,11.02],[-1.2,11.2],[-.4,11.04],[0,10.5],[0,bench+.42]
   ].map(([u,v])=>terracePoint(u,v))]
  return [
-  {points:line.slice(0,i+1),kind:'ski'},
+  {points:approach,runIn:480,kind:'ski'},
   {points:walk,kind:'foot',step:.5},
   {points:walk.slice().reverse(),kind:'foot',step:.5,terrace:true},
-  {points:[...line.slice(i),[4861,981],[4873,969],[4882,960],[4891,949],...classic.slice(1332)],kind:'ski'}
+  {points:[changeover,[4618,817],[4614,829],[4610,842],[4605,855],[4608,864],
+   [4605,871],[4598,882],[4597,890],[4601,897],[4611,897],[4621,895],
+   [4636.4,898.7],[4641.9,894.1],...classicLower(classic,1252),
+   [4861,981],[4873,969],[4882,960],[4891,949],...classic.slice(1332)],kind:'ski'}
  ]
 }

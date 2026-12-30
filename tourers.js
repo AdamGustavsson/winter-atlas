@@ -355,6 +355,14 @@ function descent(s,height,solid){
   const pace=smooth(drop.map((g,i)=>Math.min(v[i],2.2+6*S(g,-.06,.09))),3)
   v=v.map((speed,i)=>lerp(speed,pace[i],1-S(drop[i],.02,.12)))
  }
+ // Double-pole across the level run-in, releasing into a glide on rolls.
+ if(s.runIn)v=v.map((speed,i)=>{
+  const left=(n-1-i)*step
+  if(left>=s.runIn)return speed
+  const r=Math.ceil(22/step),a=Math.max(0,i-r),b=Math.min(n-1,i+r)
+  const fall=lerp(drop[i],(h[a]-h[b])/((b-a)*step),.45)
+  return lerp(speed,Math.min(speed,2.45+5*S(fall,-.015,.085)),S(s.runIn-left,0,45))
+ })
  // Turning uphill costs all the speed, so a traverse is skied with small turns.
  const lateral=2*Math.PI/RHYTHM
  s.wide=smooth(tight.map((r,i)=>Math.min(WIDE,Math.max(0,r-1.5),v[i]/lateral*Math.min(.8,1.1*drop[i]/Math.max(.02,across[i])))*S(drop[i],.035,.16)),8)
@@ -487,7 +495,7 @@ export function puiseux(points){
  return [{kind:'foot',points:points.slice(0,-1)},{kind:'rope',points:points.slice(-2)}]
 }
 function journey(pieces,height,solid,onIce=false){
- const list=[],cuts=pieces.flatMap(({points,kind,night,terrace,turnLimit,step,glacier=onIce})=>stretches(points,kind,height,step).filter(s=>s.xs.length>1).map((s,i)=>({...s,glacier,turnLimit,fixed:!!kind,terrace:!i&&terrace,night:!i&&night})))
+ const list=[],cuts=pieces.flatMap(({points,kind,night,terrace,turnLimit,runIn,step,glacier=onIce})=>stretches(points,kind,height,step).filter(s=>s.xs.length>1).map((s,i)=>({...s,glacier,turnLimit,runIn,fixed:!!kind,terrace:!i&&terrace,night:!i&&night})))
  // Nobody takes skins on or off for a few metres. They push along or walk down.
  for(let i=0;i<cuts.length;i++){
   const s=cuts[i],near=[cuts[i-1],cuts[i+1]].filter(n=>onSkis[n?.kind]).sort((a,b)=>b.xs.length-a.xs.length)[0]
@@ -505,8 +513,10 @@ function journey(pieces,height,solid,onIce=false){
  }
  rests(list,height)
  let clock=0,groups=0
- for(const s of list){
-  if(s.kind!=='ski')detours(s,height,solid)
+ for(const [index,s] of list.entries()){
+  // The hand-drawn walks share a narrow ramp. Fitting each direction
+  // separately to the snow can send a walker into the railing.
+  if(s.kind!=='ski'&&!s.terrace&&!list[index+1]?.terrace)detours(s,height,solid)
   s.L=(s.xs.length-1)*s.step;s.r=ramp[s.kind]
   // Skinning runs from one kick turn to the next, with a stop at each.
   s.turns=[];s.legs=[]

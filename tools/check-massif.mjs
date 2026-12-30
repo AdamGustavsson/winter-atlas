@@ -119,6 +119,24 @@ function checkTraverse(trip){
  assert(index>0)
  const rest=trip.chapters[index][0]
  assert.deepEqual(trip.chapters.slice(index-1,index+3).map(c=>c[1]),['boot','rest','boot','ski'])
+ // Stay high on skis right up to the final bank. Check fitted positions
+ // and the pace that drives the pole stroke, including the two companions.
+ const walk=trip.chapters[index-1][0]
+ const uphill=trip.at(walk+1).stretch
+ assert(uphill.L<75&&uphill.time<240,'long boot approach to Requin')
+ const [x,z]=[uphill.xs[0],uphill.zs[0]]
+ assert(requin.deck-height(x,z)<12,'skis left too far below the deck')
+ for(const member of [0,1,2]){
+  let push=0,glide=0
+  for(let t=trip.chapters[index-2][0];t<walk;t+=.25){
+   const o=trip.at(t,{},member)
+   if(o.kind!=='ski'||o.pause||o.stretch.L-o.d>420||o.left<8)continue
+   assert(height(o.x,o.z)>requin.deck-13,'lost the high traverse')
+   if(o.speed<3.2&&Math.abs(o.lean)<.13)push+=.25
+   if(o.speed>4.2)glide+=.25
+  }
+  assert(push>15&&glide>10,'missing glide or double-pole section')
+ }
  // Cross the ramp on both walks. Check all three routes before and
  // after spreading out along the bench.
  for(const member of [0,1,2]){
