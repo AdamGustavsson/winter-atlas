@@ -592,7 +592,10 @@ void main(){
  vec3 even=n; // the surveyed slope, free of triangle edges
  float up=n.y;
  vec3 big=grainAt(p/4700.);
- n=normalize(mix(n,face,nearMix*mix(.24,.09,peak)*(1.-.85*fr.r)));
+ // At boot or ski distance, a triangle can span a whole rock. Use
+ // the continuous survey field for both illumination and exposure.
+ float closeGround=1.-smoothstep(45.,160.,dist);
+ n=normalize(mix(n,face,nearMix*mix(.24,.09,peak)*(1.-.85*fr.r)*(1.-closeGround)));
  if(band>.01){
    // The survey normal is free of triangle edges. Only the underside of an
    // overhanging snow lip needs the direction of the mesh itself.
@@ -624,7 +627,7 @@ void main(){
  float outcrop=max(refuge,needle);
  // At arm's length the face normal is constant across a triangle.
  // Use the survey normal for snow cover to avoid square rock cutouts.
- float surfaceUp=mix(abs(face.y),even.y,max(refuge,westSide)*(1.-smoothstep(45.,160.,dist))*.94);
+ float surfaceUp=mix(abs(face.y),even.y,closeGround);
  float relief=1.-surfaceUp;
  snow*=1.-outcrop*smoothstep(.02,.37,relief+.63*(grit.b-.51)+.33*rnd);
  cliff=max(cliff,outcrop*relief);
@@ -716,7 +719,7 @@ void main(){
  // Use its real face direction for light and exposure, excluding tile skirts.
  float steep=(1.-smoothstep(.30,.52,surfaceUp+.12*(rock.b-.5)))*(1.-fr.r)*(1.-dome*snow)*step(-.00001,skirt);
  if(steep>0.){
-   n=normalize(mix(n,normalize(trueFace+.25*n),steep*.75));
+   n=normalize(mix(n,normalize(trueFace+.25*n),steep*.75*(1.-closeGround)));
    b.b=mix(b.b,max(b.b,.55),steep*.6);
    cliff=mix(cliff,1.,steep);snow*=1.-steep*(1.-.5*smoothstep(.62,.78,rock.b+.35*(grit.b-.5)));
    contrast*=1.-steep;photo=mix(photo,.5,steep*.7);
@@ -1667,6 +1670,9 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  if(!rescue)camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
+ const portrait=touring&&filmKind==='outing'&&!manual&&crowd?.rider?.scene
+ const lens=portrait?2*1.48*Math.tan(camera.fov*Math.PI/360)/portrait.size:1
+ if(camera.zoom!==lens){camera.zoom=lens;camera.updateProjectionMatrix()}
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
   const floor=crowd?crowd.snow(camera.position.x,camera.position.z,camera.position)+1:surfaceY+1,up=Math.max(0,floor-camera.position.y)
@@ -1686,7 +1692,7 @@ function paint(now){
   camera.rotateZ(roll)
   if(filmKind===speedFilm.kind&&flight.rotation)camera.quaternion.premultiply(flight.rotation)
  }else if(!rescue){
-  if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+(portrait?.28:Math.min(30,Math.max(2.4,d*.075))))
   if(!touring&&!following&&!resorts.active)protectEye(camera.position,x,y,z)
   camera.lookAt(x,y,z)
  }
@@ -1720,7 +1726,7 @@ function paint(now){
  if(nearby&&!touring)ambient=true
  if(changed)labels()
  if(rescue&&flight.clouds)flight.clouds(renderer,scene,camera,still.matches)
- else nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0)
+ else nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0,!!portrait)
  if(rescue)flight.render(renderer)
  lastPaint=now
  const settle=!moving&&((phase==='idle')!==ambient)
@@ -2075,13 +2081,14 @@ function accompany(){
   swing[0]+=state[4]-framed[4];swing[1]=clamp(swing[1]+state[5]-framed[5],-.3,1.2);swing[2]=clamp(swing[2]*state[3]/framed[3],.55,12)
  }
  if(live.terrace)swing=[clamp(swing[0],-.38,.38),clamp(swing[1],-.08,.4),clamp(swing[2],.85,1.8)]
+ if(live.rider?.scene)swing=[0,0,1]
  state=[tx,ty,tz,d*swing[2],Math.atan2(x-tx,tz-z)+swing[0],clamp(Math.asin((y-ty)/d)+swing[1],flight.view==='ski'?-1.5:.02,1.5)]
  framed=state.slice();roll=live.roll
  passTime(live.hour)
  nightfall(live.dark||0)
  anchor=live.dark||live.terrace||live.rider?.tour?.line?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
- const activity=live.activity??live.kind
+ const scene=live.rider?.scene,activity=scene?scene.roles[scene.who]:live.activity??live.kind
  if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
 }
 let resumeArea=null,doing='',savedOuting='',lady=Math.random()<.5

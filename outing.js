@@ -1,3 +1,4 @@
+import {conversation,reaction} from './conversation.js'
 import {requin,terracePoint} from './requin.js'
 import {tourPose,changeover} from './motion.js'
 import {wrap} from './kickturn.js'
@@ -9,7 +10,7 @@ const {sin,cos,atan2,hypot,min,max,exp,PI}=Math
 const clamp=(x,a,b)=>min(b,max(a,x)),lerp=(a,b,t)=>a+(b-a)*t
 const S=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
 const away={skin:7.4,kick:5.6,boot:7,ski:9.8,stand:6.6,rest:6.4,night:6.4,change:5.6,rope:7.3}
-export const labels={requin:'Refuge du Requin',skin:'Climbing on skins',kick:'Kick turn',change:'Changing equipment',stand:'Waiting for the group',rest:'Taking in the view',night:'Night at the Grands Mulets hut',boot:'Bootpacking',downhill:'Walking downhill',sit:'Lunch stop',ski:'Ski descent',rope:'Abseiling'}
+export const labels={guide:'Marcel · Guide',her:'Léa',him:'Hugo',requin:'Refuge du Requin',skin:'Climbing on skins',kick:'Kick turn',change:'Changing equipment',stand:'Waiting for the group',rest:'Taking in the view',night:'Night at the Grands Mulets hut',boot:'Bootpacking',downhill:'Walking downhill',sit:'Lunch stop',ski:'Ski descent',rope:'Abseiling'}
 // Hidden crevasses are crossed at the height of the snow on either side.
 export function bridge(o,height){
  const ground=height(o.x,o.z),X=sin(o.yaw),Z=cos(o.yaw)
@@ -232,8 +233,13 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
     lerp(o.x,aim[0],hold),floor+lerp(1.5,1.33,close),lerp(o.z,aim[1],hold)]
    shot=shot.map((v,i)=>lerp(v,frame[i],mix))
   }
+  const scene=view==='follow'&&o.rest&&!o.night?conversation(trip,t,aspect,height,solid):null
+  if(scene){
+   shot=scene.shot;roll=0
+   tour.portrait=reaction(scene,2)
+  }
   at={kind,terrace,activity:kind==='boot'?o.stretch.activity:o.rest&&o.pause?.bench?'requin':null,shot,roll,dark:o.dark,hour:o.hour,
-   rider:{air,glacier:trip.glacier,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
+   rider:{scene,air,glacier:trip.glacier,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
   return at
  }
  return {frame,course:()=>trip.course(o),get view(){return view},set view(next){

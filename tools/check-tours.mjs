@@ -182,6 +182,21 @@ console.log(report)
  for(const woman of [true,false]){
   const trip=hill.depart(0,99,woman),top=trip.chapters.filter(c=>c[1]==='rest'),film=outing(trip,{view:'follow',height:pass})
   assert.equal(top.length,1,'one rest at the top')
+  // Same couple in either follow order. Seeking and switching to the
+  // skier's eyes must leave no portrait camera or uncovered face behind.
+  const at=top[0][0]
+  for(const [offset,name] of [[11,'guide'],[16,'her'],[20,'him'],[25,'guide'],[16,'her']]){
+   const live=film.frame(at+offset,.46),{scene}=live.rider
+   assert.equal(scene.roles[scene.who],name)
+   assert.equal(live.rider.tour.portrait.name,woman?'her':'him')
+   assert.equal(live.rider.tour.portrait.smoking,false)
+   film.view='ski'
+   const first=film.frame(at+offset,.46)
+   assert(!first.rider.scene&&!first.rider.tour.portrait)
+   film.view='follow'
+   assert.deepEqual(film.frame(at+offset,.46).shot,live.shot)
+  }
+  assert(!film.frame(at+28).rider.scene)
   // 210 m of height at a pace that people can keep up.
   const rate=210/(top[0][0]/3600);assert.ok(rate>200&&rate<400,'climbs '+rate+' m an hour')
   let live;for(let t=top[0][0]-20;t<top[0][0]+30;t+=1/20)live=film.frame(t,1.6)
@@ -469,7 +484,7 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
  for(const kind of ['skin','sit']){
   const visit=hill.meet(0,0,shown)
   assert.equal(visit.kind,kind)
-  assert.deepEqual(visit.team.map(p=>p.look),[looks.guide,looks.hisFriend,looks.him])
+  assert.deepEqual(visit.team.map(p=>p.look),[looks.guide,looks.her,looks.him])
   assert(visit.team.every(p=>p.group.harness))
   const [x,y,z]=hill.where()
   camera.position.set(x+4,y+2,z-6)

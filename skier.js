@@ -1,3 +1,4 @@
+import {portrait} from './portraits.js'
 import {changeover,gearCue,pivotStep,footfall,poleStroke} from './motion.js'
 import {planeHeight} from './terrain.js'
 import {skiContact} from './skiContact.js'
@@ -15,11 +16,9 @@ import {skiTop} from './skis.js'
 // On a tour two friends come along, drawn the same way in colours of their own.
 const rgb=c=>[(c>>16)/255,(c>>8&255)/255,(c&255)/255]
 export const looks={
- guide:{coat:0x55b82a,navy:0x102640,helmet:0xffcf19,accent:0xffcf19,pack:0x203649,hair:0x503122},
+ guide:{coat:0x55b82a,navy:0x102640,helmet:0xffcf19,accent:0xffcf19,pack:0x203649,hair:0xb0a294},
  her:{coat:0x14757c,navy:0x16333c,helmet:0x242b31,accent:0xf0662a,pack:0x2a3036,hair:0xd9a552},
- him:{coat:0xb83c26,navy:0x3d1a1a,helmet:0x242b31,accent:0xf0662a,pack:0x2a3036,hair:0x5a3a22},
- herFriend:{coat:0xd99a1e,navy:0x3a2f4a,helmet:0xeef0f1,accent:0x8a4fb0,pack:0x4b3a63,hair:0x6b3b1f},
- hisFriend:{coat:0x2f6fb4,navy:0x16243d,helmet:0xe6e9ea,accent:0xf2c230,pack:0x8c2f2a,hair:0x3a2a1e}
+ him:{coat:0xb83c26,navy:0x3d1a1a,helmet:0x242b31,accent:0xf0662a,pack:0x2a3036,hair:0x5a3a22}
 }
 const V=T.Vector3,{lerp,clamp,smoothstep:S}=T.MathUtils
 const v=(x=0,y=0,z=0)=>new V(x,y,z),mix=(a,b,t)=>a.clone().lerp(b,t)
@@ -523,7 +522,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const flat=new T.Mesh(g,shade);flat.frustumCulled=false;flat.renderOrder=24;flat.matrixAutoUpdate=false;flat.matrix=mesh.matrix;group.add(flat);shadows.push([flat,mesh])
   return all[name]=mesh
  }
- const cloth={}
+ const cloth={},faces={}
  const cover=(name,part,rows,sides)=>{cloth[name]=sleeve(part,Math.round(rows*fine),Math.round(sides*fine));own(name,cloth[name].g)}
  for(const k of signs){own('ski'+k,once('ski'+k,()=>ski(k)));own('boot'+k,once('boot'+k,()=>boot(k)));own('pole'+k,once('pole'+k,()=>stick(k)));own('skiPlank'+k,once('skiPlank'+k,()=>plank()));own('cuff'+k,once('cuff'+k,()=>cuff(k)));own('hand'+k,once('hand'+k,()=>hand(k)));cover('arm'+k,2,30,20);cover('view'+k,2,30,20);own('grip'+k,all['hand'+k].geometry);own('gripPole'+k,all['pole'+k].geometry);cover('leg'+k,3,34,24)}
  own('head',once('head',()=>head(false)));own('headW',once('headW',()=>head(true)));own('hood',once('hood',()=>hood()));own('gopro',once('gopro',()=>gopro()));own('headlamp',once('headlamp',()=>headlamp()));own('hips',once(guide?'guideHips':'hips',()=>hips(guide)));own('pack',once(guide?'guidePack':'pack',()=>pack(guide)));cover('braid',4,44,12);cover('coat',1,34,40)
@@ -557,7 +556,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
  const wide=ladder([[0,.196],[.1,.205],[.3,.186],[.55,.182],[.74,.199],[.86,.164],[.94,.098],[1,.092]]),deep=ladder([[0,.168],[.1,.176],[.3,.166],[.55,.153],[.74,.137],[.86,.114],[.94,.094],[1,.092]])
  const broad=ladder([[0,0],[.3,.014],[.55,.025],[.74,.021],[.86,.014],[.94,0],[1,0]])
  function update(r,eye,light,now,camera){
-  const tour=r?.tour,secured=!!r?.harness
+  const tour=r?.tour,act=tour?.portrait,secured=!!r?.harness
   mat.uniforms.harness.value=secured
   group.visible=!!r
   if(!r){if(last)spray.reset();last=null;return}
@@ -686,8 +685,9 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const ski=skiStance({lean,camber,moving,flex,release,brake,tuck,ready,transfer,bendKnees:(jump?.compression||0)+.07*Math.abs(grab)})
   const {incline,counter,legLength,setback,pressure,bank}=ski
   const windup=press*(jump?.sign||0)
+  const gaze=act?yaw+act.look:r.gaze
   const face=yaw+counter-.48*grind*pivotYaw-.36*tweak+.46*grab-.24*scissors+.32*windup+
-   clamp(turn(r.gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
+   clamp(turn(gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
   const D=v(Math.sin(face),0,Math.cos(face)),E=v(Math.cos(face),0,-Math.sin(face))
   const hip=sum([U,blend(0,.93+.016*drop,.89+.02*drop,.95,.47)+.063*quiet-.105*load+.007*breath*stand],
    [F,blend(0,-.01,.02,-.01,-.21)+.085*quiet-.07*load],
@@ -892,7 +892,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    if(t>0)out.addScaledVector(dir,-out.dot(dir)).normalize()
    put('ski'+k,p,out,dir);put('skiPlank'+k,p,out,dir,v(model.waist/108,1,model.length/184))
   }
-  const look=clamp(turn(r.gaze-face),-1.6,1.6)*.6+face-.24*bank*moving,H=v(Math.sin(look),lerp(-.1-clamp(fall,-.2,.6)*.45,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0)),W),Math.cos(look)).normalize(),crown=v().crossVectors(H,v().crossVectors(U,H).normalize())
+  const look=clamp(turn(gaze-face),-1.6,1.6)*.6+face-.24*bank*moving,H=v(Math.sin(look),act?act.nod:lerp(-.1-clamp(fall,-.2,.6)*.45,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0)),W),Math.cos(look)).normalize(),crown=v().crossVectors(H,v().crossVectors(U,H).normalize())
   for(const name of [r.woman?'headW':'head','gopro','headlamp'])put(name,sum([neck],[U,.195-.05*tuck],[H,.07+.05*tuck]),sum([crown,1],[L,-Math.sin(lean*.18)]),H)
   if(r.woman){
    // At rest the braid hangs over the pack. At speed it streams out and flutters.
@@ -1105,6 +1105,17 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    group.position.add(centre).sub(centre.applyQuaternion(group.quaternion))
   }
   const absent=r.woman?['head']:['headW','braid']
+  for(const f of Object.values(faces))f.mesh.visible=false
+  if(act&&!r.own){
+   const key=r.woman?'headW':'head'
+   absent.push(key,'headlamp')
+   if(!faces[act.name]){
+    const f=faces[act.name]=portrait(act.name,u,extra,lamp)
+    group.add(f.mesh)
+   }
+   const f=faces[act.name]
+   f.mesh.visible=true;f.pose(all[key].matrix,act)
+  }
   // The skier's-eye view is the helmet camera's, so only its shadow is seen.
   if(!secured)absent.push('rack','web-1','web1')
   if(!r.own)absent.push('gopro')

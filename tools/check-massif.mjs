@@ -1,3 +1,4 @@
+import {reaction} from '../conversation.js'
 import {wrap} from '../kickturn.js'
 import {gate,requin,requinStop,terracePoint,terraceFloor} from '../requin.js'
 import {classicSkiLine} from '../glacier.js'
@@ -119,6 +120,19 @@ function checkTraverse(trip){
  assert(index>0)
  const rest=trip.chapters[index][0]
  assert.deepEqual(trip.chapters.slice(index-1,index+3).map(c=>c[1]),['boot','rest','boot','ski'])
+ // All four shots clear the terrace with the same cast and a lit
+ // cigarette only on the guide. Check both aspect ratios across cuts.
+ for(const aspect of [.46,1.6]){
+  const film=outing(trip,{view:'follow',height})
+  for(let i=0;i<180;i++){
+   const {rider,shot}=film.frame(rest+4+i*.1,aspect)
+   const {roles,who}=rider.scene
+   assert.equal(roles[who],['guide','her','him','guide'][Math.floor(i/45)])
+   assert(shot[1]-height(shot[0],shot[2])>1)
+   for(const k of [0,1,2])assert.equal(reaction(rider.scene,k).smoking,k===0)
+  }
+  assert(!film.frame(rest+22,aspect).rider.scene)
+ }
  // Stay high on skis right up to the final bank. Check fitted positions
  // and the pace that drives the pole stroke, including the two companions.
  const walk=trip.chapters[index-1][0]

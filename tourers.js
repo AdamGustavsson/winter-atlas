@@ -1,3 +1,4 @@
+import {partyRoles,reaction} from './conversation.js'
 import {airApproach,planAirs,rideAir} from './airs.js'
 import {requin,terraceFloor} from './requin.js'
 import {detours} from './glacier.js'
@@ -1020,12 +1021,11 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   return team
  }
  function equipTeam(team,woman=false,filming=false){
-  // Men and women together: one of each besides the one to follow.
-  const who=woman?['hisFriend','herFriend','her']:['herFriend','hisFriend','him']
+  const who=partyRoles(woman)
   team.forEach((p,k)=>{
    if(filming)p.followed=k===2
-   const guide=k===0,name=guide?'guide':who[k]
-   p.look=looks[name];p.outfit=outfitFor(name);p.woman=/^her/.test(who[k])
+   const guide=k===0,name=who[k]
+   p.look=looks[name];p.outfit=outfitFor(name);p.woman=name==='her'
    if(k<2||!filming)p.skis=drawSkis(p.woman)
    if(k<2)friends[k]??=skier({tracks,scene,u,extra,air,snow,grooming,fine:.66,guide})
   })
@@ -1052,7 +1052,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   if(!figure||!o.stretch||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
   one.near=true
   // Don't put the lens inside a companion when the track doubles back.
-  if(D<2||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
+  if((D<2&&!rider?.scene)||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
   const over=one.start+sceneTime-end
   if(over>0){
    o.pause={wait:over,remaining:Infinity,part:11,from:s.kind,to:s.kind,seed:one.k,rack:o.yaw}
@@ -1065,6 +1065,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const y=height(o.x,o.z),lamp=shade(one,o.x,y,o.z,now);one.next=Math.min(one.next,now+.3)
   const tour=tourPose(o),face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
   if(sunk>.3)torch(o.x,y,o.z,face)
+  if(rider?.scene&&one.followed===false)tour.portrait=reaction(rider.scene,one.k)
   figure.update({air:o.air,x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
    dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour},camera.position,lamp,sceneTime)
   if(tour.line)thread(figure,tour.line,camera.position)
@@ -1258,6 +1259,13 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   cords.visible=cords.count>0
   if(cords.visible)cords.instanceMatrix.needsUpdate=true
   if(rider?.own&&(rider.air?.airborne||rider.air?.pivot)&&!rider.stabilize)guest.helmet(camera,rider)
+  if(rider?.scene){
+   const {who}=rider.scene,actor=who===2?guest:friends[who],head=actor.parts[party[who].woman?'headW':'head']
+   // Track a little below the eyes so the mouth, collar and hat stay in frame.
+   const target=new V().setFromMatrixPosition(head.matrix).add(actor.group.position)
+   target.y-=.036
+   camera.lookAt(target);camera.updateMatrixWorld()
+  }
   casting=moving
   return moving&&!still.matches
  }
@@ -1325,7 +1333,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    return [xs[q]-xs[p],zs[q]-zs[p]]
   }
   const course=o=>({xs,zs,index:Math.round(o.stretch.base+o.d/3)})
-  return {course,glacier,chapters,duration:last.from+2*last.gap+last.time-lag-.1,at:(t,o={},member=2)=>place(team[member],t+epoch,o),way}
+  return {course,glacier,woman,chapters,duration:last.from+2*last.gap+last.time-lag-.1,at:(t,o={},member=2)=>place(team[member],t+epoch,o),way}
  }
  function arrive(){party=null;participants=null;rider=null}
  // Step through the ways of travelling, changeovers included, each time to the nearest group.
