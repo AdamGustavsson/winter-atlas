@@ -1,4 +1,5 @@
-import {requin,requinStop,terracePoint,terraceFloor} from '../requin.js'
+import {wrap} from '../kickturn.js'
+import {gate,requin,requinStop,terracePoint,terraceFloor} from '../requin.js'
 import {classicSkiLine} from '../glacier.js'
 import {checkGlacierOrder} from './glacier-order.mjs'
 import {execFileSync} from 'node:child_process'
@@ -118,13 +119,27 @@ function checkTraverse(trip){
  assert(index>0)
  const rest=trip.chapters[index][0]
  assert.deepEqual(trip.chapters.slice(index-1,index+3).map(c=>c[1]),['boot','rest','boot','ski'])
+ // Cross the ramp on both walks. Check all three routes before and
+ // after spreading out along the bench.
+ for(const member of [0,1,2]){
+  const passes=new Set(),c=Math.cos(requin.angle),s=Math.sin(requin.angle)
+  for(let t=rest-145;t<rest+180;t+=.1){
+   const {x,z,kind}=trip.at(t,{},member)
+   if(kind!=='boot')continue
+   const u=c*(x-requin.x)+s*(z-requin.z),v=c*(z-requin.z)-s*(x-requin.x)
+   if(u<gate.edge-gate.length||u>gate.edge)continue
+   assert(Math.abs(v-gate.center)<gate.halfWidth-.4,'boot path missed terrace gate')
+   passes.add(t<rest?'up':'down')
+  }
+  assert.equal(passes.size,2)
+ }
  for(const t of [rest,rest+42,rest+12]){
   for(const k of [0,1,2]){
    const o=trip.at(t,{},k),[x,z]=terracePoint([-1.55,1.55,0][k],requin.bench+.42)
    assert(o.rest&&o.pause.bench&&tourPose(o).sit===1)
    assert(Math.hypot(o.x-x,o.z-z)<.001)
    assert.equal(height(o.x,o.z),requin.deck)
-   assert(Math.abs(o.yaw+requin.angle)<.001)
+   assert(Math.abs(wrap(o.yaw+requin.angle))<.001)
    actor.update({x,z,yaw:o.yaw,gaze:o.yaw,lean:0,tour:tourPose(o)},new T.Vector3(),1,t)
    const hip=new T.Vector3().setFromMatrixPosition(actor.parts.hips.matrix).add(actor.group.position)
    const [seatX,seatZ]=terracePoint([-1.55,1.55,0][k],requin.bench)

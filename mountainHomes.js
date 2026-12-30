@@ -1,7 +1,7 @@
 // Survey positions are in the same east/south metre grid as the routes.
 // See MOUNTAIN-HOMES.md for photographic references and approximations.
 import * as T from 'three'
-import {requin as refuge} from './requin.js'
+import {requin as refuge,gate} from './requin.js'
 import {drawing,mountainMaterial,stone,planks,boards,zinc,snow,glass,panel,
  iron,wood,oak,umber,granite,slate,cream,red,white} from './architecture.js'
 
@@ -223,7 +223,7 @@ function requin(b){
  const {at,box,loft,quad,face,beam,roof,windowBay,door,sign,rail,chimney}=b
  const gneiss=0x938a7e,lintel=0xc4b9a6,oxblood=0x882e26,larch=0xa7754b
  // The survey point sits near eaves height. All dimensions below are
- // measured from the walking surface of the south terrace, at 2517.22 m.
+ // measured from the walking surface of the terrace, at 2517.22 m.
  at(0,-6.1,0,0,()=>{
   // The tall end gable abuts a lower wing with its ridge at right angles.
   function shell(w,d,e,r){
@@ -332,30 +332,39 @@ function requin(b){
    box(x,-.45,12.46,.17,.22,1.08,wood,0,1)
    beam([x,-1.45,12.21],[x,-.51,12.88],.14,umber,1)
   })
-  for(const s of sides){
-   rail(s*6.02,0,12.87,5.74,iron)
-   at(s*8.89,0,8.88,half,()=>rail(0,0,0,7.96,iron))
-   row(10,7.6,(z,i)=>{
-    const h=.12+.06*Math.sin(i*1.98+s),w=.39+.175*Math.cos(i*1.4)
-    loft(s*8.73,-.03,z+8.89,w+.24,.86,s*8.78,h,z+8.89,w*.55,.66,white,snow,2)
+  // Continuous front guardrail. The approach is now on the left end.
+  rail(0,0,12.87,17.78,iron)
+  box(0,1.06,12.87,17.88,.086,.14,wood,0,2)
+  box(0,1.117,12.87,17.88,.037,.13,white,snow,2)
+  const {edge,center,halfWidth,length,drop}=gate
+  function guard(side,start,end){
+   at(side*8.89,0,(start+end)/2,half,()=>rail(0,0,0,end-start,iron))
+   row(Math.ceil((end-start)/.8),end-start,(z,i)=>{
+    const h=.12+.06*Math.sin(i*1.98+side),w=.39+.175*Math.cos(i*1.4)
+    const v=z+(start+end)/2
+    loft(side*8.73,-.03,v,w+.24,.76,side*8.78,h,v,w*.55,.6,white,snow,2)
    })
-   box(s*6.02,1.06,12.87,5.84,.086,.14,wood,0,2)
-   box(s*6.02,1.117,12.87,5.84,.037,.13,white,snow,2)
   }
-  // Match the foot path exactly. The planks run across the slope, 80 cm
-  // of fall in three metres, with the supporting joists below the surface.
-  const ramp=(x,z)=>[x,(13-z)*.8/3,z]
-  for(let i=0;i<20;i++){
-   const z=13+i*.15,end=z+.15
-   quad(ramp(-2.9,end),ramp(2.9,end),ramp(2.9,z),ramp(-2.9,z),
-    [0x996c49,0x815b43,0x926446,0x896147][i%4],0,1)
-  }
-  for(const s of sides)quad(ramp(s*2.9,13),ramp(s*2.9,16),
-   [s*2.9,-.88,16],[s*2.9,-.08,13],wood,0,1)
-  box(0,-.84,16,5.8,.08,.008,wood,0,1)
-  for(const x of [-2.7,-1.35,0,1.35,2.7])beam([x,-.15,13],[x,-.95,16],.16,umber,1)
-  // The three visitors share this 5 m seat. Keep the centre of the
-  // terrace from here to the opening at z=13 free for skis and cameras.
+  guard(1,4.9,12.87)
+  guard(-1,4.9,center-halfWidth-.1)
+  guard(-1,center+halfWidth+.1,12.87)
+  // Rotate just the ramp back towards the glacier. Its local +Z points
+  // out through the gate, along the same grade used by the boot track.
+  at(edge,0,center,half,()=>{
+   const ramp=(x,z)=>[x,-z*drop/length,z]
+   for(let i=0;i<20;i++){
+    const z=i*length/20,end=(i+1)*length/20
+    quad(ramp(-halfWidth,end),ramp(halfWidth,end),ramp(halfWidth,z),ramp(-halfWidth,z),
+     [0x996c49,0x815b43,0x926446,0x896147][i%4],0,1)
+   }
+   for(const s of sides){
+    const x=s*halfWidth
+    quad(ramp(x,0),ramp(x,length),[x,-drop-.12,length],[x,-.12,0],wood,0,1)
+   }
+   box(0,-drop-.06,length,halfWidth*2,.12,.008,wood,0,1)
+   for(const x of [-.98,0,.98])beam([x,-.15,0],[x,-drop-.15,length],.16,umber,1)
+  })
+  // The three visitors share this five-metre seat.
   box(0,.386,8.5,5,.108,.45,larch,boards,1)
   box(0,.214,8.5,4.53,.125,.095,wood,boards,1)
   for(const x of [-2.26,0,2.26]){
@@ -383,7 +392,7 @@ function requin(b){
    }
   })
   // Trestle tables, two benches apiece. Leave the main doorway clear.
-  for(const s of sides)at(s*5.57,0,s<0?10.51:10.04,-s*.068,()=>{
+  for(const s of sides)at(s<0?-6.1:5.57,0,s<0?11.15:10.04,-s*.068,()=>{
    for(const k of sides){
     box(0,.423,k*.808,2.72,.092,.33,larch,0,2)
     box(k*.94,.318,0,.106,.12,1.85,wood,0,2)
@@ -645,7 +654,7 @@ const terraceWood=`
    float shade=1.-smoothstep(5.,6.9,q.y);
    vec2 b=max(abs(q-vec2(0.,8.5))-vec2(2.42,.14),0.);
    shade+=.77*(1.-smoothstep(0.,.59,length(b)));
-   vec2 table=max(abs(vec2(abs(q.x)-5.57,q.y-(q.x<0.?10.51:10.04)))-vec2(1.28,.88),0.);
+   vec2 table=max(abs(vec2(abs(q.x)-(q.x<0.?6.1:5.57),q.y-(q.x<0.?11.15:10.04)))-vec2(1.28,.88),0.);
    shade+=.76*(1.-smoothstep(0.,.63,length(table)));
    vec2 uv=q*vec2(.45,4.35);
    float grainLine=texture2D(grain,uv*.08).r-.5;

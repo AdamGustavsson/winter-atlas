@@ -42,7 +42,7 @@ export const closeViews=[
  ['Refuge des Cosmiques',1300,3606,2190,49,2.82,.045],
  ['Grand Hôtel du Montenvers',3408,1915,-4607,48,2.63,.127],
  ['Gare du Montenvers',3434,1916.7,-4430,36,-.45,.185],
- ['Refuge du Requin',4640,2520.8,757,32,-2.34,.235],
+ ['Refuge du Requin',4645.75,2520.8,755.5,32,-2.34-Math.PI/2,.235],
  ['Refuge du Lac Blanc',1190,2359,-9860,51,-2.65,.24],
  ['Chalet de Lognan',6253,2037,-8907,41,-1.52,.149],
  ['Refuge du Col de Balme',6978,2209,-15157,44,-1.59,.18],
