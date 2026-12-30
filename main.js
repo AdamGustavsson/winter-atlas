@@ -1,3 +1,4 @@
+import {clearRequinRoof,requinStop,terraceFloor} from './requin.js'
 import {classicSkiLine} from './glacier.js'
 import {cloudFilm,cloudRide,isGlide} from './inversion.js'
 import {skyShader,aerialPerspective} from './atmosphere.js'
@@ -94,6 +95,7 @@ async function elevation(f,{width,source}){
  const path='heights/'+f.replace('.png','.dat')+'?v='+source.slice(0,12)
  const {heights,pixels,detail}=unpackHeight(new Uint8Array(await fetchBinary(path)),width)
  if(f==='line.png')planApron(pixels,width)
+ if(f==='ice.png')clearRequinRoof(pixels,width,detail?4:2,heights)
  // The apron edit and Dent du Géant's extra depth affect CPU sampling too.
  if(f==='line.png'||f==='dent.png'){
   for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]*256+pixels[4*i+1]+(f==='dent.png'?pixels[4*i+2]*5:0)
@@ -123,8 +125,9 @@ async function texture(f){
  const {width:w,height:h}=t.image
  if(f.endsWith('.png') && f!=='streets.png'){
   const dat=pixels(t)
-  if(f==='line.png'){
-   planApron(dat,w)
+  if(f==='line.png'||f==='ice.png'){
+   if(f==='ice.png')clearRequinRoof(dat,w,4)
+   else planApron(dat,w)
    t.dispose()
    t=new T.DataTexture(new Uint8Array(dat.buffer,dat.byteOffset,dat.byteLength),w,h)
    t.magFilter=T.LinearFilter;t.needsUpdate=true
@@ -1353,7 +1356,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  backTrips=[first,second].map(t=>({legs:legs(t)}))
  grandTrip={legs:[...lead(grand),{points:tail},...home,...exitLegs.map(l=>({...l,glacier:false}))]}
  crowd=tourers({tracks:marks,scene,camera,u,extra:lighting.extra,air,height,lane:resorts.lane,solid:resorts.solid,drift,still,routes:[
-  {ids:[0],glacier:true,pieces:[ridge,{points:classicSkiLine(classic),kind:'ski'}],lunch:[classic[nearest(classic,[5175,455])]]},
+  {ids:[0],glacier:true,pieces:[ridge,...requinStop(classic)],lunch:[classic[nearest(classic,[5175,455])]]},
   {ids:[0,6],lunch:[classic[nearest(classic,[3432,3407])]]},
   {ids:[1],glacier:true,pieces:[...lead(moyen),...home],lunch:[moyen[nearest(moyen,[3521,1300])]]},
   {ids:[2],glacier:true,pieces:grandTrip.legs,lunch:[grand[nearest(grand,[2796,951])]]},
@@ -1402,10 +1405,10 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  if(linkedTour)startFlight(linkedTour)
  const along=link.match(/^(ski|follow)-(.+)$/)
  if(along){
-  const aliases={'mont-blanc':'grands-mulets','grand-envers-du-plan':'grand-envers-du-plan-chamonix'}
+  const aliases={'refuge-du-requin':'vallee-blanche-classique','mont-blanc':'grands-mulets','grand-envers-du-plan':'grand-envers-du-plan-chamonix'}
   const key=aliases[along[2]]??along[2]
   const route=routeInputs.findIndex((_,i)=>slug(routeNames[i])===key)
-  if(route>=0)goOuting(route,along[1])
+  if(route>=0)goOuting(route,along[1],along[2]==='refuge-du-requin'?'requin':undefined)
  }
  if(link==='bosses-ridge')startFlight('mulets',157.5)
  if(link==='grands-mulets-flight')startFlight('mulets')
@@ -1431,7 +1434,7 @@ function variation(x,z){
  return ((h[k]*(1-r)+h[k+1]*r)*(1-q)+(h[k+4096]*(1-r)+h[k+4097]*r)*q-128)/13
 }
 function height(x,z){
- const h=groundHeight(x,z)
+ const h=terraceFloor(x,z,groundHeight(x,z))
  return railHeight(x,z,roadHeight(x,z,trailHeight(x,z,chevreHeight(x,z,resorts?resorts.height(x,z,h):h))))
 }
 function groundHeight(x,z){
@@ -2071,18 +2074,19 @@ function accompany(){
  if(framed&&flight.view==='follow'){
   swing[0]+=state[4]-framed[4];swing[1]=clamp(swing[1]+state[5]-framed[5],-.3,1.2);swing[2]=clamp(swing[2]*state[3]/framed[3],.55,12)
  }
+ if(live.terrace)swing=[clamp(swing[0],-.38,.38),clamp(swing[1],-.08,.4),clamp(swing[2],.85,1.8)]
  state=[tx,ty,tz,d*swing[2],Math.atan2(x-tx,tz-z)+swing[0],clamp(Math.asin((y-ty)/d)+swing[1],flight.view==='ski'?-1.5:.02,1.5)]
  framed=state.slice();roll=live.roll
  passTime(live.hour)
  nightfall(live.dark||0)
- anchor=live.dark||live.rider?.tour?.line?null:live.rider
+ anchor=live.dark||live.terrace||live.rider?.tour?.line?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
  const activity=live.activity??live.kind
  if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
 }
 let resumeArea=null,doing='',savedOuting='',lady=Math.random()<.5
 // Go on a tour with one skier, from the first step to the last.
-async function goOuting(route,view){
+async function goOuting(route,view,chapter){
  if(touring)stopTour()
  const name=routeNames[route]
  savedOuting=location.hash.slice(1);if(/^(ski|follow)-/.test(savedOuting))savedOuting=''
@@ -2092,14 +2096,15 @@ async function goOuting(route,view){
  if(localTrip)await resorts.prepare([],route===11?passonSurveys:route===7||route===8?overviewSurveys:['brevent'])
  const epoch=performance.now()*.001,woman=!lady,trip=crowd.depart(route,epoch,woman,localTrip?.legs)
  if(!trip)return
- rememberView(view+' '+name)
+ const start=chapter&&trip.chapters.find(([,kind,activity])=>activity===chapter)?.[0]
+ rememberView(view+' '+(start?doings[chapter]:name))
  const solid=route===3?planStation(resorts.solid):resorts.solid
  const film=outing(trip,{view,height,solid,snow:crowd.snow})
  film.skis=drawSkis(film.woman=lady=woman);film.epoch=epoch
  tourRoute.outing=route;tourChapters.outing=trip.chapters.map(([t,kind,activity])=>[t,doings[activity??kind],kind])
  swing=[0,0,1];framed=null;doing=''
  films.outing=Promise.resolve(film)
- await startFlight('outing')
+ await startFlight('outing',undefined,start)
 }
 // Left alone, the controls and the pointer go away and the screen stays on.
 let resting=0,lock=null

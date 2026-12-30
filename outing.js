@@ -1,3 +1,4 @@
+import {requin,terracePoint} from './requin.js'
 import {tourPose,changeover} from './motion.js'
 import {wrap} from './kickturn.js'
 
@@ -8,7 +9,7 @@ const {sin,cos,atan2,hypot,min,max,exp,PI}=Math
 const clamp=(x,a,b)=>min(b,max(a,x)),lerp=(a,b,t)=>a+(b-a)*t
 const S=(x,a,b)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
 const away={skin:7.4,kick:5.6,boot:7,ski:9.8,stand:6.6,rest:6.4,night:6.4,change:5.6,rope:7.3}
-export const labels={skin:'Climbing on skins',kick:'Kick turn',change:'Changing equipment',stand:'Waiting for the group',rest:'Taking in the view',night:'Night at the Grands Mulets hut',boot:'Bootpacking',downhill:'Walking downhill',sit:'Lunch stop',ski:'Ski descent',rope:'Abseiling'}
+export const labels={requin:'Refuge du Requin',skin:'Climbing on skins',kick:'Kick turn',change:'Changing equipment',stand:'Waiting for the group',rest:'Taking in the view',night:'Night at the Grands Mulets hut',boot:'Bootpacking',downhill:'Walking downhill',sit:'Lunch stop',ski:'Ski descent',rope:'Abseiling'}
 // Hidden crevasses are crossed at the height of the snow on either side.
 export function bridge(o,height){
  const ground=height(o.x,o.z),X=sin(o.yaw),Z=cos(o.yaw)
@@ -73,7 +74,7 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    }
    gaze=rappel&&!at?.rider?.tour?.line?want:round(gaze,want,ski?.55:o.kick||wall||rappel?.5:1.3)
    const work=kind==='change'?changeover(tour).work:0
-   const eyeY=kind==='change'?1.64-.48*work:ski?1.62-.3*o.tuck*(1-(air?.ready||0))-.2*S(Math.abs(o.lean),.2,.8)-.15*o.skid:1.64-.73*sit
+   const eyeY=kind==='change'?1.64-.48*work:ski?1.62-.3*o.tuck*(1-(air?.ready||0))-.2*S(Math.abs(o.lean),.2,.8)-.15*o.skid:1.64-(o.pause?.bench?.37:.73)*sit
    eyes=to(eyes,eyeY,ski||sit||kind==='change'?.29:.8);lift=to(lift,floor,ski?.12:.25)
    const y=lerp(max(lift,floor-.13),floor,air?.ready||0)+eyes-(air?.compression||0)+(kind==='skin'?.014*cos(2*o.phase)*o.go:kind==='boot'?.023*cos(2*o.phase)*o.go:rappel?.035*cos(2*o.phase):0)
    const r=ski?12+speed:9,ahead=atan2(height(o.x+sin(gaze)*r,o.z+cos(gaze)*r)+1.1-y,r)
@@ -215,8 +216,23 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    shot[1]+=seekLift
    gaze=round(gaze,o.yaw+(o.kind==='stand'?tour.scan??.8*sin(t/8):0),.6)
   }
-  // The skier measures dip down from horizontal, as on piste.
-  at={kind,activity:kind==='boot'?o.stretch.activity:null,shot,roll,dark:o.dark,hour:o.hour,
+  // The normal chase orbit would travel through the refuge behind the
+  // bench. Approach from the open edge, then ease in to see all three.
+  const range=hypot(o.x-requin.x,o.z-requin.z)
+  const terrace=range<31&&o.stretch.kind==='boot'
+  if(terrace&&view==='follow'){
+   const mix=1-S(range,17,31),wide=clamp(1.15/aspect,1,2.4)
+   const hold=o.pause?.bench?S(min(o.pause.wait,o.pause.remaining),2,17):0
+   // First show the gables and sign. Drift in towards the conversation,
+   // then pull back as the guide heads out onto the glacier again.
+   const close=hold*S(o.pause?.wait??0,23,42)*(1-S(o.pause?.wait??0,66,87))
+   const aim=terracePoint(-.85*(1-close)/wide,requin.bench+.25)
+   const [x,z]=terracePoint(lerp(4.5,1.35*sin(t/16),close),lerp(max(17+1.15*(wide-1),range+6),requin.bench+4.25*wide,close))
+   const frame=[x,requin.deck+lerp(3.9,2.55+.48*(wide-1),close),z,
+    lerp(o.x,aim[0],hold),floor+lerp(1.5,1.33,close),lerp(o.z,aim[1],hold)]
+   shot=shot.map((v,i)=>lerp(v,frame[i],mix))
+  }
+  at={kind,terrace,activity:kind==='boot'?o.stretch.activity:o.rest&&o.pause?.bench?'requin':null,shot,roll,dark:o.dark,hour:o.hour,
    rider:{air,glacier:trip.glacier,x:o.x,z:o.z,yaw:o.yaw,lean:ski?o.lean:0,tuck:o.tuck,skid:o.skid,speed,deck,gaze,dip:-elevation,roll:-roll,own:view==='ski',tour}}
   return at
  }

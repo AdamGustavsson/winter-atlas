@@ -516,9 +516,9 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
  // speed. This skier is flattened onto the snow instead. Taking the darker of
  // two colours keeps overlapping parts from adding up.
  const plane={value:new T.Vector4(0,1,0,0)},shade=new T.ShaderMaterial({depthWrite:false,side:T.DoubleSide,transparent:true,blending:T.CustomBlending,blendEquation:T.MinEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6,
-  uniforms:{mode:u.mode,grain:u.grain,lamp,plane},
+  uniforms:{mode:u.mode,grain:u.grain,lamp,plane,timber:{value:false}},
   vertexShader:`uniform vec3 mode;uniform vec4 plane;varying float away;void main(){vec3 p=(modelMatrix*vec4(position,1.)).xyz,s=${sunAim};float t=(dot(plane.xyz,p)-plane.w)/max(.12,dot(plane.xyz,s));away=t;p-=s*max(0.,t);p+=plane.xyz*.012;vec4 q=viewMatrix*vec4(p,1.),c=projectionMatrix*q;float near=min(-.7,q.z+.05);c.z=(projectionMatrix[2][2]*near+projectionMatrix[3][2])/-near*c.w;gl_Position=q.z<-.7?c:projectionMatrix*q;}`,
-  fragmentShader:`uniform vec3 mode;uniform float lamp;varying float away;void main(){vec3 dark=mix(vec3(.40,.51,.74),vec3(.34,.40,.62),mode.z);gl_FragColor=vec4(mix(vec3(1.),dark,lamp*(1.-smoothstep(4.,9.,away))),1.);}`})
+  fragmentShader:`uniform vec3 mode;uniform float lamp;uniform bool timber;varying float away;void main(){vec3 dark=timber?vec3(.21,.17,.15):mix(vec3(.40,.51,.74),vec3(.34,.40,.62),mode.z);gl_FragColor=vec4(mix(vec3(1.),dark,lamp*(1.-smoothstep(4.,9.,away))),1.);}`})
  const own=(name,g)=>{const mesh=new T.Mesh(g,/^(view|grip)/.test(name)?near:mat);mesh.frustumCulled=false;mesh.renderOrder=25;mesh.matrixAutoUpdate=false;group.add(mesh)
   const flat=new T.Mesh(g,shade);flat.frustumCulled=false;flat.renderOrder=24;flat.matrixAutoUpdate=false;flat.matrix=mesh.matrix;group.add(flat);shadows.push([flat,mesh])
   return all[name]=mesh
@@ -586,6 +586,8 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   // At a rock step the toes meet the wall. Face into it even when the
   // track traverses, leaving room below the pack for the ski tails.
   const {kind:mode,travel,work:change,park,time}=changeover(tour)
+  const bench=tour?.pause?.bench
+  shade.uniforms.timber.value=!!bench
   const rope=mode==='rope',packed=rope||mode==='boot',sit=tour?.sit||0,brace=tour?.brace||0
   const march=packed?travel:0,skin=mode==='skin'?travel:0,glide=mode==='ski'?travel:0
   const stand=1-travel-change,W=1-glide
@@ -707,9 +709,9 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   if(sit||brace){
    // The seat is uphill of the boots. Follow the snow under the hips
    // and shorten the reach on steep slopes to keep both knees bent.
-   const back=lerp(.27,.115,S(fall,.15,.8))
+   const back=bench?.41:lerp(.27,.115,S(fall,.15,.8))
    hip.addScaledVector(F,-back*sit-.14*brace*(1-sit))
-   hip.y+=sit*(snowAt(r.x+hip.x,r.z+hip.z)-ground-.772)
+   hip.y=lerp(hip.y,bench?.585:hip.y+snowAt(r.x+hip.x,r.z+hip.z)-ground-.772,sit)
   }
   const twist=sum([L,.55],[E,.45],[F,.32*scissors]).normalize(),pelvicTilt=.48*lean-.68*camber+.19*scissors
   const pelvis=sum([twist,Math.cos(pelvicTilt)],[normal,Math.sin(pelvicTilt)],[F,.13*swing]).normalize()
@@ -734,7 +736,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const step=tour?.kick?.feet[k],cue=cues[k],gait=footfall(phase,k)
    const on=packed?0:1-cue.release
    const floatLead=flying?.065*(jump.sign||1)*(jump.float||0)*(1-Math.abs(grab))*(1-grind):0
-   const lead=-k*(ski.lead+floatLead)*glide+.29*k*swing+sit*(.42+k*.066)
+   const lead=-k*(ski.lead+floatLead)*glide+.29*k*swing+sit*(bench?.11+k*.04:.42+k*.066)
    const side=k*(lerp(ski.width,.115+.03*(stand+change),W)+.058*sit+.06*lower-narrow)
    const shuffle=pivot&&pivotStep(pivot,k),toes=step?.yaw??shuffle?.yaw??yaw
    const X=Math.sin(toes),Z=Math.cos(toes),F1=v(X,0,Z)
@@ -874,8 +876,9 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const {cue,foot,along,up}=stance[k]
    if(!packed&&!cue.release)continue
    const t=cue.lift,arc=Math.sin(Math.PI*t),slot=k*sideOfRack
-   const parked=sum([acrossRack,slot*.5],[forwardRack,-.025])
-   parked.y=snowAt(r.x+parked.x,r.z+parked.z)-ground+.69
+   // The skis lean against the back of the bench, clear of the seat.
+   const parked=sum([acrossRack,slot*(bench?.39:.5)],[forwardRack,bench?-.815:-.025])
+   parked.y=snowAt(r.x+parked.x,r.z+parked.z)-ground+(bench?.82:.69)
    // First clear the boot sideways. Pivot the tip up about the tail,
    // then lower the tail into the snow. The binding and plank stay rigid.
    const start=packed?sum([hip],[spine,.36],[D,-.24],[chest,k*.17]):sum([foot],[U,.034*cue.release])
@@ -1060,7 +1063,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     shaft=sum([spine],[chest,-k*.1]).normalize()
    }
    if(park){
-    const here=sum([acrossRack,k*sideOfRack*.355],[forwardRack,.275])
+    const here=sum([acrossRack,k*sideOfRack*.355],[forwardRack,bench?-.75:.275])
     here.y=snowAt(r.x+here.x,r.z+here.z)-ground+1.015
     const axis=sum([U],[acrossRack,-k*sideOfRack*.065],[forwardRack,-.07]).normalize()
     stick=mix(stick,here,park)

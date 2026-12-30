@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
+import * as T from 'three'
+import {requin,terracePoint,terraceFloor} from '../requin.js'
 import {buildings} from '../village.js'
 import {makeHomes,replacesLodge,replacesShell} from '../mountainHomes.js'
 import {detailFrame,closeViews} from '../close.js'
@@ -77,3 +79,20 @@ for(let i=40;i<50;i++){
  assert.ok(models.some(({x,z})=>Math.hypot(x-frame[0],z-frame[2])<16),closeViews[i][0])
 }
 console.log({models:models.length,labels:labels.length,triangles,paths:lines.length,count,closest})
+
+// Check the rendered bench, walkway and ramp against the animation, in
+// local metres. A raised plank or a rail across the approach would be
+// the first hit instead of the walking surface.
+{
+ const {g,y}=models.find(m=>m.x===requin.x&&m.z===requin.z)
+ const hut=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}))
+ const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0))
+ for(const u of [-1.55,0,1.55]){
+  for(const v of [requin.bench,9.12,12.85,13.65,14.7,15.95]){
+   ray.ray.origin.set(u,requin.deck+2-y,v)
+   const top=ray.intersectObject(hut)[0].point.y+y
+   const floor=terraceFloor(...terracePoint(u,v),-Infinity)
+   assert.ok(Math.abs(top-floor-(v===requin.bench?.44:0))<.012,'Requin seating or ramp contact at '+[u,v])
+  }
+ }
+}

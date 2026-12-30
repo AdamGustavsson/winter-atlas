@@ -1,4 +1,5 @@
 import {airApproach,planAirs,rideAir} from './airs.js'
+import {requin,terraceFloor} from './requin.js'
 import {detours} from './glacier.js'
 import {sunWay} from './daylight.js'
 import * as T from 'three'
@@ -465,6 +466,7 @@ function rests(list,height){
   const a=list[i-1],b=list[i],n=a.xs.length-1
   const down=height(b.xs[0],b.zs[0])-height(b.xs.at(-1),b.zs.at(-1)),up=height(b.xs[0],b.zs[0])-height(a.xs[0],a.zs[0])
   climb=a.kind==='ski'||a.kind==='rope'?0:up<-20?climb:climb+n*a.step
+  if(b.terrace){climb=0;b.view=-requin.angle;b.side=1;b.rest=72;continue}
   if(b.night){climb=0;b.view=Math.atan2(b.night[0]-b.xs[0],b.night[1]-b.zs[0]);b.side=1;b.rest=130;continue}
   if(b.kind==='skin'||climb<250||b.kind!=='rope'&&down<80)continue
   climb=0
@@ -485,7 +487,7 @@ export function puiseux(points){
  return [{kind:'foot',points:points.slice(0,-1)},{kind:'rope',points:points.slice(-2)}]
 }
 function journey(pieces,height,solid,onIce=false){
- const list=[],cuts=pieces.flatMap(({points,kind,night,turnLimit,step,glacier=onIce})=>stretches(points,kind,height,step).filter(s=>s.xs.length>1).map((s,i)=>({...s,glacier,turnLimit,fixed:!!kind,night:!i&&night})))
+ const list=[],cuts=pieces.flatMap(({points,kind,night,terrace,turnLimit,step,glacier=onIce})=>stretches(points,kind,height,step).filter(s=>s.xs.length>1).map((s,i)=>({...s,glacier,turnLimit,fixed:!!kind,terrace:!i&&terrace,night:!i&&night})))
  // Nobody takes skins on or off for a few metres. They push along or walk down.
  for(let i=0;i<cuts.length;i++){
   const s=cuts[i],near=[cuts[i-1],cuts[i+1]].filter(n=>onSkis[n?.kind]).sort((a,b)=>b.xs.length-a.xs.length)[0]
@@ -497,7 +499,7 @@ function journey(pieces,height,solid,onIce=false){
   // On skins that is a kick turn, further down.
   const n=last?.xs.length-1,m=Math.min(4,n,s.xs.length-1),p=n>0&&!onSkis[s.kind]&&
    (last.xs[n]-last.xs[n-m])*(s.xs[m]-s.xs[0])+(last.zs[n]-last.zs[n-m])*(s.zs[m]-s.zs[0])<-.5*(m*s.step)**2
-  if(last?.kind===s.kind&&last.step===s.step&&last.glacier===s.glacier&&!p&&!s.night){
+  if(last?.kind===s.kind&&last.step===s.step&&last.glacier===s.glacier&&!p&&!s.night&&!s.terrace){
    for(const k of ['xs','zs','grade','open'])last[k]=last[k].slice(0,-1).concat(s[k])
   }else list.push(s)
  }
@@ -584,6 +586,10 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  // as the terrain shader. Otherwise boots sink into the snow or float above it.
  function surface(x,z,wind){
   const h=height(x,z)
+  if(Math.abs(x-requin.x)<18&&Math.abs(z-requin.z)<18){
+   const floor=terraceFloor(x,z,null)
+   if(floor!==null)return floor
+  }
   if(h<=1650||wind<=0)return h
   const e=x>4300&&x<5836&&z>776&&z<2312?3:8,X=clamp(x,-10980,14580),Z=clamp(z,-11580,13980)
   const a=(height(X+e,Z)-height(X-e,Z))/(2*e),b=(height(X,Z+e)-height(X,Z-e))/(2*e),g=Math.hypot(a,b)
@@ -754,6 +760,10 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   // A party also ends side by side.
   if(i<1||i>=list.length&&one.followed===undefined){o.u=o.w=0;return o}
   const s=list[i-1],view=list[i]?.view
+  if(list[i]?.terrace){
+   const spot=[-1.55,1.55,0][one.k]??one.spot
+   o.u=spot*Math.cos(view);o.w=-spot*Math.sin(view);return o
+  }
   // Side by side, facing the view.
   if(list[i]?.kind==='boot'&&one.followed!==undefined){
    // Stand along the contour at a rock step. Lateral offsets perpendicular
@@ -896,7 +906,8 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    let base=from,delta=wrap(to-from),turning=S(wait,all*.5-half,all*.5+half)
    let seat=null
    if(next.view!==undefined){
-    if(one.k!==0&&!next.night){
+    if(next.terrace)seat={yaw:next.view}
+    else if(one.k!==0&&!next.night){
      if(one.stop?.next!==next||one.stop.rev!==revision)one.stop={next,rev:revision,seat:seatAt(o.x,o.z,next.view)}
      seat=one.stop.seat
     }
@@ -920,7 +931,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
     one.rack={next,rev:revision,yaw:rackAt(o.x,o.z,seat?.yaw??next.view??(from+.5*wrap(to-from)))}
    }
    o.pause={wait,remaining:all-wait,part,from:s.kind,to:next.kind,seed:one.k,gathered:wait-(2-one.k)*s.gap,
-    rack:one.rack.yaw,seat:o.rest&&!!seat}
+    bench:next.terrace,rack:next.terrace?next.view:one.rack.yaw,seat:o.rest&&!!seat}
    o.pause.sideOfRack=Math.cos((wait<all*.5?from:to)-o.pause.rack)<0?-1:1
    if(turning>0&&turning<1&&Math.abs(delta)>.14)o.pause.pivot={base,delta,turning}
    if(next.kind==='rope'&&all-wait<1.6)o.pause.line={stretch:next,d:0}
@@ -1281,7 +1292,11 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const chapters=[]
   trip.list.forEach((s,i)=>{
    const t=Math.max(0,s.from+2*s.gap-lag)
-   if(s.rest){const p=trip.list[i-1];chapters.push([p.from+2*p.gap+p.time-lag+11.5,s.night?'night':'rest'])}
+   if(s.rest){
+    const p=trip.list[i-1],arrived=p.from+2*p.gap+p.time-lag
+    if(s.terrace)chapters.push([arrived+21,'rest','requin'])
+    else chapters.push([arrived+11.5,s.night?'night':'rest'])
+   }
    if(s.kind==='boot'&&height(s.xs[0],s.zs[0])-height(s.xs.at(-1),s.zs.at(-1))>5)s.activity='downhill'
    chapters.push([t,s.kind,s.activity])
    // A long row of kick turns gets an entry of its own, just before the first.

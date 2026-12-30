@@ -1,3 +1,4 @@
+import {requin,requinStop,terracePoint,terraceFloor} from '../requin.js'
 import {classicSkiLine} from '../glacier.js'
 import {checkGlacierOrder} from './glacier-order.mjs'
 import {execFileSync} from 'node:child_process'
@@ -39,7 +40,8 @@ function sample(a,n,x,z){
  return (a[k]*(1-u)+a[k+1]*u)*(1-v)+(a[k+n]*(1-u)+a[k+n+1]*u)*v
 }
 const residual=source.subarray(start)
-function height(x,z){
+function height(x,z){return terraceFloor(x,z,terrain(x,z))}
+function terrain(x,z){
  let inset,alpha=0
  for(const g of grids){
   const u=(x-g.x)/g.s,v=(z-g.z)/g.s,d=Math.min(u,v,g.n-1-u,g.n-1-v)
@@ -83,15 +85,20 @@ for(const [route,points] of [['Vallée Blanche classique',classic],['Moyen Enver
 }
 const nearest=([x,z])=>classic.reduce((k,p,i)=>Math.hypot(p[0]-x,p[1]-z)<Math.hypot(classic[k][0]-x,classic[k][1]-z)?i:k,0)
 const envers=[pieces[0],{points:[...classic.slice(25,nearest(moyen[0])+1),...moyen]},{points:classic.slice(nearest(moyen.at(-1)))}]
-const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[0],glacier:true,pieces:[pieces[0],{points:classicSkiLine(classic),kind:'ski'}]},{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
+const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[0],glacier:true,pieces:[pieces[0],...requinStop(classic)]},{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
 // Check the animated lines after terrain fitting, including lateral turns.
 // Both itineraries pass the same rock face before the Périades junction.
 function checkTraverse(trip){
  for(const member of [0,1,2]){
-  let crossed=false,low=Infinity
+  let crossed=false,above=false,low=Infinity
   for(let t=0;t<trip.duration;t+=.1){
    const {x,z}=trip.at(t,{},member)
-   if(x>4510&&z<1000)break
+   if(x>4794)break
+   if(x>4510&&z<1000){
+    assert(Math.hypot(x-4642.3,z-906.4)>7,'skier on the exposed rib below Le Requin at '+t)
+    if(Math.abs(x-4642)<1&&z<899&&z>880)above=true
+    continue
+   }
    assert(Math.hypot(x-4240,z-1187)>100,'skier approached the cliff at '+t)
    if(x<4235||z>1327)continue
    if(Math.abs(z-1187)<2&&x>4380)crossed=true
@@ -99,13 +106,38 @@ function checkTraverse(trip){
    low=Math.min(low,y)
    assert(y-low<6,'skier climbing the rock band at '+t)
   }
-  assert(crossed,'skier missed the snow shoulder')
+  assert(crossed&&above,'skier missed a snow shoulder')
  }
 }
 {
  const trip=crowd.depart(0,12345)
  checkGlacierOrder(trip)
  checkTraverse(trip)
+ const actor=skier({scene:new T.Scene(),u,extra:{},air:'',snow:height})
+ const index=trip.chapters.findIndex(([,kind,name])=>kind==='rest'&&name==='requin')
+ assert(index>0)
+ const rest=trip.chapters[index][0]
+ assert.deepEqual(trip.chapters.slice(index-1,index+3).map(c=>c[1]),['boot','rest','boot','ski'])
+ for(const t of [rest,rest+42,rest+12]){
+  for(const k of [0,1,2]){
+   const o=trip.at(t,{},k),[x,z]=terracePoint([-1.55,1.55,0][k],requin.bench+.42)
+   assert(o.rest&&o.pause.bench&&tourPose(o).sit===1)
+   assert(Math.hypot(o.x-x,o.z-z)<.001)
+   assert.equal(height(o.x,o.z),requin.deck)
+   assert(Math.abs(o.yaw+requin.angle)<.001)
+   actor.update({x,z,yaw:o.yaw,gaze:o.yaw,lean:0,tour:tourPose(o)},new T.Vector3(),1,t)
+   const hip=new T.Vector3().setFromMatrixPosition(actor.parts.hips.matrix).add(actor.group.position)
+   const [seatX,seatZ]=terracePoint([-1.55,1.55,0][k],requin.bench)
+   assert(Math.hypot(hip.x-seatX,hip.z-seatZ)<.08,'hips off bench')
+   assert(Math.abs(hip.y-requin.deck-.585)<.02,'seat contact')
+
+  }
+  for(const view of ['follow','ski']){
+   const {shot,activity}=outing(trip,{view,height}).frame(t)
+   assert.equal(activity,'requin')
+   assert(shot[1]>height(shot[0],shot[2])+1.1)
+  }
+ }
 }
 // Follow the full descent, including the shared return. Check all three
 // lines and the rider handed to Free skiing from either camera.
