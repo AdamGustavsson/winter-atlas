@@ -110,6 +110,24 @@ for(const hz of [24,30,60,90,120])for(const sign of [-1,1]){
   assert(sign*side*r.slip>.18&&r.speed<calm.r.speed-.25)
  }
 }
+// Keep the skis sliding across the snow after a severe over-rotation.
+// The initial impulse alone must not dispose of the full sideways load.
+for(const sign of [-1,1]){
+ const snow=(x,z)=>2000-.07*Math.max(0,z-17)
+ const sim=freeRun({...origin,speed:22},snow)
+ let air
+ const land=[]
+ for(let i=0;i<148;i++){
+  const wind=i>=29&&i<87
+  const r=sim(1/60,{jump:i<30,left:sign>0&&wind,right:sign<0&&wind}).rider
+  if(r.air?.airborne)air=r
+  else if(air)land.push(r)
+ }
+ assert(air.air.spin*sign>7.2)
+ assert(air.speed-land[0].speed<.4*air.air.impact&&land[0].slip*sign>.8)
+ assert(land[8].speed<land[0].speed-1&&land[8].slip*sign>.25)
+ assert((land[8].course-air.course)*sign>.025&&Math.abs(land[25].slip)<.06)
+}
 const cancel=freeRun(origin,flat)
 run(cancel,30,{jump:true})
 cancel(0,{cancelJump:true})

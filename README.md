@@ -115,7 +115,7 @@ The language picker follows the browser's preferred supported language (English 
 
 ## Free skiing
 
-Open [Kandahar in follow view](http://127.0.0.1:8000/#houches-follow-201273542), pause near six seconds and choose **Free skiing**. Switch views with V, pause with Space, retry from the same point with R and return to the route with Escape.
+Open [Kandahar in follow view](http://127.0.0.1:8000/#houches-follow-201273542), pause near six seconds and choose **Free skiing**. Open **Controls** or press **?** for the keyboard, touch and gamepad guide. The guide pauses a running descent and resumes it on close. Switch views with V, pause with Space, retry from the same point with R and return to the route with Escape.
 
 | Action | Keys | Standard gamepad |
 |---|---|---|
@@ -124,7 +124,9 @@ Open [Kandahar in follow view](http://127.0.0.1:8000/#houches-follow-201273542),
 | Scrub speed and hold the skis across the slope | S or ↓ | Left trigger |
 | Crouch and jump | Hold J and release | Hold and release the lower face button |
 
-On a touchscreen hold the matching buttons. For a kick grab, hold Jump for half a second and keep Push pressed as you release Jump. Add a turn at takeoff for a 360. Try a short tap to hop instead. The legs take about 120 ms to extend after release. The game checks the arc, clearance and landing. A blocked arc, a low speed or braking cancels the jump. Tricks need sufficient height and time, and glacier routes limit them. Without a manual jump the skier can still find nearby rollers and rails.
+On a touchscreen, hold **Jump**, slide up and lift your thumb to grab while leaving the other thumb free to steer. You can also hold the matching buttons. For a kick grab, hold Jump for half a second and keep Push pressed as you release Jump. Add a turn at takeoff for a 360. Try a short tap to hop instead. The legs take about 120 ms to extend after release. The game checks the arc, clearance and landing. A blocked arc, a low speed or braking cancels the jump. Tricks need sufficient height and time, and glacier routes limit them. Without a manual jump the skier can still find nearby rollers and rails.
+
+A grazing impact sheds speed along the wall. A hard hit sends the skier down onto the snow. Wait about two seconds to get up automatically, or press **R** or tap **↻** to retry immediately. Free skiing tests the skis and torso against the walls of buildings, including rotated lodges. Follow cameras keep extra space around the roofs.
 
 Once the hand reaches for the ski, let go of Push for an earlier release. For a clean spin, centre the stick or release the turn as the skis leave the snow. Hold the turn in the air to draw the arms in and rotate faster. Steer against it to open the arms and slow down. Landing across the direction of travel scrubs speed.
 

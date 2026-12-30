@@ -106,19 +106,26 @@ export function glacierAir(jump,choice){
 
 // Integrate angular velocity, with a short ramp as the skis release,
 // a steady compact phase and a longer opening to spot the landing.
-// Use the actual time aloft. Even on a cliff the skier completes one turn.
-function rotation(t,duration,release=.1){
- const open=.2,end=duration-.11
+// For a filmed jump, the choreographed trick uses the full flight time.
+function rotation(t,duration,release=.1,rate=0){
+ // In free skiing the arms continue opening until actual ski
+ // contact. Preserve the integrated spin while easing all the way in.
+ const open=rate?.42:.2,end=rate?duration:duration-.11
  t=min(t,end)
  const progress=t<release?t*t/(2*release):t-release/2
  const opening=max(0,t-end+open)
- return 2*PI*(progress-opening*opening/(2*open))/(end-(release+open)/2)
+ const seconds=progress-opening*opening/(2*open)
+ if(!rate)return 2*PI*seconds/(end-(release+open)/2)
+ // The manual rider leaves the lip with an angular speed, not an
+ // assigned finish angle. Unfold to spot the landing as a complete
+ // turn approaches. A long drop can still carry the skier past it.
+ const angle=rate*seconds
+ return angle<5.95?angle:5.95+.53*Math.atan((angle-5.95)/.53)
 }
 
 // For a manual spin, the takeoff sets momentum. Drawing the arms in
 // reduces yaw inertia. Opening them slows the spin, but does not change
-// the ballistic arc. Integrate the difference from a neutral 360 so a
-// player can trim both ways or let go of the stick for a straight landing.
+// the ballistic arc. Integrate only the difference from the takeoff spin.
 export function trimSpin(j,t,dt,turn,brake){
  if(!j.manual||j.trick!=='360'||t<=.2)return
  const start=max(.2,t-dt),end=min(t,j.duration)
@@ -127,8 +134,12 @@ export function trimSpin(j,t,dt,turn,brake){
  const prev=j.tight||0
  j.tight=prev+(desired-prev)*(1-exp(-12*(end-start)))
  const inertia=1-.065*(prev+j.tight)
- const step=rotation(end,j.duration)-rotation(start,j.duration)
+ const step=rotation(end,j.duration,.1,j.rate)-rotation(start,j.duration,.1,j.rate)
  j.trim=(j.trim||0)+j.sign*step*(1/inertia-1)
+}
+
+export function spinSlip(j){
+ return j.rate?j.sign*(rotation(j.duration,j.duration,.1,j.rate)-2*PI)+(j.trim||0):0
 }
 
 export function airSpeed(j,t){
@@ -175,9 +186,9 @@ export function airPose(j,t){
  // from the snow contact solver to the airborne rig after release.
  const press=j.butter?smooth(t,-.5,-.23)*(1-smooth(t,-.1,.16)):0
  const angle=j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
-  airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration):0
+  airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration,.1,j.rate):0
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
- const pose={airborne,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ const pose={airborne,after,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&j.trick==='360'?angle*j.sign-pivot+(j.trim||0):0,
   flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}

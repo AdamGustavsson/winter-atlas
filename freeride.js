@@ -1,7 +1,9 @@
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
+import {resolveHit,skiHit,slideStep} from './skiImpact.js'
+import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
-import {airPose,airSpeed,cliffValue,crossEdge,glacierAir,launch,seekAir,trimSpin} from './airs.js'
+import {airPose,airSpeed,cliffValue,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
 import {trailGrooming} from './mottets.js'
 // World yaw increases to the skier's left. Sample a ski length either
 // side of the bindings so small bumps don't dominate acceleration.
@@ -53,7 +55,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  // of a turn, and the skis can rotate across that line in a check stop.
  let edge=0,check=0,side=lean>0?-1:1,head=0,bank=lean,soft=0,hold=0
  const gear=equipment(start.gear),jumpControl=skiPop()
- let grabUntil=0,spinIntent=0,spinUntil=0
+ let grabUntil=0,spinIntent=0,spinUntil=0,blockedUntil=0,crash=null,slide=null
  let support=1,pressure=1,slip=0,drift=0,impact=0,pivot=null
  const grade=(a,r)=>{
   const slope=(height(x-r*sin(a),z-r*cos(a))-height(x+r*sin(a),z+r*cos(a)))/(2*r)
@@ -73,7 +75,11 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  }
  // The rider aims at the deck. Assist can centre a close approach,
  // but never move a skier sideways onto a rail once the skis release.
+ // Automatic jump alignment can visibly pull a straight line aside
+ // beside a building. Leave that approach entirely to the player.
+ const nearBuilding=v=>solid.wall?.(x,z,Math.min(18,1.2*v+1))
  function seekLine(v){
+  if(nearBuilding(v))return null
   if(v>=8)for(const rail of rails){
    const dx=rail.x-x,dz=rail.z-z,X=sin(rail.yaw),Z=cos(rail.yaw)
    if(cos(rail.yaw-yaw)<.988||Math.abs(dx*Z-dz*X)>.85)continue
@@ -92,6 +98,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  const gx=grade(Math.PI/2,4),gz=grade(0,4)
  if(!speed&&hypot(gx,gz)>.04&&gx*sin(yaw)+gz*cos(yaw)<=0)yaw=atan2(gx,gz)
  function lift(j,overrun,push){
+  crash=slide=null
   jump=j
   if(push&&!start.glacier)jump.kick=true
   jumpControl.reset()
@@ -109,6 +116,23 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   for(let remaining=min(.2,delta);remaining>1e-10;){
    let dt=min(remaining,1/120)
    remaining-=dt;elapsed+=dt
+   if(crash){
+    crash.time+=dt
+    if(crash.time>=(crash.hard?2.25:.6)){
+     crash=slide=null
+    }else if(crash.hard){
+     const next=slideStep(slide,crash.time,dt)
+     const u=x+next.dx,v=z+next.dz,h=height(u,v)
+     if(Number.isFinite(h)&&Math.abs(h-height(x,z))<.5&&solid(u,v,.32)<=h+.45){
+      x=u;z=v;speed=next.speed
+     }else speed=slide.vx=slide.vz=0
+     yaw=next.yaw;slide.view=next.view
+     pressure=1+1.4*crash.severity*exp(-crash.time*14)
+     lean*=exp(-dt*12);bank*=exp(-dt*10)
+     dip+=(.12+Math.atan(grade(yaw,7))-dip)*(1-exp(-5*dt))
+     continue
+    }
+   }
    if(airborne){
     const time=elapsed-takeoff
     if(push&&!start.glacier&&time<=.12)jump.kick=true
@@ -135,13 +159,18 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     speed=jump.speed*tangent+jump.landing*jump.impact-jump.impact*.07
     // Carry any residual spin angle into real ski slip. The edges
     // dissipate part of the sideways kinetic energy as they bite.
-    drift=slip=jump.trim||0
-    speed*=Math.sqrt(1-.8*sin(slip)**2)
+    drift=slip=spinSlip(jump)
+    // Bound the instantaneous edge impulse by the normal landing
+    // impulse. A broadside landing spends the balance shearing snow.
+    const loss=speed*(1-Math.sqrt(1-.8*sin(slip)**2))
+    const bite=min(loss,.18*jump.impact)
+    speed-=bite
+    jump.shear=(loss-bite)*.75
     impact=min(1.7,jump.impact*.24);support=1
     dt=elapsed-takeoff-jump.duration
     // At the foot of a trail ledge look back across the bank. Leave
     // enough time for a carved turn before the next load and release.
-    if(jump.edge==='off'&&!turn&&!brake){
+    if(jump.edge==='off'&&!turn&&!brake&&!nearBuilding(jump.speed)){
      target=style(seekAir(x,z,yaw,jump.speed,snow,solid,sequence,lane,-jump.side))
     }
    }
@@ -159,7 +188,13 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    // released. A tap at rest should not spin the boots in place.
    hold=brake?max(hold,min(1,speed/4)):0
    if(!planted)check+=(side*brace*hold-check)*(1-exp(-10*dt))
-   const forces=snowForces(gear,patch,speed,edge,soft,brace,check,drift,dt)
+   const catchEdge=jump?.rate?exp(-5*(elapsed-takeoff-jump.duration)):0
+   const forces=snowForces(gear,patch,speed,edge,soft,brace,check,drift,dt,catchEdge)
+   if(jump?.shear>0){
+    const shed=min(jump.shear*(1-exp(-11*dt)),dt*min(22,16*support+4*soft))
+    jump.shear-=shed
+    speed=max(0,speed-shed)
+   }
    if(!planted){slip=forces.slip;drift=forces.drift}
    // Step the feet around in pairs to escape an uphill stall. Finish
    // the current step on key-up. Braking always plants the skis.
@@ -182,8 +217,9 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    const impulse=jumpControl.step(dt,held,brake||speed<4||jump&&elapsed-takeoff<jump.duration+.48)
    if(impulse){
     const rotation=spinUntil>=elapsed?spinIntent:turn
-    const j=popFlight(x,z,yaw,speed/patch.scale,impulse,rotation,grabUntil>=elapsed,snow,solid,start.glacier)
-    if(j){lift(j,j.speed*dt,push);continue}
+    const j=popFlight(x,z,yaw,speed/patch.scale,impulse,rotation,grabUntil>=elapsed,snow,solid,start.glacier,edge)
+    if(j){blockedUntil=0;lift(j,j.speed*dt,push);continue}
+    blockedUntil=elapsed+1.2
    }
    if(jumpControl.busy||brake||speed<7||turn*edge<0){
     target=null;search=max(search,elapsed+.28)
@@ -200,6 +236,9 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     search=elapsed+.18
    }
    let assist=0
+   if(target&&target.remaining==null&&solid.wall?.(x,z,3)){
+    target=null;search=elapsed+.28
+   }
    if(target&&target.remaining==null){
     const dx=target.x-x,dz=target.z-z
     const correction=atan2(dx*cos(yaw)-dz*sin(yaw),dx*sin(yaw)+dz*cos(yaw))
@@ -250,7 +289,25 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     }
    }
    const floor=height(nx,nz)
-   if(!Number.isFinite(floor)||Math.abs(nx)>32000||Math.abs(nz)>32000||solid(nx,nz,.55)>floor+.45||Math.abs(floor-patch.floor)>1.1){speed=0;target=null;continue}
+   if(!Number.isFinite(floor)||Math.abs(nx)>32000||Math.abs(nz)>32000||Math.abs(floor-patch.floor)>1.1){speed=0;target=null;continue}
+   const hit=skiHit(solid,x,z,nx,nz,floor,yaw+slip,scale,start.gear?.length,patch.down/9.81)
+   if(hit){
+    const response=resolveHit(hit,speed,yaw,scale,side)
+    x=hit.x;z=hit.z
+    speed=response.speed
+    if(response.crash){
+     crash={...response.crash,edge,slip,deflection:yaw-response.yaw};slide=response.slide
+     jumpControl.reset();jump=null;stroke=1
+     grabUntil=spinUntil=blockedUntil=0
+     if(crash.hard){
+      pivot=null;check=brace=hold=drift=slip=impact=head=edge=0
+     }
+    }
+    if(!crash?.hard&&speed>.2)drift=slip=max(-.7,min(.7,yaw+slip-response.yaw))
+    yaw=response.yaw
+    target=null;search=elapsed+.7
+    continue
+   }
    x=nx;z=nz
    dip+=(min(.88,max(-.42,.12+Math.atan(grade(yaw,7))))-dip)*(1-exp(-5*dt))
   }
@@ -260,9 +317,23 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   const pace=airborne?airSpeed(jump,elapsed-takeoff):speed
   const load=jumpControl.load,pop=jumpControl.pop
   const settle=approach?1-approach.ready:1-min(1,load+pop)
-  const y=(air?.y??snow(x,z))+1.64-.24*tuck*(1-max(air?.ready||0,min(1,load+pop)))-.16*skid-(air?.compression||0)-.26*bank*bank*settle-.215*load+.061*pop-.044*(air?.extend||0)
-  const facing=slip*settle,gaze=yaw+head*settle,offset=-.24*sin(bank)*settle
-  return {elapsed,stopped:speed===0&&!!brake,state:[x+offset*cos(yaw)+25*sin(gaze)*cos(dip),y-25*sin(dip),z-offset*sin(yaw)+25*cos(gaze)*cos(dip),25,-gaze,dip],
-   rider:{x,z,yaw:yaw+facing,course:yaw,air,stroke,pivot,edge,slip:facing,pressure,load,pop,gaze,dip,speed:pace,lean:lean*settle,tuck,skid,own:true,roll:bank*.29*settle,tour:null,deck:null}}
+  // The arms yield before the body makes contact. Sample once per
+  // pose so tucked gloves and poles never enlarge the collision shape.
+  const near=solid.wall?.(x,z,1.65)
+  const wall=near&&{nx:near.nx,nz:near.nz,distance:1.65-near.depth}
+  const fall=crash&&fallMotion(crash),balance=1-(fall?.weight||0)
+  // Ease the view through a glancing deflection. Velocity can change
+  // on contact but the skier's head takes a moment to follow the skis.
+  const blend=crash?max(0,1-crash.time/.32):0
+  const view=slide?.view??yaw+(crash?.deflection||0)*blend*blend*(3-2*blend)
+  const facing=slip*settle,gaze=view+head*settle,offset=-.24*sin(bank)*settle*balance+(fall?.lateral||0)
+  const ex=x+offset*cos(yaw)-(fall?.back||0)*sin(yaw),ez=z-offset*sin(yaw)-(fall?.back||0)*cos(yaw)
+  const bed=air?.y??(fall?snow(ex,ez):snow(x,z))
+  const stance=.24*tuck*(1-max(air?.ready||0,min(1,load+pop)))+.16*skid+(air?.compression||0)+.26*bank*bank*settle+.215*load-.061*pop+.044*(air?.extend||0)
+  const y=bed+max(.48,1.64-stance*balance-(fall?.drop||0))
+  return {elapsed,stopped:speed===0&&!!brake&&!crash,state:[ex+25*sin(gaze)*cos(dip),y-25*sin(dip),ez+25*cos(gaze)*cos(dip),25,-gaze,dip],
+   rider:{x,z,yaw:yaw+facing,course:yaw,view,air,stroke,pivot,edge,slip:facing,pressure,load,pop,gaze,dip,speed:pace,
+    wall:wall||null,crash:crash&&{...crash},jumpBlocked:blockedUntil>elapsed,lean:lean*settle*balance,tuck:tuck*balance,skid,
+    own:true,roll:bank*.29*settle*balance+(fall?.roll||0),tour:null,deck:null}}
  }
 }

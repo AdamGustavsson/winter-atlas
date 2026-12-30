@@ -11,7 +11,7 @@ import {descents,descend,terminals,fenced,aside} from '../pistes.js'
 import {shape} from '../liftModels.js'
 import {passingPose} from '../pisteModels.js'
 import {skier} from '../skier.js'
-import {skiBalance} from '../skiBalance.js'
+import {skiBalance,fallMotion} from '../skiBalance.js'
 import {freeRun} from '../freeride.js'
 import {skis} from '../skis.js'
 import {pivotStep} from '../motion.js'
@@ -320,10 +320,100 @@ check('montets','Chamois',5,20,18)
    }
    if(r.load>.99)coiled||=bearing('pack')<-.2
    if(Math.abs(r.air?.spin)>3)ahead||=bearing('head')>.7
-   if(Math.abs(r.air?.spin)>6.26)aligned||=Math.abs(bearing('head'))<.08
+   if(Math.abs(r.air?.spin)>5&&r.air.after>-.1)aligned||=Math.abs(bearing('head'))<.14
    for(const k of [-1,1])assert(poleGap(k)>.13,'shaft caught knee during spin')
   }
   assert(coiled&&ahead&&aligned,'wind up, lead the spin and face the landing')
+ }
+
+ // Transfer the final yaw from airborne rotation into a skid. Use the
+ // whole rig transform here so a local retarget cannot hide a snap.
+ for(const side of [-1,1])for(const trim of [-1,1]){
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,speed:18},snow)
+  let prev,landing
+  for(let i=0;i<110;i++){
+   const turn=i<27?0:i<44?side:side*trim
+   const {rider:r}=run(1/60,{left:turn===1,right:turn===-1,jump:i<30,push:true})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   if(r.air?.after==null||r.air.after<-.115||r.air.after>.15)continue
+   const rot=name=>model.parts[name].getWorldQuaternion(new T.Quaternion())
+   const wrist=k=>model.parts['hand'+k].getWorldPosition(new T.Vector3()).sub(model.group.position)
+   const here={head:rot('head'),pack:rot('pack'),left:wrist(1),right:wrist(-1)}
+   if(prev){
+    for(const key of ['head','pack'])assert(prev[key].angleTo(here[key])<.115,'spin angle snapped on landing')
+    for(const key of ['left','right'])assert(prev[key].distanceTo(here[key])<.13,'glove jumped on landing')
+   }
+   if(!r.air.airborne)landing??=r.slip
+   prev=here
+  }
+  assert(landing*side*trim>.3,'expected a sideways landing')
+ }
+
+ // Measure the actual joints, including the helmet sleeves. Replaying a
+ // mirrored jump on an even grade isolates the two stages of absorption
+ // from any difference in snow height left to right.
+ for(const sign of [-1,1]){
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,speed:18},snow)
+  const samples=[]
+  const ring=(name,i)=>{
+   const p=model.parts[name].geometry.attributes.position
+   return new T.Vector3().fromBufferAttribute(p,i*21).lerp(new T.Vector3().fromBufferAttribute(p,i*21+10),.5)
+  }
+  for(let i=0;i<300;i++){
+   const {rider:r}=run(1/120,{jump:i<60,push:true})
+   const eye=new T.Vector3(r.x,(r.air?.y??snow(r.x,r.z))+1.5,r.z)
+   const air=r.air&&{...r.air,sign,kick:sign*Math.abs(r.air.kick||0)}
+   model.update({...r,air,own:true},eye,1,i/120)
+   if(!i){
+    for(const k of [-1,1]){
+     const sleeve='view'+k
+     const elbow=ring(sleeve,15)
+     const flex=elbow.clone().sub(ring(sleeve,0)).angleTo(ring(sleeve,30).sub(elbow))
+     assert(flex>.85&&flex<1.6,'helmet elbows locked or collapsed')
+    }
+   }
+   if(!air||air.after<0||air.after>.85)continue
+   const centre=hip(1).lerp(hip(-1),.5)
+   const leg=k=>hip(k).sub(centre).add(at('hips')).distanceTo(at('cuff'+k))
+   const lead=at('boot'+(-sign)).z-at('boot'+sign).z
+   for(const k of [-1,1]){
+    const boot=at('boot'+k)
+    assert(Math.abs(boot.y-snow(boot.x,boot.z))<.006,'ski left snow on absorption')
+    assert(at('hand'+k).distanceTo(at('pole'+k))<.001,'hand separated from pole')
+   }
+   samples.push({t:air.after,lead,front:leg(-sign),back:leg(sign),
+    wrist:at('hand'+sign).y,shoulder:ring('arm'+sign,0).y,
+    tilt:ring('arm'+sign,0).y-ring('arm'+(-sign),0).y,
+    grips:at('grip'+sign).y-at('grip'+(-sign)).y})
+  }
+  const trough=key=>samples.reduce((a,b)=>a[key]<b[key]?a:b).t
+  assert(samples[0].lead>.11&&Math.abs(samples.at(-1).lead)<.005,'did not settle ski lead')
+  assert(trough('front')>trough('back')+.02,'both knees bottomed together')
+  assert(trough('shoulder')>trough('back')+.014&&trough('wrist')>trough('shoulder')+.014,'rigid landing')
+  for(const key of ['tilt','grips']){
+   assert(samples[0][key]>0&&samples.some(s=>s[key]<-.015)&&Math.abs(samples.at(-1)[key])<.001,'counterbalance')
+  }
+ }
+
+ // Throw both skis across the hill immediately on touchdown. The arm
+ // on the trailing side can hit the knee as the shoulder turns away.
+ for(const side of [-1,1]){
+  model.update(null)
+  cross=-.25*side
+  const run=freeRun({x:0,z:0,yaw:0,speed:18},snow)
+  let tested=false
+  for(let i=0;i<135;i++){
+   const turn=i>=26&&i<44
+   const {rider:r}=run(1/60,{left:side===1&&turn,right:side===-1&&turn,jump:i<30,brake:i>=79})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   if(r.air?.after>0&&r.skid>.6){
+    tested=true
+    for(const k of [-1,1])assert(poleGap(k)>.13,'braking pole caught knee on landing')
+   }
+  }
+  assert(tested)
  }
 
  // A tap on level snow should complete a pair of steps. Use the actual
@@ -375,6 +465,85 @@ check('montets','Chamois',5,20,18)
  }
  assert(separation>.01,'ski tails crossed during pivot')
  console.log({boards:Object.keys(skis).length,separation})
+
+ // Sweep both sides of a fall across a bank. Inspect actual shell,
+ // helmet, glove and sleeve vertices against the snow and check the
+ // chest and arm support the slide before the skier pushes upright.
+ const point=new T.Vector3()
+ function underside(name){
+  const mesh=model.parts[name],positions=mesh.geometry.attributes.position
+  let low=Infinity
+  for(let i=0;i<positions.count;i++){
+   point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrix)
+   low=Math.min(low,point.y-snow(point.x,point.z))
+  }
+  return low
+ }
+ let lowest=1,highest=0
+ for(const sign of [-1,1])for(cross of [-.3,.3])for(const hard of [false,true]){
+  model.update(null)
+  grade=.34
+  const end=hard?135:36,woman=cross>0,head=woman?'headW':'head'
+  let previous
+  for(let i=0;i<=end;i++){
+   const time=i/60,speed=hard?Math.max(0,2-5*time):11
+   const crash={sign,hard,time,severity:hard?.9:.35,speed:14,slip:sign*.09,edge:sign*.23}
+   const m=fallMotion(crash)
+   const eye=new T.Vector3(m.lateral,0,-m.back)
+   eye.y=snow(eye.x,eye.z)+1.64-m.drop
+   model.update({x:0,z:0,yaw:0,gaze:0,dip:.42,stroke:1,lean:0,pressure:1,own:true,woman,pop:0,speed,crash},eye,1,time)
+   const crown=at(head),height=crown.y-snow(crown.x,crown.z)
+   if(previous)assert(crown.distanceTo(previous)<.14,'head snapped at impact')
+   previous=crown
+   if(i%4===0){
+    const jacket=underside('coat')
+    const floor=Math.min(jacket,underside(head),underside('pack'),underside('hips'))
+    lowest=Math.min(lowest,floor)
+    if(hard&&time>.78&&time<1.17)highest=Math.max(highest,jacket)
+    for(const k of [-1,1]){
+     for(const part of ['arm','leg','hand','view','grip'])lowest=Math.min(lowest,underside(part+k))
+     for(const [glove,pole] of [['hand','pole'],['grip','gripPole']]){
+      assert(at(glove+k).distanceTo(at(pole+k))<1e-6,'released a pole in a fall')
+      assert(Math.abs(at(glove+k).distanceTo(at(pole+k,-1.1))-1.1)<1e-6,'pole stretched')
+     }
+    }
+   }
+   if(!hard)assert(height>.84&&Math.abs(crown.x)<.54,'glancing hit toppled skier')
+   if(hard&&i===60)assert(height<.61&&sign*crown.x>.87&&m.drop>1,'did not slide onto the side')
+   if(hard&&i===99)assert(height>.78&&height<1.27,'missing braced crouch')
+   if(i===end)assert(height>1.17&&m.weight===0&&m.drop===0&&m.roll===0,'failed to recover')
+  }
+ }
+ assert(lowest>-.005&&highest<.021,'skier penetrated or floated over the snow')
+ console.log({lowest,highest})
+
+ // Graze the same straight wall on either side. The glove can arrive
+ // before the skis and the basket can return to it during the recoil.
+ grade=cross=0
+ const barrier=()=>-Infinity
+ barrier.wall=(x,z,r)=>z+r>5?{nx:0,nz:-1,depth:z+r-5}:null
+ let gap=1
+ for(const sign of [-1,1]){
+  model.update(null)
+  const run=freeRun({x:0,z:0,speed:14,yaw:sign*1.3},snow,barrier)
+  let touched=false
+  for(let i=0;i<140;i++){
+   const {rider:r}=run(1/60,{})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   if(!r.wall)continue
+   if(r.crash&&!r.crash.hard)touched=true
+   for(const name of ['arm','hand','pole']){
+    const mesh=model.parts[name+(-sign)],p=mesh.geometry.attributes.position
+    for(let j=0;j<p.count;j++){
+     point.fromBufferAttribute(p,j).applyMatrix4(mesh.matrix)
+     gap=Math.min(gap,r.wall.distance-point.z)
+    }
+   }
+  }
+  assert(touched)
+ }
+ assert(gap>.001,'glove, sleeve or pole penetrated the wall')
+ console.log({wallClearance:gap})
 }
 
 // For a ramp, subdividing into more display frames preserves the exact

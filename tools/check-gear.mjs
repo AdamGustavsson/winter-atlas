@@ -12,6 +12,26 @@ for(const name of ['head','hand','pack','emptyPack','boot','cuff','ski','plank',
    assert(a.array.every(Number.isFinite),name)
   }
   assert(g.index.array.every(i=>i<g.attributes.position.count),name)
+  if(name==='head'||name==='hand'||name==='pack'){
+   const {position:p,surf:s,normal:n}=g.attributes
+   let wear=0,grip=Infinity,span=0
+   for(const i of new Set(g.index.array)){
+    // Fractional wear values must stay within the same part ID.
+    assert(s.getW(i)>=0&&s.getW(i)<.5,'wear corrupted surface type')
+    wear=Math.max(wear,s.getW(i))
+    assert(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-5,'missing equipment normal')
+    if(name==='head'&&s.getX(i)===2)span=Math.max(span,p.getZ(i))
+    if(name==='hand'&&s.getX(i)===6&&side*p.getX(i)<-.005){
+     grip=Math.min(grip,Math.hypot(p.getX(i),p.getZ(i)))
+    }
+   }
+   assert(wear>.15,'no exposed corners')
+   if(name==='head')assert(span>.118&&span<.135,'visor depth outside frame')
+   if(name==='hand'){
+    assert(grip>.013&&grip<.017,'finger pads miss the pole grip')
+    assert(g.index.count/3<4000,'finger topology budget')
+   }
+  }
   if(name==='head'||name==='plank'){
    const kind=name==='head'?2:4
    const flags=Array.from(g.index.array,i=>+(g.attributes.surf.getX(i)===kind))
@@ -32,7 +52,10 @@ const {deposits,body}=rig.parts.coat.material.uniforms
 // A first-person sleeve and a chase sleeve have different lengths. In
 // both cases the knit liner must meet the glove without moving the wrist.
 function checkArm(k,own){
- const p=rig.parts[(own?'view':'arm')+k].geometry.attributes.position
+ const {position:p,normal:n}=rig.parts[(own?'view':'arm')+k].geometry.attributes
+ for(const i of [0,5,11,15,62,81]){
+  assert(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-5,'invalid yoke normal')
+ }
  const centre=row=>new T.Vector3().fromBufferAttribute(p,row*21)
   .lerp(new T.Vector3().fromBufferAttribute(p,row*21+10),.5)
  const palm=new T.Vector3(k*.024,0,-.029).applyMatrix4(rig.parts[(own?'grip':'hand')+k].matrix)

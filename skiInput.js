@@ -25,5 +25,6 @@ export function skiInput(){
   if(buttons[7]?.value>.18)keys.push=true
   lastJump=!!buttons[0]?.pressed
   if(lastJump)keys.jump=true
+  return !!(steer||brake>.05||lastJump||buttons[7]?.value>.18||buttons[14]?.pressed||buttons[15]?.pressed)
  }
 }

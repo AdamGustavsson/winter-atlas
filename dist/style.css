@@ -678,3 +678,49 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 body.cinema.cleanFilm :is(#player,#skiControls,#restore,#steer,#rideInfo,header,.shade,#nextTransition){display:none}
 body.cinema.cleanFilm,body.cinema.cleanFilm *{cursor:none}
 .cinema.resting .shade{opacity:0}
+
+/* Keep the control reference within reach before and during a run. */
+#freeToggle[hidden]+#skiKeys{display:none}
+#skiControls #skiKeys{color:#ffbf9d;gap:5px}
+#skiKeys span:first-child{border:1.4px solid currentColor;width:18px;height:18px;line-height:16px;border-radius:50%;font-size:12px}
+#skiKeys:hover{background:#ffffff1a}
+#skiGuide{width:min(454px,94vw);max-height:90dvh;color:var(--paper);background:#102638fa;border:var(--border);border-radius:22px;padding:20px 24px;overscroll-behavior:contain}
+#skiGuide::backdrop{background:#04111f85;backdrop-filter:blur(4px)}
+#skiGuide form{display:flex;align-items:center;justify-content:space-between}
+#skiGuide h2{font:normal 30px/1.1 var(--book);letter-spacing:-.7px}
+#skiGuide button{min-height:40px;padding:0 12px}
+#skiGuide button:hover{background:#ffffff20}
+#skiGuide button[autofocus]{font-size:24px;width:40px;font-weight:400;background:#ffffff12}
+#skiDevices{display:flex;padding:4px;background:#071928;border-radius:14px;gap:3px;margin:14px 0}
+#skiDevices button{font-size:13px;flex:auto;padding-inline:5px}
+#skiDevices button[aria-pressed=true],#skiGuide #skiGuideDone{background:#ffab80;color:var(--ink)}
+#skiGuide #skiGuideDone{width:100%;margin-top:14px;min-height:44px}
+#skiMoves{margin:0;font-size:14px}
+#skiMoves>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:7px 0;border-bottom:1px solid #d5eeff22}
+#skiMoves dd{margin:0}
+#skiMoves dd:first-of-type{font-weight:650;color:#ffbf9d;text-align:right;white-space:pre-wrap}
+#skiMoves dt{font-weight:650}
+#skiMoves dd+dd,#skiPractice{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.42}
+#skiPractice{margin-top:12px}
+#skiTip{position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);text-align:center;pointer-events:none;background:#102638e8;color:var(--paper);padding:8px 14px;border-radius:11px;font-size:13px;font-weight:600;box-shadow:0 2px 8px #08172722}
+#steer [data-drive=jump]{position:relative;overflow:hidden}
+#steer [data-drive=jump]::before{content:'';position:absolute;bottom:0;left:0;height:4px;background:#ffe4b9;width:var(--charge,0)}
+@media(min-width:660px) and (min-height:440px){
+ #steer.keyed button::after{content:attr(data-key);font-size:12px;color:var(--muted);border:1px solid #ffffff50;border-radius:5px;padding:1px 5px}
+ #steer.keyed button.active::after{color:inherit;border-color:#10263880}
+}
+@media(max-width:600px){
+ #skiGuide{padding:15px 17px}
+ #skiGuide h2{font-size:25px}
+ #skiMoves>div{padding-block:4px}
+ #skiGuide{max-height:94dvh}
+ #skiDevices{margin:10px 0}
+ #skiControls #skiKeys{flex:auto}
+ .manual #skiControls #skiKeys{min-width:36px}
+ .manual #skiKeys span:last-child{display:none}
+ #skiTip{font-size:12px}
+}
+@media(max-height:460px){
+ #skiTip{font-size:12px;padding:4px 8px;bottom:calc(100% + 3px)}
+ #steer{bottom:calc(8px + var(--safe))}
+}

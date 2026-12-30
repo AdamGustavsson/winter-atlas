@@ -42,8 +42,8 @@ export function rideControls(pause,retry){
   }
   deck.hidden=!!r.touchdown
   el('course').hidden=!!r.touchdown
-  const air=r.rider?.air
-  const ski=air?.onRail?'rail':air?.airborne?(air.kick?'grab':'air'):
+  const air=r.rider?.air,hit=r.rider?.crash
+  const ski=hit?(!hit.hard?'glance':hit.time<1.16?'fall':'recover'):air?.onRail?'rail':air?.airborne?(air.kick?'grab':'air'):
    r.rider?.pop>0&&r.rider?.load>0?'extend':r.rider?.load>.97?'ready':'ski'
   const label=r.ended||(!playing?'pause':r.touchdown?'landing':r.stopped?'stopped':r.rider?ski:r.gap<.01?'ski':Math.ceil(r.gap))
   if(label===last)return
@@ -53,7 +53,8 @@ export function rideControls(pause,retry){
    stopped:pair('Stopped','À l’arrêt'),landed:pair('Landed','Au sol'),
    finish:'Mer de Glace',blocked:pair('Obstacle','Obstacle'),edge:pair('Map edge','Limite'),
    grab:pair('Kick grab','Grab tendu'),ready:pair('Release to jump','Relâcher pour sauter'),
-   extend:pair('Takeoff','Impulsion'),
+   extend:pair('Takeoff','Impulsion'),glance:pair('Glancing hit','Contact léger'),
+   fall:pair('Fall','Chute'),recover:pair('Getting up','Redressement'),
    rail:pair('Sliding','Glisse'),air:pair('In the air','En l’air'),
    pause:pair('Paused','En pause'),ski:pair('On skis','Sur neige')
   }[label]??pair(label+' m up',label+' m de haut')

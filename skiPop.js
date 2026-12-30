@@ -39,12 +39,16 @@ export function skiPop(){
  }
 }
 
-export function popFlight(x,z,yaw,v,charge,turn,push,snow,solid,glacier){
+export function popFlight(x,z,yaw,v,charge,turn,push,snow,solid,glacier,edge=turn){
  // Vertical impulse in m/s above the departure tangent. Tapping on a
  // planar slope gives a small hop. More lift needs time under load.
  const impulse=1.85+2.7*charge
  const j=launch(x,z,yaw,v,snow,solid,0,null,impulse)
  if(!j)return null
  const spin=!glacier&&abs(turn)>.5&&v>=10&&j.duration>=.9&&j.peak>.93
- return {...j,manual:true,sign:turn<0?-1:1,trick:spin?'360':'straight',withGrab:false,butter:false,kick:push&&!glacier}
+ // More load, stronger steering and a planted takeoff edge all help
+ // the skier build yaw momentum before losing contact with the snow.
+ const sign=turn<0?-1:1
+ const rate=spin?9.49*(.84+.16*charge)*(.92+.08*abs(turn))*(.97+.03*max(0,edge*sign)):0
+ return {...j,manual:true,rate,sign,trick:spin?'360':'straight',withGrab:false,butter:false,kick:push&&!glacier}
 }

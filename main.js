@@ -17,6 +17,8 @@ import {railHeight,railSheet,railLayers} from './montenversTrack.js'
 import {townCamera} from './townCamera.js'
 import {routeNames} from './routeFacts.js'
 import {skiInput} from './skiInput.js'
+import {skiGuide} from './skiGuide.js'
+import {skiChase} from './skiChase.js'
 import {freeRun,skiCheckpoint,skiBearing} from './freeride.js'
 import {winterRidge} from './winterRidge.js'
 import {bridges,underpasses} from './bridges.js'
@@ -1666,7 +1668,10 @@ function paint(now){
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
-  const floor=crowd?crowd.snow(camera.position.x,camera.position.z,camera.position)+1:surfaceY+1,up=Math.max(0,floor-camera.position.y)
+  // A fallen skier's helmet can descend below the normal crouch.
+  const clearance=manual?.motion?.rider?.crash?.hard ? .46 : 1
+  const floor=(crowd?crowd.snow(camera.position.x,camera.position.z,camera.position):surfaceY)+clearance
+  const up=Math.max(0,floor-camera.position.y)
   camera.position.y+=up
   // Rotate about the eyes, keeping the skier and pole strokes on course.
   // Keep the bottom of the frame above the missing torso. Allow less
@@ -1968,6 +1973,7 @@ $('#meet').onclick=()=>{
 }
 addEventListener('keydown',e=>{
  if(e.target.id==='volume')return
+ if(guide.shortcut(e))return
  if(touring){
   const clean=document.body.classList.contains('cleanFilm')
   if(e.code==='KeyH'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!$('#about').open){
@@ -1989,7 +1995,7 @@ addEventListener('keydown',e=>{
     e.preventDefault()
     if(!e.repeat)e.code==='Space'?pauseRide():retryRide()
    }
-   else if(driveKeys[e.code]){e.preventDefault();hold(e.code,driveKeys[e.code],e.repeat)}
+   else if(driveKeys[e.code]){e.preventDefault();if(!manual.wing)guide.input(0);hold(e.code,driveKeys[e.code],e.repeat)}
    return
   }
   if(povView()&&!['SELECT','INPUT'].includes(e.target.tagName)){
@@ -2029,6 +2035,7 @@ let stage=-1
 const films={}
 const seek=$('#seek'),play=$('#play')
 function stopTour(){
+ guide.dismiss()
  if(isGlide(filmKind))camera.near=.6
  if(!touring)return
  if(filmKind===speedFilm.kind)camera.near=.6
@@ -2162,6 +2169,15 @@ function look(dx,dy){
 function centerLook(){lookYaw=lookDip=0;draw()}
 const held=new Map(),driveKeys={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'push',KeyW:'push',ArrowDown:'brake',KeyS:'brake',KeyJ:'jump'}
 const deck=rideControls(pauseRide,retryRide)
+const guide=skiGuide(()=>{
+ const who=manual,wasPlaying=playing
+ const togglePlayback=()=>manual?pauseRide():toggle()
+ if(wasPlaying)togglePlayback()
+ return {
+  label:wasPlaying?pair('Resume','Reprendre'):pair('Close','Fermer'),
+  resume(){if(wasPlaying&&manual===who&&touring&&!playing&&!document.hidden)togglePlayback()}
+ }
+})
 function hold(id,key,repeat=false){
  if(!manual||manual.motion.ended||manual.wing&&key==='jump')return
  if(!playing){
@@ -2178,13 +2194,30 @@ for(const pad of pads){
   put(pad,pair('Jump','Saut'))
   const hint=pair('Hold and release to jump (J) · Hold Push for a grab','Maintenir et relâcher pour sauter (J) · Maintenir Pousser pour un grab')
   put(pad,hint,'aria-label');put(pad,hint,'title')
-  pad.onpointercancel=()=>{if(manual){manual.cancelJump=true;manual.tap=false}}
+  // Slide the jumping thumb upward to add a grab, leaving the other
+  // thumb free to steer. Buffer the gesture even between rendered frames.
+  let slide
+  pad.onpointermove=e=>{
+   if(!manual||slide?.id!==e.pointerId)return
+   manual.grabSlide=slide.y-e.clientY>26
+  }
+  pad.onpointerup=e=>{
+   if(!manual||slide?.id!==e.pointerId)return
+   manual.grabTap=manual.grabSlide||slide.y-e.clientY>26
+   manual.grabSlide=false;slide=null
+  }
+  pad.onpointercancel=()=>{if(manual){manual.cancelJump=true;manual.tap=manual.grabSlide=manual.grabTap=false}slide=null}
+  pad.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')slide={id:e.pointerId,y:e.clientY}})
   pad.onclick=e=>{if(!e.detail&&manual&&!manual.wing){hold('tap','jump')}}
  }
  const label={left:pair('Turn left','À gauche'),right:pair('Turn right','À droite'),push:pair('↑ Push','↑ Pousser'),brake:pair('↓ Brake','↓ Freiner')}[key]
  if(key==='push'||key==='brake')put(pad,label)
  if(label)put(pad,label,'aria-label')
- pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);hold(e.pointerId,key)}
+ pad.onpointerdown=e=>{
+  e.preventDefault();pad.setPointerCapture(e.pointerId)
+  if(manual&&!manual.wing)guide.input(e.pointerType==='mouse'?0:1)
+  hold(e.pointerId,key)
+ }
  pad.onlostpointercapture=e=>held.delete(e.pointerId)
  pad.oncontextmenu=e=>e.preventDefault()
 }
@@ -2211,6 +2244,7 @@ function switchCamera(view){
 }
 function skiControls(){
  $('#skiControls').hidden=!flight.view
+ guide.visible(!!flight.view&&!flight.takeOver,manual)
  $('#centerLook').hidden=!povView()
  put($('#centerLook'),manual?pair('Recenter','Recentrer'):pair('Drag to look around · R to recenter','Glisser pour regarder · R pour recentrer'),'title')
  put($('#skiCamera'),flight.takeOver?pair('Flight camera','Caméra de vol'):'Ski camera','aria-label')
@@ -2234,7 +2268,7 @@ $('#freeToggle').onclick=()=>manual?leaveRun():startRide()
 function startRide(){
  const wing=!!flight.takeOver
  if(!wing&&!anchor)return
- manual={wing,playing,rate,view:flight.view,start:wing?progress:skiCheckpoint(anchor,height)}
+ manual={wing,playing,rate,view:flight.view,near:camera.near,start:wing?progress:skiCheckpoint(anchor,height)}
  if(wing)rememberView(filmKind===cloudFilm.kind?cloudRide:isGlide(filmKind)?glideSlug:rideSlug)
  else {
   manual.course=flight.course(progress)
@@ -2244,11 +2278,11 @@ function startRide(){
 }
 function retryRide(){
  held.clear();marks.reset()
- manual.tap=manual.cancelJump=false
+ manual.tap=manual.cancelJump=manual.grabSlide=manual.grabTap=false
  manual.controller=skiInput()
- if(!manual.wing)manual.bearing=skiBearing(manual.course)
+ if(!manual.wing){manual.bearing=skiBearing(manual.course);manual.chase=skiChase()}
  manual.advance=manual.wing?flight.takeOver(manual.start,resorts.skiSolid):
-  freeRun(manual.start,height,resorts.skiSolid,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
+  freeRun(manual.start,height,resorts.skiSolid.skier,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }
@@ -2256,7 +2290,7 @@ addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.body.clas
 function pauseRide(){
  if(manual.motion.ended)return retryRide()
  playing=!playing;lastStep=0
- manual.cancelJump=true;manual.tap=false
+ manual.cancelJump=true;manual.tap=manual.grabSlide=manual.grabTap=false
  held.clear();awake(playing);skiStep(0);draw()
 }
 function skiStep(dt){
@@ -2266,8 +2300,9 @@ function skiStep(dt){
   // The Gamepad API can be unavailable in an embedded viewer.
   let controllers
   try{controllers=navigator.getGamepads?.()}catch{}
-  manual.controller(keys,controllers||[])
+  if(manual.controller(keys,controllers||[]))guide.input(2)
   if(manual.tap){keys.jump=true;manual.tap=false}
+  if(manual.grabSlide||manual.grabTap){keys.push=true;manual.grabTap=false}
  }
  for(const pad of pads)pad.classList.toggle('active',!!keys[pad.dataset.drive])
  if(manual.cancelJump){keys.cancelJump=true;manual.cancelJump=false}
@@ -2285,22 +2320,25 @@ function skiStep(dt){
  if(!manual.wing)run.direction=manual.bearing(run.rider)
  deck.update(run,playing)
  if(manual.wing)return
- const {x,z}=run.rider,yaw=run.rider.course??run.rider.yaw
+ guide.update(run,keys,playing)
+ const {x,z,view:yaw,crash}=run.rider
+ // At full roll the bottom corner of the normal near plane can
+ // cut through the snow. Restore the lens on recovery or view change.
+ const near=crash?.hard&&povView() ? .18 : manual.near
+ if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
  state=run.state;roll=-run.rider.roll
  if(!povView()){
   // Follow the same free skier, lifting the camera over terrain and obstacles.
-  const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,back=7+pace*.18
-  let rise=3
-  for(const f of [.25,.5,.75,1]){
-   const u=x-Math.sin(yaw)*back*f,v=z-Math.cos(yaw)*back*f
-   rise=Math.max(rise,(Math.max(height(u,v)+1.1,resorts.solid(u,v,.6)+.6)-y)/f)
-  }
-  state=[x,y,z,Math.hypot(back,rise),-yaw,Math.atan2(rise,back)];roll=0
+  // Keep the chase camera moving as the skis come to an abrupt stop.
+  const follow=crash?T.MathUtils.lerp(crash.speed,pace,T.MathUtils.smoothstep(crash.time,0,.49)):pace
+  const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,back=7+follow*.18
+  state=manual.chase(x,y,z,yaw,back,dt,height,resorts.solid,resorts.skiSolid.skier.wall);roll=0
  }
  crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman})
 }
 function leaveRun(){
  if(manual.wing){flight.view=manual.view;rememberView(flight.title)}
+ else if(camera.near!==manual.near){camera.near=manual.near;camera.updateProjectionMatrix()}
  marks.reset()
  playing=manual.playing;rate=manual.rate;lastStep=0
  manual=null;held.clear();framed=null;centerLook();skiControls();place()

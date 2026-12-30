@@ -30,7 +30,7 @@ export function contactPatch(height,x,z,yaw,speed,previous,dt){
 // actively pivot the feet. At pace, snow shear limits the radial force.
 // Overload opens the arc and turns the skis across the track. That
 // angle of attack costs speed even if the player never taps the brake.
-export function snowForces(gear,patch,speed,edge,soft,brace,check,drift,dt){
+export function snowForces(gear,patch,speed,edge,soft,brace,check,drift,dt,catchEdge=0){
  const {support,scale,across}=patch,v=speed/scale
  const angle=abs(edge),firm=1-soft
  const grip=(1.34+.1*gear.roll*firm-(.22-.12*gear.float)*soft)
@@ -39,11 +39,14 @@ export function snowForces(gear,patch,speed,edge,soft,brace,check,drift,dt){
  const pivot=clamp((12-v)/8,0,1)
  const request=edge*((1-pivot)*v/radius+pivot*min(1.48,speed*1.1))*(1-.64*brace)
  // A traverse needs some of the edge force just to hold its line.
- const demand=request*v-across
+ // On an angled landing the edge pushes the centre of mass toward
+ // the skis while they slide back toward the direction of travel.
+ const demand=request*v-across+budget*sin(drift)*catchEdge*(1-brace)
  const lateral=clamp(demand,-budget,budget)
  const skid=clamp((demand-lateral)/(budget+abs(demand)), -.85,.85)
  const target=(skid*.46+edge*(.012+.063*soft+.1*pivot))*(1-brace)*min(1,speed/3)
- drift+=(target-drift)*(1-exp(-dt*(15-5*soft)))
+ const align=(15-5*soft)*(1-.77*catchEdge)
+ drift+=(target-drift)*(1-exp(-dt*align))
  const slip=drift+check*(1.12+.09*min(1,speed/12))
  const rate=(across+lateral)/max(1.2,v)
  const force=clamp(rate,-1.65,1.65)*(1-brace*(1-min(1,speed/3)))

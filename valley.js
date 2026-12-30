@@ -8,6 +8,7 @@ import {draw as drawSkis} from './skis.js'
 import * as T from 'three'
 import {chairLayout,prepareChairSnow} from './chairSpecs.js'
 import {stationModel} from './village.js'
+import {skiWalls} from './skiWalls.js'
 import {namedPistes,pisteView,descents,descend,terminals,fenced,skiTrack} from './pistes.js'
 import {buttonRider} from './buttons.js'
 import {equipment,liftPath} from './lifts.js'
@@ -128,7 +129,7 @@ export function obstacles(data,shells,paths){
   if(!roofs.has(k))roofs.set(k,[])
   roofs.get(k).push([x,top,z,w,d,1,0])
  }
- return (x,z,r)=>{
+ function above(x,z,r){
   let top=-Infinity
   const k=key(x,z)
   for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
@@ -137,6 +138,9 @@ export function obstacles(data,shells,paths){
     if(Math.abs((x-X)*c+(z-Z)*s)<w+r&&Math.abs((z-Z)*c-(x-X)*s)<d+r)top=Math.max(top,h)
    }
   }
+  return trees(x,z,r,top)
+ }
+ function trees(x,z,r,top=-Infinity){
   const u=x-data.x,v=z-data.z
   const right=Math.min(side-1,Math.floor((u+r)/16)),bottom=Math.min(side-1,Math.floor((v+r)/16))
   for(let a=Math.max(0,Math.floor((u-r)/16));a<=right;a++)for(let b=Math.max(0,Math.floor((v-r)/16));b<=bottom;b++){
@@ -149,6 +153,17 @@ export function obstacles(data,shells,paths){
   }
   return top
  }
+ above.trees=trees
+ return above
+}
+// Share the camera's tree index and all the same on-piste fixtures, but
+// replace its roof boxes with wall footprints for free skiing.
+export function skierObstacles(area,shells){
+ const h=(a,b)=>localHeight(area,a,b)
+ const walls=skiWalls(area.data,shells,area.scene.paths,h)
+ const check=fenced((x,z,r)=>Math.max(walls(x,z,r),area.above.trees(x,z,r)),area.scene.edges,h)
+ check.wall=walls.wall
+ return check
 }
 const inclinePosition=t=>.023+.954*(.5*t+.5*t*t*(3-2*t))
 // Bell-shaped average over the frames within r, held at both ends.
@@ -334,7 +349,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    s.mat.uniforms.skiGround.value.dispose();s.mat.uniforms.skiLight.value.dispose()
    s.mat.dispose()
   }
-  s.mat=s.scene=s.data=s.raw=s.above=s.fenced=s.pistes=s.descents=null;s.amount=0
+  s.mat=s.scene=s.data=s.raw=s.above=s.fenced=s.skier=s.pistes=s.descents=null;s.amount=0
  }
  function height(x,z,h){
   for(const s of sectors)if(s.amount>0){
@@ -712,5 +727,15 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   area.fenced??=fenced(area.above,area.scene.edges,(a,b)=>localHeight(area,a,b))
   return area.fenced(x,z,r,ignore)
  }
+ // Only manual skiing uses wall clearances. The lift and guided cameras
+ // and the wing still need the larger envelopes including projecting roofs.
+ let outside
+ function manual(x,z){
+  const area=sectors.find(s=>s.data&&inside(s,x,z)>4)
+  if(!area)return outside??=skiWalls(null,shells,[],snow)
+  return area.skier??=skierObstacles(area,shells)
+ }
+ skiSolid.skier=(x,z,r,ignore)=>manual(x,z)(x,z,r,ignore)
+ skiSolid.skier.wall=(x,z,r)=>manual(x,z).wall(x,z,r)
  return {get rails(){return sectors.flatMap(s=>s.scene?.edges.rails??[])},sectors,height,lane,solid,skiSolid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
 }
