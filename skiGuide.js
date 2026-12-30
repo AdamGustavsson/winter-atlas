@@ -6,7 +6,7 @@ const moves=[
  [pair('Turn','Tourner'), 'A D', '← →', pair('Left stick / D-pad','Stick gauche / croix')],
  [pair('Push off','Pousser'), 'W', pair('↑ Push','↑ Pousser'),pair('Right trigger','Gâchette droite')],
  [pair('Brake','Freiner'), 'S', pair('↓ Brake','↓ Freiner'),pair('Left trigger','Gâchette gauche')],
- [pair('Jump','Sauter'),'J',pair('Jump','Saut'),pair('Lower face button','Bouton du bas'),
+ [pair('Jump','Sauter'),'J',pair('Jump','Saut'),pair('Lower button · A / ×','Bouton du bas · A / ×'),
   pair('Hold for half a second, then release. Tap for a small hop.','Maintenez une demi-seconde, puis relâchez. Un appui bref donne un petit saut.')],
  [pair('Kick grab','Grab tendu'),'J + W',pair('Slide up','Glissez vers le haut'),pair('Jump + push','Saut + poussée'),
   [pair('Hold W as you release J. Let go of W to release the ski early.','Gardez W enfoncé en relâchant J. Relâchez W pour lâcher le ski plus tôt.'),
@@ -15,10 +15,10 @@ const moves=[
  [pair('Spin','Rotation'),pair('J + turn','J + virage'),pair('Jump + turn','Saut + virage'),pair('Jump + stick','Saut + stick'),
   pair('Turn as you release a full jump. In the air, steer with the spin to speed up or against it to slow down. Line up the skis for landing.',
    'Tournez au décollage d’un grand saut. En l’air, tournez à l’inverse pour ralentir et aligner les skis.')],
- [pair('Retry','Recommencer'),'R', '↻','↻'],
- [pair('Pause','Pause'),pair('Space','Espace'),'Ⅱ','Ⅱ'],
- [pair('Camera','Caméra'),'V',pair('View buttons','Boutons de vue'),pair('View buttons','Boutons de vue')],
- [pair('Back to route','Retour au parcours'),'Esc',pair('Back to route','Retour au parcours'),pair('Back to route','Retour au parcours')]
+ [pair('Retry','Recommencer'),'R', '↻',pair('Top button · Y / △','Bouton du haut · Y / △')],
+ [pair('Pause','Pause'),pair('Space','Espace'),'Ⅱ',pair('Start / Menu','Start / Menu')],
+ [pair('Camera','Caméra'),'V',pair('View buttons','Boutons de vue'),pair('Left button · X / □','Bouton gauche · X / □')],
+ [pair('Back to route','Retour au parcours'),'Esc',pair('Back to route','Retour au parcours'),pair('Right button · B / ○','Bouton droit · B / ○')]
 ]
 export function skiGuide(onOpen){
  const open=el('skiKeys'),dialog=el('skiGuide'),done=el('skiGuideDone'),devicesBar=el('skiDevices')
@@ -49,7 +49,9 @@ export function skiGuide(onOpen){
    if(text)row.append(put(document.createElement('dd'),Array.isArray(text)?text[index]:text))
    list.append(row)
   }
-  put(el('skiPractice'),index===0?
+  put(el('skiPractice'),index===2?
+   pair('Back / View opens this guide. Use the D-pad to scroll or change tabs. Press the lower button to close.',
+    'Back / View ouvre ce guide. Utilisez la croix pour défiler ou changer d’onglet. Appuyez en bas pour fermer.'):index===0?
    pair('Arrow keys work too. Press ? to return here. Tricks need speed, airtime and a clear landing. On glaciers, jump straight.',
     'Les flèches fonctionnent aussi. Appuyez sur ? pour revenir ici. Les figures exigent vitesse, temps de vol et réception dégagée. Sur glacier, sautez droit.'):
    pair('Tricks need speed, airtime and a clear landing. On glacier routes stick to straight jumps.',
@@ -62,6 +64,7 @@ export function skiGuide(onOpen){
   put(done,label)
   select(device)
   dialog.showModal()
+  dialog.scrollTop=0
  }
  open.onclick=show
  dialog.onclose=()=>{const fn=restore;restore=null;fn?.()}
@@ -72,13 +75,17 @@ export function skiGuide(onOpen){
  }
  const hints={
   start:[pair('Hold J, then release to jump','Maintenez J puis relâchez pour sauter'),pair('Hold Jump, then release','Maintenez Saut puis relâchez'),pair('Hold the lower button, then release','Maintenez le bouton du bas puis relâchez')],
+  pad:pair('View / Back for controls','View / Back pour les commandes'),
   grab:[pair('Hold W to grab · Turn to spin','Maintenez W pour le grab · Tournez pour pivoter'),pair('Slide up for a grab · Turn to spin','Glissez vers le haut pour un grab'),pair('Right trigger to grab · Stick to spin','Gâchette droite pour le grab · Stick pour tourner')],
   armed:pair('Grab ready · Release to jump','Grab prêt · Relâchez pour sauter'),
+  caught:pair('Caught an edge · Slow the spin sooner','Carre accrochée · Ralentissez plus tôt'),
+  over:pair('Over-rotated · Steer against the spin','Rotation excessive · Contre-braquez'),
+  short:pair('Short of the turn · Steer with the spin','Rotation incomplète · Prolongez le virage'),
   spin:pair('Steer against the spin to slow it','Tournez en sens inverse pour ralentir'),
   slow:pair('Build speed before jumping','Prenez de la vitesse avant de sauter'),
   blocked:pair('No clear landing · Try another line','Réception impossible · Changez de ligne'),
-  retry:[pair('R to retry · ? for controls','R pour réessayer · ? pour les commandes'),pair('Tap ↻ to try again','Touchez ↻ pour réessayer'),pair('Use ↻ to try again','Utilisez ↻ pour réessayer')],
-  fall:[pair('Getting up automatically · R to retry','Reprise automatique · R pour réessayer'),pair('Getting up automatically · ↻ to retry','Reprise automatique · ↻ pour réessayer'),pair('Getting up automatically · ↻ to retry','Reprise automatique · ↻ pour réessayer')],
+  retry:[pair('R to retry · ? for controls','R pour réessayer · ? pour les commandes'),pair('Tap ↻ to try again','Touchez ↻ pour réessayer'),pair('Y / △ to retry · View for controls','Y / △ pour réessayer · View pour les commandes')],
+  fall:[pair('Getting up automatically · R to retry','Reprise automatique · R pour réessayer'),pair('Getting up automatically · ↻ to retry','Reprise automatique · ↻ pour réessayer'),pair('Getting up automatically · Y / △ to retry','Reprise automatique · Y / △ pour réessayer')],
   push:[pair('Hold W to push off','Maintenez W pour repartir'),pair('Hold Push to start','Maintenez Pousser pour repartir'),pair('Right trigger to push off','Gâchette droite pour repartir')]
  }
  function update(run,keys,playing){
@@ -86,10 +93,12 @@ export function skiGuide(onOpen){
   if(!r)return
   const level=Math.round(100*r.load)
   if(level!==charge){charge=level;jump.style.setProperty('--charge',level+'%')}
-  const cue=!playing?'':r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(r.air.trick==='360'?'spin':''):
+  const cue=!playing?'':r.crash?.caught&&r.crash.time<r.crash.rise?'caught':
+   r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(r.air.trick==='360'?'spin':''):
+   r.air?.after>=0&&Math.abs(r.air.error)>.42?(r.air.error>0?'over':'short'):
    r.jumpBlocked?'blocked':keys.jump&&r.speed<4?'slow':
    keys.jump&&r.load>0?(keys.push?'armed':'grab'):run.stopped?'retry':
-   run.elapsed>8?'':r.speed<1?'push':r.air?'':'start'
+   run.elapsed>8?'':r.speed<1?'push':r.air?'':device===2&&run.elapsed<3?'pad':'start'
   const id=cue+device
   if(id===indicator)return
   indicator=id;tip.hidden=!cue
@@ -104,6 +113,19 @@ export function skiGuide(onOpen){
    if(!manual||manual.wing){tip.hidden=true;indicator=null}
   },
   dismiss(){restore=null;dialog.close()},
+  command(action){
+   if(action==='help'&&!dialog.open){show();return true}
+   if(!dialog.open)return false
+   if(['help','back','pause','accept'].includes(action))dialog.close()
+   else if(action==='next'||action==='prev'){
+    const i=buttons.findIndex(b=>b.getAttribute('aria-pressed')==='true')
+    select((i+(action==='next'?1:2))%3)
+    dialog.scrollTop=0
+   }else if(action==='up'||action==='down'){
+    dialog.scrollBy(0,dialog.clientHeight*(action==='up'?-.65:.65))
+   }
+   return true
+  },
   shortcut(e){
    if(e.key==='?'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!open.hidden&&!open.closest('[hidden]')){
     e.preventDefault()

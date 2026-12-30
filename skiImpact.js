@@ -68,27 +68,57 @@ export function resolveHit({nx,nz},speed,yaw,scale,side){
  const lateral=nx*Z-nz*X,sign=abs(lateral)>.035?Math.sign(lateral):side
  const hard=normal>=6.8,severity=min(1,normal/16)
  const tangent=speed*abs(lateral),course=yaw+sign*atan2(into,abs(lateral))
- const crash={hard,sign,severity,speed,normalX:nx,normalZ:nz,time:0}
+ const crash={hard,sign,severity,speed,normalX:nx,normalZ:nz,time:0,duration:.6}
  if(!hard){
   const pace=max(0,tangent-.31*normal)
   return {speed:pace,yaw:pace>.2?course+sign*.025:yaw,crash:normal>1.3?crash:null}
  }
- // Friction dissipates the slide along the wall. A small recoil lets
- // the skier fall clear of the obstacle even on a square hit.
- const along=min(tangent*.65,10),recoil=min(2.6,.15*normal)
+ // The normal impulse sets how long the rider needs to brace. More
+ // momentum along the wall takes extra time to gather the feet. Keep
+ // a small neutral range around a typical square hit at 44 km/h.
+ const load=min(1,max(0,(normal-12.5)/6))-min(1,max(0,(12-normal)/5.2))
+ const scrape=min(1,tangent/14)
+ crash.scrape=scrape
+ crash.rise=1.16+.195*load+.085*scrape
+ crash.duration=crash.rise+1.09+.165*load
+ // A shallow hit retains more tangential speed. Recoil carries the
+ // bindings away from the face before the boots swing into the slide.
+ const along=min(10,max(tangent*.65,tangent-.31*normal)),recoil=min(2.6,.15*normal)
  const vx=along*sin(course)+nx*recoil,vz=along*cos(course)+nz*recoil
- return {speed:hypot(vx,vz),yaw,crash,slide:{vx,vz,yaw,turn:course-yaw+sign*.2}}
+ const pace=hypot(vx,vz)
+ // Solve the constant part of snow drag so even the longest skid
+ // spends its momentum before the skier pushes upright.
+ const friction=max(.94,2.5*pace/Math.expm1(2.5*(crash.rise-.08)))
+ const turnTime=.78+.12*scrape+.06*min(0,load)
+ return {speed:pace,yaw,crash,slide:{vx,vz,yaw,turn:course-yaw+sign*.2,turnTime,friction}}
+}
+
+// A loaded edge can catch on a crosswise touchdown. Require both a
+// broadside ski and substantial lateral speed, so a modest error still
+// leaves room to skid it out. Keep sliding along the incoming line.
+export function landingFall(yaw,speed,jump,slip){
+ if(!jump.rate||abs(slip)<Math.PI/3||jump.impact<4.5)return null
+ const across=jump.speed*abs(sin(slip))
+ if(across<14)return null
+ const severity=min(1,(across+2*jump.impact)/34),sign=-Math.sign(slip)
+ const rise=1.1+.36*severity,duration=rise+1.07
+ const crash={hard:true,caught:true,sign,speed,time:0,severity,rise,duration,scrape:1}
+ const pace=min(18,jump.speed*.82)
+ const friction=2.5*pace/Math.expm1(2.5*(rise-.08))
+ return {speed:pace,crash,slide:{vx:pace*sin(yaw),vz:pace*cos(yaw),friction,
+  yaw:yaw+slip,lookFrom:yaw,view:yaw,turn:-sign*.19,turnTime:.71}}
 }
 
 export function slideStep(slide,t,dt){
  const pace=hypot(slide.vx,slide.vz)
- const decay=pace&&t<1.12?max(0,exp(-2.5*dt)-.94*dt/pace):0
+ const drag=exp(-2.5*dt)
+ const decay=pace?max(0,drag-(1-drag)*slide.friction/(2.5*pace)):0
  const dx=slide.vx*dt*(1+decay)*.5,dz=slide.vz*dt*(1+decay)*.5
  slide.vx*=decay;slide.vz*=decay
  // Turn the boots while there is still momentum to carry them.
  // Peak yaw speed early, then settle to rest as the hip plants.
- const q=min(1,t/.78),turned=q*q*(6-8*q+3*q*q)
- const look=min(1,t/1.16)
+ const q=min(1,t/slide.turnTime),turned=q*q*(6-8*q+3*q*q)
+ const look=min(1,t/1.16),from=slide.lookFrom??slide.yaw
  return {dx,dz,speed:pace*decay,yaw:slide.yaw+slide.turn*turned,
-  view:slide.yaw+slide.turn*look*look*(3-2*look)}
+  view:from+(slide.yaw-from+slide.turn)*look*look*(3-2*look)}
 }

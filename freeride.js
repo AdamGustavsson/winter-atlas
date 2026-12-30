@@ -1,6 +1,6 @@
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
-import {resolveHit,skiHit,slideStep} from './skiImpact.js'
+import {landingFall,resolveHit,skiHit,slideStep} from './skiImpact.js'
 import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
 import {airPose,airSpeed,cliffValue,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
@@ -118,7 +118,8 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    remaining-=dt;elapsed+=dt
    if(crash){
     crash.time+=dt
-    if(crash.time>=(crash.hard?2.25:.6)){
+    if(crash.time>=crash.duration){
+     if(crash.hard)dt=crash.time-crash.duration
      crash=slide=null
     }else if(crash.hard){
      const next=slideStep(slide,crash.time,dt)
@@ -160,6 +161,18 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     // Carry any residual spin angle into real ski slip. The edges
     // dissipate part of the sideways kinetic energy as they bite.
     drift=slip=spinSlip(jump)
+    jump.error=slip*jump.sign
+    const caught=landingFall(yaw,speed,jump,slip)
+    if(caught){
+     crash=caught.crash;slide=caught.slide;speed=caught.speed
+     yaw=slide.yaw;pressure=1+1.4*crash.severity
+     drift=slip=0;target=null;search=elapsed+crash.duration+.3
+     // Continue the first compression into the slide at the exact
+     // snow intersection even if touchdown fell between two frames.
+     const spare=elapsed-takeoff-jump.duration
+     elapsed-=spare;remaining+=spare
+     continue
+    }
     // Bound the instantaneous edge impulse by the normal landing
     // impulse. A broadside landing spends the balance shearing snow.
     const loss=speed*(1-Math.sqrt(1-.8*sin(slip)**2))
@@ -332,7 +345,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   const stance=.24*tuck*(1-max(air?.ready||0,min(1,load+pop)))+.16*skid+(air?.compression||0)+.26*bank*bank*settle+.215*load-.061*pop+.044*(air?.extend||0)
   const y=bed+max(.48,1.64-stance*balance-(fall?.drop||0))
   return {elapsed,stopped:speed===0&&!!brake&&!crash,state:[ex+25*sin(gaze)*cos(dip),y-25*sin(dip),ez+25*cos(gaze)*cos(dip),25,-gaze,dip],
-   rider:{x,z,yaw:yaw+facing,course:yaw,view,air,stroke,pivot,edge,slip:facing,pressure,load,pop,gaze,dip,speed:pace,
+   rider:{x,z,yaw:yaw+facing,course:yaw,view,air,stroke,pivot,edge,slip:crash?.caught?yaw-view:facing,pressure,load,pop,gaze,dip,speed:pace,
     wall:wall||null,crash:crash&&{...crash},jumpBlocked:blockedUntil>elapsed,lean:lean*settle*balance,tuck:tuck*balance,skid,
     own:true,roll:bank*.29*settle*balance+(fall?.roll||0),tour:null,deck:null}}
  }

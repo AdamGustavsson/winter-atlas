@@ -188,7 +188,7 @@ export function airPose(j,t){
  const angle=j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
   airborne&&(j.trick==='360'||j.trick==='backflip')?rotation(t,j.duration,.1,j.rate):0
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
- const pose={airborne,after,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ const pose={airborne,after,error:j.error,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&j.trick==='360'?angle*j.sign-pivot+(j.trim||0):0,
   flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}

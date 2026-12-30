@@ -16,7 +16,7 @@ import {railFilms,railFlight,railway} from './railway.js'
 import {railHeight,railSheet,railLayers} from './montenversTrack.js'
 import {townCamera} from './townCamera.js'
 import {routeNames} from './routeFacts.js'
-import {skiInput} from './skiInput.js'
+import {skiButtons,skiInput,standardPad} from './skiInput.js'
 import {skiGuide} from './skiGuide.js'
 import {skiChase} from './skiChase.js'
 import {freeRun,skiCheckpoint,skiBearing} from './freeride.js'
@@ -2265,12 +2265,45 @@ put($('#centerLook span'),pair('Recenter','Recentrer'))
 put($('#centerLook'),pair('Recenter','Recentrer'),'aria-label')
 $('#centerLook').onclick=centerLook
 $('#freeToggle').onclick=()=>manual?leaveRun():startRide()
+function controllers(){
+ // Embedded viewers may block access to the Gamepad API.
+ try{return navigator.getGamepads?.()||[]}catch{return []}
+}
+// A paused skier has no animation loop. Read only the controller buttons
+// while paused, so Menu can resume a run without waking the renderer.
+function watchSkiPad(ride){
+ const read=skiButtons()
+ let frame=0
+ function poll(){
+  frame=0
+  if(manual!==ride)return
+  const pad=standardPad(controllers())
+  const action=read(pad)
+  if(!pad)return
+  frame=requestAnimationFrame(poll)
+  if(!action||!document.hasFocus()||$('#about').open)return
+  guide.input(2)
+  if(guide.command(action))return
+  if(action==='pause')pauseRide()
+  if(action==='retry')retryRide()
+  if(action==='camera')switchCamera(povView()?'follow':'ski')
+  if(action==='back')leaveRun()
+ }
+ function connected(){if(!frame)poll()}
+ addEventListener('gamepadconnected',connected)
+ ride.dropPad=()=>{
+  removeEventListener('gamepadconnected',connected)
+  if(frame)cancelAnimationFrame(frame)
+ }
+ poll()
+}
 function startRide(){
  const wing=!!flight.takeOver
  if(!wing&&!anchor)return
  manual={wing,playing,rate,view:flight.view,near:camera.near,start:wing?progress:skiCheckpoint(anchor,height)}
  if(wing)rememberView(filmKind===cloudFilm.kind?cloudRide:isGlide(filmKind)?glideSlug:rideSlug)
  else {
+  watchSkiPad(manual)
   manual.course=flight.course(progress)
   manual.start.gear=skis[flight.skis]
  }
@@ -2297,10 +2330,7 @@ function skiStep(dt){
  const keys={}
  for(const key of held.values())keys[key]=true
  if(!manual.wing&&playing&&dt>0){
-  // The Gamepad API can be unavailable in an embedded viewer.
-  let controllers
-  try{controllers=navigator.getGamepads?.()}catch{}
-  if(manual.controller(keys,controllers||[]))guide.input(2)
+  if(manual.controller(keys,controllers()))guide.input(2)
   if(manual.tap){keys.jump=true;manual.tap=false}
   if(manual.grabSlide||manual.grabTap){keys.push=true;manual.grabTap=false}
  }
@@ -2337,6 +2367,7 @@ function skiStep(dt){
  crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman})
 }
 function leaveRun(){
+ manual.dropPad?.()
  if(manual.wing){flight.view=manual.view;rememberView(flight.title)}
  else if(camera.near!==manual.near){camera.near=manual.near;camera.updateProjectionMatrix()}
  marks.reset()

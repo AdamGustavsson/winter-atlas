@@ -4,10 +4,7 @@
 export function skiInput(){
  let lastJump=false
  return (keys,pads)=>{
-  let pad
-  for(const candidate of pads){
-   if(candidate?.connected&&candidate.mapping==='standard'){pad=candidate;break}
-  }
+  const pad=standardPad(pads)
   if(!pad){
    if(lastJump)keys.cancelJump=true
    lastJump=false
@@ -26,5 +23,24 @@ export function skiInput(){
   lastJump=!!buttons[0]?.pressed
   if(lastJump)keys.jump=true
   return !!(steer||brake>.05||lastJump||buttons[7]?.value>.18||buttons[14]?.pressed||buttons[15]?.pressed)
+ }
+}
+
+
+export function standardPad(pads){
+ for(const pad of pads)if(pad?.connected&&pad.mapping==='standard')return pad
+}
+
+// These buttons have a single action on press. Keep their history
+// across retries and pauses, and ignore buttons held on connection.
+const commands=[[8,'help'],[9,'pause'],[1,'back'],[3,'retry'],[2,'camera'],[0,'accept'],[14,'prev'],[15,'next'],[12,'up'],[13,'down']]
+export function skiButtons(){
+ let last=null,previous=0
+ return pad=>{
+  let mask=0
+  if(pad)for(const [i] of commands)if(pad.buttons[i]?.pressed)mask|=1<<i
+  const fresh=last===pad?.index?mask&~previous:0
+  last=pad?.index;previous=mask
+  if(fresh)for(const [i,action] of commands)if(fresh&(1<<i))return action
  }
 }

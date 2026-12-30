@@ -27,18 +27,23 @@ function pulse(t,start,peak,finish){
 
 // Shared by the articulated body and the skier's eye. Absolute timing
 // also makes scrubbed and low frame rate collisions reproducible.
-export function fallMotion({time:t,sign,hard,severity}){
+export function fallMotion({time:t,sign,hard,severity,scrape=0,rise=1.16,duration=2.25}){
  const ease=(a,b)=>{
   const u=Math.max(0,Math.min(1,(t-a)/(b-a)))
   return u*u*(3-2*u)
  }
+ // A fast diagonal deflection carries the hip sideways. The low hand
+ // meets the snow earlier, taking some of the bounce out of the fall.
+ const seat=.555+.11*(.77-severity)-.028*scrape
+ const catchAt=seat-.045-.035*scrape
+ const push=duration-rise
  const hit=(.55+.45*severity)*pulse(t,0,.103,hard?.39:.34)
- const weight=hard?ease(0,.165)*(1-ease(1.65,2.25)):pulse(t,0,.16,.6)
- const down=hard?ease(.119,.555)*(1-ease(1.15,1.76)):0
- const plant=hard?ease(.23,.51)*(1-ease(1.29,1.84)):0
- const brace=hard?pulse(t,1.13,1.64,2.24):pulse(t,.09,.26,.56)
- const bounce=hard?severity*pulse(t,.525,.63,.79):0
- const skid=hard?ease(.46,1.19)*(1-ease(1.24,1.76)):0
+ const weight=hard?ease(0,.165)*(1-ease(rise+.45*push,duration)):pulse(t,0,.16,.6)
+ const down=hard?ease(.119,seat)*(1-ease(rise-.01,rise+.55*push)):0
+ const plant=hard?ease(.23-.04*scrape,catchAt)*(1-ease(rise+.12*push,rise+.625*push)):0
+ const brace=hard?pulse(t,rise-.03,rise+.44*push,duration-.01):pulse(t,.09,.26,.56)
+ const bounce=hard?severity*(1-.38*scrape)*pulse(t,seat-.03,seat+.075,seat+.235):0
+ const skid=hard?ease(seat-.095,rise+.03)*(1-ease(rise+.08,rise+.55*push)):0
  return {
   sign,hit,weight,down,plant,brace,bounce,skid,
   drop:.24*weight+.08*hit+.88*down+.35*brace-.066*bounce,

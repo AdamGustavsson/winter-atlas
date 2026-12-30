@@ -43,7 +43,7 @@ export function rideControls(pause,retry){
   deck.hidden=!!r.touchdown
   el('course').hidden=!!r.touchdown
   const air=r.rider?.air,hit=r.rider?.crash
-  const ski=hit?(!hit.hard?'glance':hit.time<1.16?'fall':'recover'):air?.onRail?'rail':air?.airborne?(air.kick?'grab':'air'):
+  const ski=hit?(!hit.hard?'glance':hit.time<hit.rise?'fall':'recover'):air?.onRail?'rail':air?.airborne?(air.kick?'grab':'air'):
    r.rider?.pop>0&&r.rider?.load>0?'extend':r.rider?.load>.97?'ready':'ski'
   const label=r.ended||(!playing?'pause':r.touchdown?'landing':r.stopped?'stopped':r.rider?ski:r.gap<.01?'ski':Math.ceil(r.gap))
   if(label===last)return

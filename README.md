@@ -123,8 +123,15 @@ Open [Kandahar in follow view](http://127.0.0.1:8000/#houches-follow-201273542),
 | Push off with both poles | W or ↑ | Right trigger |
 | Scrub speed and hold the skis across the slope | S or ↓ | Left trigger |
 | Crouch and jump | Hold J and release | Hold and release the lower face button |
+| Control guide | ? | Back / View, then D-pad to scroll or switch tabs |
+| Retry | R | Top button (Y / △) |
+| Pause and resume | Space | Start / Menu |
+| Switch view | V | Left button (X / □) |
+| Back to route | Escape | Right button (B / ○) |
 
 On a touchscreen, hold **Jump**, slide up and lift your thumb to grab while leaving the other thumb free to steer. You can also hold the matching buttons. For a kick grab, hold Jump for half a second and keep Push pressed as you release Jump. Add a turn at takeoff for a 360. Try a short tap to hop instead. The legs take about 120 ms to extend after release. The game checks the arc, clearance and landing. A blocked arc, a low speed or braking cancels the jump. Tricks need sufficient height and time, and glacier routes limit them. Without a manual jump the skier can still find nearby rollers and rails.
+
+If the skis land across the direction of travel, they skid and lose speed. A heavily loaded edge can catch on a fast sideways landing. Steer against a spin in the air to slow it before contact.
 
 A grazing impact sheds speed along the wall. A hard hit sends the skier down onto the snow. Wait about two seconds to get up automatically, or press **R** or tap **↻** to retry immediately. Free skiing tests the skis and torso against the walls of buildings, including rotated lodges. Follow cameras keep extra space around the roofs.
 

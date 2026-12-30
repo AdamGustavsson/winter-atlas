@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {freeRun} from '../freeride.js'
-import {resolveHit,skiHit} from '../skiImpact.js'
+import {resolveHit,skiHit,slideStep} from '../skiImpact.js'
+import {fallMotion} from '../skiBalance.js'
 import {wallContact} from '../skiWalls.js'
 import {airPose,spinSlip} from '../airs.js'
 import {popFlight} from '../skiPop.js'
@@ -36,11 +37,63 @@ for(const sign of [-1,1]){
  assert.equal(tap.speed,0)
 }
 
+// Same normal impulse, different tangential momentum. The near hand
+// catches earlier and softens the hip contact on the oblique slide.
+function drop(normal,along=0){
+ const {crash,slide}=resolveHit(near(0,5,.1),Math.hypot(normal,along),Math.atan2(along,normal),1,1)
+ const at=time=>fallMotion({...crash,time})
+ let distance=0,stopped=0,peak=0,plant=0,seat=0,last=Infinity
+ for(let i=1;i<=360;i++){
+  const t=i/120,m=at(t),s=slideStep(slide,t,1/120)
+  assert(s.speed<=last&&s.dz<=0,'slide reversed toward the wall')
+  last=s.speed
+  distance+=s.dx
+  if(!s.speed&&!stopped)stopped=t
+  if(m.down===1&&!seat)seat=t
+  if(m.plant===1&&!plant)plant=t
+  peak=Math.max(peak,m.bounce)
+ }
+ assert(stopped&&stopped<crash.rise&&plant<seat&&seat<crash.rise)
+ for(const key of ['weight','down','plant','brace','bounce','skid','drop','roll','lateral','back']){
+  assert.equal(Math.abs(at(crash.duration)[key]),0)
+  assert(Math.abs(at(crash.duration-1/60)[key])<.005)
+ }
+ return {...crash,peak,distance,stopped,plant,seat}
+}
+const mild=drop(7.5),square=drop(12.27),heavy=drop(19),left=drop(12.27,12),right=drop(12.27,-12)
+check(square.rise,1.16,1e-6)
+check(square.duration,2.25,1e-6)
+assert(mild.duration<2&&heavy.duration>2.5)
+assert(mild.seat>square.seat&&heavy.seat<square.seat&&mild.peak<square.peak&&square.peak<heavy.peak)
+assert(left.plant<square.plant&&left.peak<square.peak&&left.stopped>square.stopped)
+assert(left.distance>2&&left.sign===-right.sign)
+check(left.distance,-right.distance,1e-6)
+
+// A fast diagonal impact must leave the lens clear as the skis turn
+// away. Check the real state on both sides through the return to play.
+for(const sign of [-1,1])for(const speed of [8,19,25]){
+ const yaw=sign*(speed===8?.28:.95)
+ const sim=freeRun({x:0,z:0,speed,yaw},flat,solid)
+ let hit=false,prev
+ for(let i=0;i<240;i++){
+  const {rider:r,state:[,y,z,d,a,e]}=sim(1/60,{})
+  if(!hit&&!r.crash)continue
+  hit=true
+  const height=y+d*Math.sin(e)-flat(),gap=5-z+d*Math.cos(a)*Math.cos(e)
+  assert(height>.47&&gap>.38,'lens intersected snow or wall')
+  if(prev)assert(Math.hypot(height-prev.height,gap-prev.gap)<.2,'lens jumped during recovery')
+  if(!r.crash)break
+  assert(r.crash.hard)
+  prev={height,gap}
+ }
+ assert(hit)
+}
+
 const initial={x:0,z:0,speed:19,yaw:0}
 for(const hz of [15,24,30,48,60,90,120,144]){
  const sim=freeRun(initial,flat,solid)
- let r,first,minEye=Infinity,maxTilt=0,recovered=false
- for(let i=0;i<hz*3;i++){
+ let r,first,start,minEye=Infinity,maxTilt=0,recovered=false
+ for(let i=0;i<hz*3.4;i++){
   const result=sim(1/hz,{jump:i/hz<1.6,push:true})
   r=result.rider
   assert(result.state.every(Number.isFinite))
@@ -49,6 +102,7 @@ for(const hz of [15,24,30,48,60,90,120,144]){
    assert(r.crash.hard&&r.crash.speed>17&&r.crash.normalZ<-.999)
    if(!first){
     first=r
+    start=result.elapsed-r.crash.time
     assert.deepEqual(sim(0,{}).rider,r,'pausing changes the slide')
    }
    assert.equal(r.load,0)
@@ -60,7 +114,7 @@ for(const hz of [15,24,30,48,60,90,120,144]){
   }else if(first&&!recovered){
    recovered=true
    assert(Math.cos(r.course)<-.1,'stand facing back into wall')
-   check(result.elapsed,2.47,.085)
+   check(result.elapsed,start+first.crash.duration,1/hz+.001)
   }
  }
  assert(first&&recovered&&r.speed>1&&r.z<3.9)
@@ -100,5 +154,41 @@ for(const j of [firm,loose,longer]){
  const a=airPose(j,j.duration-.1),b=airPose(j,j.duration-.001)
  assert(b.spin>a.spin,'skis freeze before touchdown')
  check(b.spin,2*Math.PI+spinSlip(j),.00002)
+}
+// Two lines from the same pop. Holding the rotation catches a loaded
+// edge, steering back in time yields a clean runout. Both take the
+// identical airborne path regardless of input frequency.
+for(const hz of [24,30,48,60,90,120,144])for(const direction of [-1,1]){
+ const snow=(x,z)=>2000-.12*Math.max(0,z-17)
+ const trial=correct=>{
+  const run=freeRun({...initial,speed:22},snow)
+  const flight=[]
+  let caught,time,previous,recovered
+  for(let i=0;i<5*hz;i++){
+   const t=i/hz
+   const turn=t<.46||t>1.8?0:t<.82||!correct?direction:-direction
+   const result=run(1/hz,{jump:t<.5,left:turn>0,right:turn<0,push:t>4})
+   const r=result.rider
+   assert(result.state.every(Number.isFinite))
+   if(r.air?.airborne)flight.push([r.x,r.air.y,r.z])
+   if(r.crash){
+    assert(r.crash.caught&&r.crash.hard&&!correct)
+    if(!caught){
+     assert.deepEqual(run(0,{}).rider,r)
+     caught=r;time=result.elapsed-r.crash.time
+    }
+    assert(r.speed<=previous.speed+.001,'fall accelerated')
+   }else if(caught&&!recovered){
+    recovered=true
+    check(result.elapsed-time,caught.crash.duration,1/hz+.001)
+   }
+   previous=r
+  }
+  assert(flight.length>hz)
+  if(correct)assert(previous.speed>12)
+  else assert(recovered&&previous.speed>.4)
+  return flight
+ }
+ assert.deepEqual(trial(false),trial(true))
 }
 console.log('Wall sweeps, glancing contacts, hard falls, recovery and takeoff spin passed at 15–144 Hz')

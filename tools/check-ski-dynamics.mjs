@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {freeRun} from '../freeride.js'
-import {skiInput} from '../skiInput.js'
+import {skiButtons,skiInput,standardPad} from '../skiInput.js'
 import {flexSki} from '../skiFlex.js'
 import {skis} from '../skis.js'
 
@@ -146,6 +146,22 @@ controller(lost,[])
 assert(lost.cancelJump)
 assert.deepEqual(poll(1,0,false,{left:true}),{left:true})
 assert(poll(.53,.44,false).right>0&&poll(.53,.44,false).right<.5)
+
+// Menu commands are edge-triggered and cannot repeat after reconnect
+// or a retry while the player is still holding the button.
+const read=skiButtons(),pad={index:1,connected:true,mapping:'standard',buttons:[]}
+assert.equal(standardPad([null,{...pad,mapping:''},pad]),pad)
+for(const [button,name] of [[8,'help'],[9,'pause'],[1,'back'],[3,'retry'],[2,'camera'],[0,'accept'],[14,'prev'],[15,'next'],[12,'up'],[13,'down']]){
+ pad.buttons[button]={pressed:true}
+ assert.equal(read(pad),undefined)
+ pad.buttons[button].pressed=false
+ assert.equal(read(pad),undefined)
+ pad.buttons[button].pressed=true
+ assert.equal(read(pad),name)
+ assert.equal(read(pad),undefined)
+ assert.equal(read(null),undefined)
+ pad.buttons=[]
+}
 
 // Bow the shovel on a local bump. Release the edge in mid-air. The
 // tail, other ski and binding stay independent and the oscillation dies.
