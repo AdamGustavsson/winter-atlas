@@ -107,11 +107,16 @@ void main(){
  vec3 ray=turn*vec3((uv0*2.-1.)*lens,-1.);
  float limit=length(ray)*span.x*span.y/(span.y*(1.-raw)+span.x*raw);
  vec3 d=normalize(ray);
- // Intersect a finite slab, clipping the last sample to the real terrain.
- float inv=1./(abs(d.y)<.00001?.00001:d.y);
- vec2 hit=(vec2(1720.,1888.)-origin.y)*inv;
- float start=max(0.,min(hit.x,hit.y)),end=min(14500.,min(limit,max(hit.x,hit.y)));
- if(end<=start||d.y>=0.)return;
+ // Inside the cloud, upward and horizontal rays also pass through mist.
+ // Clip to the actual exit face or terrain, whichever is closer.
+ const vec2 slab=vec2(1720.,1888.);
+ float start=0.,end=min(14500.,limit);
+ if(abs(d.y)>1.e-7){
+  vec2 hit=(slab-origin.y)/d.y;
+  start=max(0.,min(hit.x,hit.y));
+  end=min(end,max(hit.x,hit.y));
+ }else if(origin.y<=slab.x||origin.y>=slab.y)return;
+ if(end<=start)return;
  // Integrate continuously through the bank. Use longer steps in the
  // distance and widen the soft edge by the ray's footprint. Near a billow
  // the step falls to a few metres. This also resolves multiple crossings.
@@ -141,7 +146,8 @@ void main(){
   float detail=max(0.,log2(max(.01,t*.011)));
   vec3 fine=textureLod(field,(q+p.y*vec2(.51,-.39)+time*.58)/124.,detail).rgb;
   float gap=a.w+10.*(fine.r-.5)-p.y;
-  float rho=smoothstep(-5.-edge,8.+edge,gap);
+  // Fade the last wisps before the volume ends, including grazing views.
+  float rho=smoothstep(-5.-edge,8.+edge,gap)*(1.-smoothstep(slab.y-10.,slab.y,p.y));
   float mass=trans*(1.-exp(-.142*rho*stride));
   vec2 xy=vec2(p.x+9000.,p.z+.32*p.x+11500.)/16000.;
   float obstacle=1550.+510.*textureLod(ridge,xy,0.).r;
@@ -172,9 +178,10 @@ void main(){
  // subpixel relief at grazing angles.
  float distant=smoothstep(510.,2800.,range);
  colour=mix(colour,(1.-trans)*vec3(.812,.644,.6),1.-exp(-range*.00029-.7*distant));
- // Keep a clear opening around a descending free pilot for landing.
- float clear=smoothstep(1730.,1866.,origin.y);
- gl_FragColor=vec4(mix(base,colour+base*trans,clear),1.);
+ // Ease out the whole bank as the pilot descends through it. Keep the
+ // terrain visible during the crossing, without a screen-space mask.
+ float veil=smoothstep(1770.,slab.y,origin.y);
+ gl_FragColor=vec4(mix(base,colour+base*trans,veil*veil),1.);
 }`
 
 export function inversion(compact,height){
@@ -195,7 +202,7 @@ export function inversion(compact,height){
  const flat=new T.Camera(),size=new T.Vector2(),oldColour=new T.Color()
  let target
  function render(renderer,scene,camera,actors,at,time){
-  if(camera.position.y<=1730){renderer.render(scene,camera);return}
+  if(camera.position.y<=1770){renderer.render(scene,camera);return}
   renderer.getDrawingBufferSize(size)
   target??=new T.WebGLRenderTarget(size.x,size.y,{depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)})
   target.setSize(size.x,size.y)
