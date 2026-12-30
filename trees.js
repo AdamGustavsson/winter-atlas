@@ -103,6 +103,7 @@ uniform sampler2D sunMap;
  varying vec3 light;
  varying float sunlight;
  uniform vec3 eye;
+ uniform float forestTime;
  varying float distanceToEye;
 #endif
 varying vec3 at;
@@ -153,6 +154,15 @@ void main(){
  }
  p.xz=rot*p.xz;
  p.xz+=vec2(.042*(r-.5),.03*(fract(r*41.)-.5))*p.y;
+ #ifndef BAKE
+ // The trunk bends from its anchored base. A gust moves up the valley
+ // across neighbouring crowns, with short, lighter boughs responding first.
+ float exposure=smoothstep(.04,.97,p.y)*(1.-smoothstep(80.,160.,distanceToEye));
+ float gust=sin(forestTime*1.41-dot(stem.xz,vec2(.126,-.048)));
+ float tip=sin(forestTime*(2.5+r)+5.*lod.x+2.7*p.y);
+ float shift=exposure*exposure*(.0057*gust+.0024*tip)*(1.12-.45*load);
+ p.xz+=vec2(1.,-.39)*shift;
+ #endif
  tint=vec4(clamp(p.y+.07,.05,1.),r,0.,bare?-load:load);
  #endif
  #ifdef BAKE
@@ -179,6 +189,9 @@ void main(){
 const fragment=localLight+`
 uniform sampler2D branch;
 uniform vec3 mode;
+#ifdef NEEDLE_COVERAGE
+uniform bool softEdges;
+#endif
 varying vec3 at;
 varying vec2 st;
 varying vec4 tint;
@@ -189,6 +202,7 @@ varying vec4 tint;
  varying float distanceToEye;
 #endif
 void main(){
+ float coverage=1.;
  #ifdef BAKE
  float d=405.;
  #else
@@ -205,7 +219,13 @@ void main(){
  vec4 lo=texture2D(branch,tint.xy,-.62);
  vec4 hi=texture2D(branch,tint.xy+vec2(0.,1./6.),-.62);
  vec4 crown=mix(lo,hi,smoothstep(.0,1.,tint.z));
- if(crown.a<mix(.32,.44,tint.w))discard;
+ float threshold=mix(.32,.44,tint.w);
+ #ifdef NEEDLE_COVERAGE
+ coverage=smoothstep(threshold-.13,threshold+.13,crown.a);
+ if(coverage<(softEdges?.01:.5))discard;
+ #else
+ if(crown.a<threshold)discard;
+ #endif
  color=crown.rgb/crown.a;
  // Match the contrast of subpixel needles in the branch mesh. At a
  // distance the atlas filters the snow before the alpha test.
@@ -221,21 +241,31 @@ void main(){
    color=mix(color,vec3(.78,.85,.96),.54*smoothstep(.72,1.,bark)*lightSide);
  }else{
    vec4 tex=texture2D(branch,st);
+   #ifdef NEEDLE_COVERAGE
+   coverage=smoothstep(.16,.48,tex.a);
+   if(coverage<(softEdges?.01:.5))discard;
+   #else
    if(tex.a<.32)discard;
+   #endif
    bool bare=tint.w<0.;
    if(bare && tex.b<mix(.5,.285,smoothstep(35.,340.,d)))discard;
-   float snow=smoothstep(.28,.92,tex.g+.56*tint.w+.18*tint.x-.32);
+   // Snow gathers in the crook and on the spine, with a much thinner
+   // layer on unsupported needle tips. Reuse the same mask in the bake.
+   float spine=1.-smoothstep(.03,.46,abs(st.x-.5));
+   float cushion=spine*(1.-smoothstep(.65,.94,st.y));
+   float snow=smoothstep(.26,.88,tex.g+.65*tint.w+.17*tint.x-.48+.21*cushion);
    float tips=smoothstep(.21,.88,st.y);
    snow*=1.-.31*smoothstep(.88,1.,tint.x);
    snow*=.72+.28*tips;
-   vec3 fir=vec3(.067,.129,.125)+vec3(.067,.091,.07)*tint.y;
+   vec3 fir=vec3(.086,.162,.148)+vec3(.088,.09,.062)*tint.y;
    if(bare){fir=vec3(.29,.215,.165)+.11*tint.y;snow=.21*tex.g;}
-   color=mix(fir,vec3(.995,1.,1.),snow)*(.48+.62*tex.r)*(.84+.29*tips);
+   vec3 mantle=mix(vec3(.69,.78,.91),vec3(.995,1.,1.),.52*cushion+.48*tex.r);
+   color=mix(fir,mantle,snow)*(.64+.46*tex.r)*(.87+.22*tips);
  }
  color*=mix(.48,1.04,sqrt(tint.x));
  #endif
  #ifdef BAKE
- gl_FragColor=vec4(color,1.);
+ gl_FragColor=vec4(color,coverage);
  #else
  if(shadowView){gl_FragColor=encodeDepth();return;}
  // Tree shadows need sun. MEAN is the average inside the shadow map, so a crown
@@ -244,7 +274,7 @@ void main(){
  float shadow=occlusion(at+vec3(0.,.33,0.),MEAN);
  color*=(1.+.32*(shadow-MEAN)*sunlight)*light;
  color=mix(color,mix(vec3(.66,.8,.93),vec3(.55,.48,.59),mode.z),min(.32,d*.000076));
- gl_FragColor=vec4(color,1.);
+ gl_FragColor=vec4(color,coverage);
  #endif
 }`
 
@@ -282,6 +312,21 @@ export function forestLevel(d,scale,reach=1){
  return 2+T.MathUtils.smoothstep(d,1160,1740)
 }
 
+// Cells span 160 m. On a forest run an entire cell can be behind the
+// rider except for a single corner. A close spruce costs 1,652 triangles.
+// Check the near meshes and their crossfading crowns together. The
+// billboard half diagonal is .834 times tree height, centred at .46.
+// Leave space for the below-ground trunk and all 16 distorted silhouettes.
+export function treeInView(planes,x,y,z,height){
+ const h=Math.abs(height),r=h+.1
+ y+=.46*h
+ for(let i=0;i<planes.length;i++){
+  const {normal:n,constant}=planes[i]
+  if(n.x*x+n.y*y+n.z*z+constant < -r)return false
+ }
+ return true
+}
+
 export function plant(renderer,scene,camera,uniforms,height,buf,extra){
  const raw=new Uint16Array(buf),cells=[]
  let last,cell
@@ -304,6 +349,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
   c.box=new T.Box3(new T.Vector3(c.x-91,c.lo-10,c.z-91),new T.Vector3(c.x+91,c.hi+10,c.z+91))
  }
  const bough=evergreen(),crown=bakeCrowns(renderer,bough)
+ const coverage=!!renderer.getContext?.().getContextAttributes()?.antialias
  // Project the baked branch silhouette along the sun for every nearby
  // tree, independent of the visible LOD or the camera-facing billboard.
  const levels=[2100,14000,115000,24000].map((cap,slot)=>{
@@ -312,7 +358,18 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
   const attr=new T.InstancedInterleavedBuffer(new Float32Array(cap*6),6).setUsage(T.DynamicDrawUsage)
   geometry.setAttribute('stem',new T.InterleavedBufferAttribute(attr,4,0))
   geometry.setAttribute('lod',new T.InterleavedBufferAttribute(attr,2,4))
-  const mat=new T.ShaderMaterial({defines:slot===3?{DETAIL:i,SUN_CROWN:1}:{DETAIL:i},side:T.DoubleSide,uniforms:{...extra,mode:uniforms.mode,sunMap:uniforms.sunMap,branch:{value:i===2?crown:bough}},vertexShader:vertex,fragmentShader:fragment})
+  const defines={DETAIL:i}
+  if(slot===3)defines.SUN_CROWN=1
+  else if(coverage)defines.NEEDLE_COVERAGE=1
+  const softEdges={value:!!defines.NEEDLE_COVERAGE}
+  const mat=new T.ShaderMaterial({defines,side:T.DoubleSide,alphaToCoverage:softEdges.value,
+    uniforms:{...extra,mode:uniforms.mode,sunMap:uniforms.sunMap,forestTime:uniforms.windClock,softEdges,branch:{value:i===2?crown:bough}},vertexShader:vertex,fragmentShader:fragment})
+  // The inversion compositing pass uses a single-sample depth texture
+  // even when the canvas uses MSAA. Restore the original cutoff there.
+  if(softEdges.value)mat.onBeforeRender=renderer=>{
+   const target=renderer.getRenderTarget()
+   softEdges.value=!target||target.samples>1
+  }
   const m=new T.Mesh(geometry,mat);m.frustumCulled=false
   if(slot===3)m.layers.set(1)
   scene.add(m)
@@ -346,6 +403,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
     if(d2<320**2)insert(3,a,i,2)
     if(!seen)continue
     const fade=forestLevel(Math.sqrt(d2),a[i+5],reach)
+    if(fade<2&&!treeInView(frustum.planes,a[i],a[i+1],a[i+2],a[i+3]))continue
     if(fade<1)insert(0,a,i,fade)
     if(fade>0&&fade<2)insert(1,a,i,fade)
     if(fade>1&&fade<3)insert(2,a,i,fade)
@@ -373,6 +431,7 @@ export function plant(renderer,scene,camera,uniforms,height,buf,extra){
      if(!seen)continue
      const scale=T.MathUtils.clamp(.79+.011*h+((hash>>>16)/65536-.5)*.39,.68,1.3)
      const fade=forestLevel(Math.sqrt(d2),scale,reach)
+     if(fade<2&&!treeInView(frustum.planes,X,stem[1],Z,h))continue
      if(fade<1)insert(0,stem,0,fade)
      if(fade>0&&fade<2)insert(1,stem,0,fade)
      if(fade>1&&fade<3)insert(2,stem,0,fade)

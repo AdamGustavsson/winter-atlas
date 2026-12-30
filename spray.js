@@ -200,7 +200,7 @@ export function snowSpray(scene,u,grooming=()=>1){
   previous=null;debt=0;random=generator(173);clock.value=0
   mist.update(Infinity);ice.update(Infinity)
  }
- function update(dt,root,stance,F,L,fall,cross,lean,brake,impact,contact){
+ function update(dt,root,stance,F,L,fall,cross,lean,brake,impact,contact,transfer=0){
   const last=previous
   // The grooming grid is two metres across. Blend each edge over the
   // last metre of travel, but sample the landing surface immediately.
@@ -237,7 +237,7 @@ export function snowSpray(scene,u,grooming=()=>1){
    // Don't interpolate from a tucked or spinning ski on the first
    // frame of a landing. All new snow must come off the ground.
    const a=stance[k],b=last.stance[k],f=last.contact?t/dt:0
-   const d=skid||landing?random()*1.55-.76:-.77+(.85+.69*loose[k])*random()**2
+   const d=skid||landing?random()*1.55-.76:clamp(-.77+(.85+.69*loose[k])*random()**2+.23*transfer,-.78,.84)
    const x=root.x-dx*f+lerp(a.foot.x+d*a.along.x,b.foot.x+d*b.along.x,f)+.046*k*L.x
    const z=root.z-dz*f+lerp(a.foot.z+d*a.along.z,b.foot.z+d*b.along.z,f)+.046*k*L.z
    const y=lerp(root.y+a.foot.y+d*a.along.y,last.root.y+b.foot.y+d*b.along.y,f)+.025
@@ -246,10 +246,12 @@ export function snowSpray(scene,u,grooming=()=>1){
    const powder=loose[k]*pace
    const force=skid?stop:landing?impact:carve
    const pulse=1+.14*Math.sin(23*time+3*d)+.09*Math.sin(49*time)
-   const jet=(.38+.62*random())*pulse
+   const jet=(.38+.62*random())*pulse*(1-.14*transfer)
    const spread=(skid?3.7:landing?6.4:1+5.9*carve)*jet*(1+.21*powder)+1.45*powder*jet
    const lift=(.48+force*(skid?4.65:landing?4.7:3.72)+powder*(1.55-.68*force))*(.26+.84*random())*jet
-   const carry=skid?1.34+.42*random():landing?.54+.35*random():.15+.36*random()
+   // A check pushes a low bow wave along the path of travel. Snow does
+   // not overtake the skier at almost double the skier's own speed.
+   const carry=skid?.59+.58*random():landing?.54+.35*random():.15+.36*random()
    const vx=dx/dt*carry+spread*(skid?acrossX*side:L.x*k)
    const vz=dz/dt*carry+spread*(skid?acrossZ*side:L.z*k)
    const vy=lift-vx*gx-vz*gz

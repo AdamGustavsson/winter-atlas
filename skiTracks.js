@@ -358,12 +358,19 @@ float skiRelief(vec2 p,float dist,float groom,vec2 da,vec2 db,vec3 bed,inout vec
  float torn=.56*lump+.29*chunks+.18*crumbs;
  float churn=smoothstep(.012,.31,wash*(1.+torn));
  float ridge=roll*clamp(.89+1.9*torn,0.,1.6)*(1.-smoothstep(.48,.93,wash));
+ // A loaded slide scrapes the grooming flat across the ski length.
+ // Preserve twin steel lines in a shallow carve. Only strong displacement
+ // breaks the ribs into a scuffed bed with an irregular downhill berm.
+ float scuff=smoothstep(.43,.92,wash+.11*torn);
+ comb*=1.-.94*firm*scuff;
+ edge*=1.-.89*scuff;
+ rim*=1.-.89*scuff;
  float score=1.-.94*churn;
  vec2 relief=inward*(loose*wall*score+firm*(.052*edge-.022*rim));
- relief+=loose*(cut/max(.18,length(cut))*(.26-.16*churn)-pile/max(.35,length(pile))*(.32+.37*torn));
+ relief+=(loose+.22*firm)*(cut/max(.18,length(cut))*(.26-.16*churn)-pile/max(.35,length(pile))*(.32+.37*torn));
  n=normalize(mix(n,bed,loose*max(.57*trough,.48*churn))+vec3(relief.x,0.,relief.y));
  float powder=((.133+.046*broken)*trough+.019*edge-.08*heave)*score;
  powder+=churn*(.061+.040*wash+.084*broken+.046*lump)-.117*ridge;
- return loose*powder+firm*(.078*edge-.017*rim);
+ return loose*powder+firm*(.078*edge-.017*rim+(.042+.042*broken)*scuff-.036*ridge);
 }
 `

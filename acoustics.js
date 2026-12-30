@@ -1,3 +1,5 @@
+import {skiContact} from './skiAudio.js'
+import {trailGrooming} from './mottets.js'
 import {nearestArve} from './arve.js'
 import {cueLead,frameLength} from './buttons.js'
 import {passage,leadTime} from './sheaves.js'
@@ -86,6 +88,40 @@ export function iceReturn(eye,height){
  return wall
 }
 
+// A rise between the source and listener attenuates the bright mechanical
+// detail first. Only trace the winning sources, never every wheel or skier.
+export function shelterSound(eye,voice,height){
+ if(!voice.source||voice.gain<.01)return
+ const {x,y,z}=voice.source,dx=x-eye.x,dz=z-eye.z
+ if(dx*dx+dz*dz<14*14)return
+ let rise=0
+ for(const t of [.22,.5,.78]){
+  const ground=height(eye.x+dx*t,eye.z+dz*t)
+  if(Number.isFinite(ground))rise=Math.max(rise,ground-eye.y-(y-eye.y)*t)
+ }
+ const blocked=smooth(.3,4,rise)
+ voice.gain*=1-.58*blocked
+ voice.cutoff+=(Math.min(voice.cutoff,1150)-voice.cutoff)*blocked
+}
+
+// Only called on contact impulses. Estimate a single short return from
+// the nearest steep bank, kept separate from the long glacier crack.
+export function skiReturn(eye,rx,rz,height){
+ let best=0,result
+ for(let i=0;i<8;i++){
+  const angle=i*Math.PI/4
+  for(const d of [14,29,53]){
+   const x=eye.x+d*Math.cos(angle),z=eye.z+d*Math.sin(angle)
+   const gain=.36*smooth(.25,.91,(height(x,z)-eye.y)/d)/(1+d/40)
+   if(gain>best){
+    best=gain
+    result={gain,delay:2*d/338,pan:pan(eye,rx,rz,x,z),cutoff:3700/(1+d/22)}
+   }
+  }
+ }
+ return result
+}
+
 // Test a broad upwind arc and the nearer slope to give the lee side
 // of a ridge a softer, darker wind. Gusts come from the audio, not FPS.
 function exposure(eye,height){
@@ -120,6 +156,7 @@ function mechanisms(eye,rx,rz,sectors,high,rate){
   if(strength<=out.gain)return
   out.gain=strength;out.pan=pan(eye,rx,rz,x,z);out.speed=speed
   out.cutoff=16000/(1+(d/58)**2);out.id=id;out.distance=d
+  out.source={x,y,z}
  }
  function chairs(l,j,amount,time){
   const [x,y,z]=l.pts[j]
@@ -223,6 +260,7 @@ function skiers(eye,rx,rz,people,sectors){
     out.gain=level;out.pan=pan(eye,rx,rz,x,z)
     out.speed=rate*(1+.055*lean)
     out.cutoff=(9800+4600*lean)/(1+(d/25)**2)
+    out.source={x,y:y+1,z}
    }
   }
  }
@@ -234,7 +272,7 @@ function skiers(eye,rx,rz,people,sectors){
  return {edge,step}
 }
 
-export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],people,flight=false,still=false,rider,rate=1,rail=[],night=0}){
+export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],people,flight=false,still=false,rider,rate=1,rail=[],night=0,grooming}){
  const {x,y,z}=eye,clear=Math.max(0,y-ground)
  const near=fade(410,clear),alpine=smooth(1300,3570,y)
  const perches=[]
@@ -259,11 +297,12 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
    speed:(train.valley?1.32:1)*(.55+.45*pace)*(1+.09*(rate-1))}
  }
  const {edge,step}=still?{edge:{gain:0},step:{gain:0}}:skiers(eye,rx,rz,people,sectors)
+ for(const voice of [motor,roller,haul,bullwheel,edge,step])shelterSound(eye,voice,height)
  // Leave the sound of the latch clear of skis passing the base.
  // Keep the first-person skier's own edges at full level.
  edge.gain*=1-.62*smooth(.06,.3,bullwheel.gain)
  const brake={gain:0},contacts={gain:0}
- let rush=0
+ let rush=0,underfoot={gain:0}
  if(rider){
   // The rider is separate from instanced traffic. Use speed along the
   // ski track, independent of orbit velocity, frame time and replay rate.
@@ -286,14 +325,27 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
    const pulse=.35+.65*Math.abs(Math.cos(rider.tour.phase||0)),gain=(own?.62:.5)*rider.tour.go*pulse
    if(gain>step.gain){step.gain=gain;step.pan=direction;step.speed=.86;step.cutoff=8200}
   }
+  if(!walking){
+   const firm=grooming?Math.max(trailGrooming(x,z),grooming(x,z)):1
+   underfoot=skiContact(rider,direction,firm)
+   underfoot.reflect=()=>skiReturn(eye,rx,rz,height)
+  }
   const moving=walking||rider.air?.airborne?0:smooth(.15,4,speed),pace=smooth(2,26,speed)
   rush=(own?1:.85)*smooth(0,28,speed)
   const carve=(own?1:.75)*moving*(.39+.22*pace+.27*turn+.27*(rider.air?.sink||0))*(1-.77*slide)
   if(carve>edge.gain){
-   edge.gain=carve;edge.pan=direction;edge.speed=.83+.27*pace+.07*turn
-   edge.cutoff=5400+5600*pace+4100*turn
+   edge.gain=Math.min(1,carve)*(.72+.28*underfoot.firm);edge.pan=direction;edge.speed=.72+.27*pace+.07*turn+.11*underfoot.firm
+   edge.cutoff=(5400+5600*pace+4100*turn)*(.32+.68*underfoot.firm)
   }
-  brake.pan=direction;brake.gain=(own?.84:.68)*smooth(.015,.39,slide)
+  // The moving tails throw the spray across the skier's path. Use the
+  // actual slip angle, including a skid begun while still in a turn.
+  if(underfoot.ground&&slide>0){
+   const slip=rider.course==null?0:Math.sin(rider.yaw-rider.course)
+   brake.pan=own?.47*slip:direction
+   brake.gain=(own?.84:.68)*smooth(.015,.39,slide)*(.73+.27*underfoot.firm)
+   brake.speed=.84+.16*pace+.07*underfoot.firm+.045*Math.sin(x*.31+z*.58)
+   brake.cutoff=2400+pace*2600+underfoot.firm*(5300+2300*Math.abs(slip))
+  }
  }
  const airflow=(.27+.38*alpine+.06*(flight?1:0))*open*(1-.63*trees)*(1-.55*smooth(620,3200,clear))
  // Leave room for the ridge wind while making speed audible in sheltered runs.
@@ -303,7 +355,7 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
  const finch={gain:perches.length?.23*trees*fade(95,clear)*(1-night)*(1-.75*rush):0,perches,
   locate:p=>({pan:bearingTo(p),gain:fade(93,Math.hypot(x-p.x,z-p.z))})}
  return {
-  arve,finch,contacts,
+  arve,finch,contacts,underfoot,
   wind:{gain:windGain,cutoff:1800+10000*open*(1-.72*trees)+3600*rush,speed:.9+.14*alpine+.26*rush},
   spruce:{gain:.45*trees},valley:{gain:.43*valley*(1-.65*arve.gain),pan:bearing*.35,cutoff:2900},
   bell:{gain:.35*valley,pan:bearing},ice:{gain:.62*ice,pan:icePan*.74,reflect:()=>iceReturn(eye,height),bearingTo},

@@ -1,3 +1,4 @@
+import {ridgePass,wave,valleyOffset} from './ridgeLift.js'
 import {wingAir} from './soaring.js'
 import {MathUtils} from 'three'
 import {route,field,arrival,landingPosition,run,S,L} from './flightPath.js'
@@ -24,10 +25,10 @@ function bearing(at,yaw){
  return yaw-atan2(goal.x-at.x,goal.z-at.z)
 }
 
-export function glideRide(t,h,solid=()=>-Infinity){
+export function glideRide(t,h,solid=()=>-Infinity,evening=false){
  // The cabin, inflation and walk-off have no flying wing to steer.
  if(t<16||t>=arrival)t=20
- const start=route(t,h),{at}=start
+ const start=evening?ridgePass(t-64):route(t,h),{at}=start
  let {yaw,bank,seat}=start
  let gap=at.y-h(at.x,at.z),speed=t>=142?7.55:9.6,sink=t>=142?1.17:1.04
  let elapsed=0,carry=0,distance=0,ended='',flare=0,dive=0
@@ -71,7 +72,9 @@ export function glideRide(t,h,solid=()=>-Infinity){
   // Lean into a coordinated turn. Flaring exchanges forward speed
   // for a brief reduction in descent, then settles back into a glide.
   const wind=airAt(at,yaw)
-  bank=follow(bank,(.59*turn+wind.roll)*S(gap,0,3),3.7)
+  // wingAir keeps its return value as filter state for the next step.
+  const air=evening?wave(at,yaw):null
+  bank=follow(bank,(.59*turn+wind.roll+(air?.roll??0))*S(gap,0,3),3.7)
   flare=follow(flare,brake,4.6)
   dive=follow(dive,push,2.7)
   const trim=L(7.9,9.6,S(gap,12,40))
@@ -85,7 +88,7 @@ export function glideRide(t,h,solid=()=>-Infinity){
   const energy=(speed*speed-before*before)/(2*9.81*dt)
   const descent=drag*load**1.5+energy*(energy>0?.77:.52)
   sink=follow(sink,clamp(descent,-1.15,7.8),4.5)
-  const climb=wind.vertical-sink
+  const climb=wind.vertical+(air?.lift??0)-sink
   vario=follow(vario,climb,1.8)
   const dx=(speed*sin(yaw)+wind.x)*dt,dz=(speed*cos(yaw)+wind.z)*dt
   const step=hypot(dx,dz),x=at.x+dx,z=at.z+dz,y=at.y+climb*dt
@@ -109,6 +112,6 @@ export function glideRide(t,h,solid=()=>-Infinity){
   }
   return {free:true,at:at.clone(),yaw,bank,seat,speed,sink,vario,gap,elapsed,distance,ended,
    air:S(gap,0,1),d:touchdown?run(landingTime)*touchdown.scale:distance,flare,dive,time:t+elapsed,touchdown,landingTime,
-   direction:bearing(at,yaw)}
+   direction:bearing(evening?at.clone().sub(valleyOffset):at,yaw)}
  }
 }

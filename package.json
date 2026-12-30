@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "esbuild main.js --bundle --minify --outfile=dist/app.js",
-    "test": "node --test tools/check-pageviews.mjs && node tools/check-heights.mjs && node tools/check-tours.mjs && node tools/check-passon.mjs && node tools/check-airs.mjs && node tools/check-spray.mjs && node tools/check-tracks.mjs && node tools/check-rescue.mjs && node tools/check-avalanche.mjs && node tools/check-soaring.mjs && node tools/check-chevre.mjs && node tools/check-paraglide.mjs"
+    "test": "node --test tools/check-pageviews.mjs && node tools/check-heights.mjs && node tools/check-tours.mjs && node tools/check-passon.mjs && node tools/check-airs.mjs && node tools/check-spray.mjs && node tools/check-tracks.mjs && node tools/check-rescue.mjs && node tools/check-avalanche.mjs && node tools/check-soaring.mjs && node tools/check-chevre.mjs && node tools/check-paraglide.mjs && node tools/check-freeride.mjs && node tools/check-inversion.mjs && node tools/check-sail-audio.mjs && node tools/check-ski-audio.mjs && node tools/check-tree-culling.mjs && node tools/check-terrain-bounds.mjs"
   },
   "dependencies": {
     "esbuild": "0.28.2",

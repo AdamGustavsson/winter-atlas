@@ -37,13 +37,37 @@ float driftSun(vec2 p,vec2 w,vec2 toSun,float rise,float jitter,float dist){
  // Steps shorter than a pixel are skipped, so distant snow needs fewer of them.
  w.y*=1.-smoothstep(35.,80.,dist);
  float footprint=dist*.0017,t=max(.12,footprint)*(1.+.4*jitter);
+ // Height samples are normalised [0,1] and both weights nonnegative.
+ // Once the ray is above the maximum crest it cannot re-enter a drift.
+ // The first test often rejects a whole march over machine-packed snow.
+ float span=w.x+w.y;
+ if(rise*t>=2.*span)return 1.;
  float h=driftHeight(p,w),dark=0.;
+ float limit=min(5.5,(span-h)/max(rise,.00001));
  for(int i=0;i<8;i++){
+  if(t>limit)break;
   dark=max(dark,(driftHeight(p+toSun*t,w)-h-rise*t)/(.02+.085*t));
   t*=1.55;
-  if(dark>=1.||t>5.5)break;
+  if(dark>=1.)break;
  }
  return 1.-smoothstep(0.,1.,dark);
+}
+// Weathered traces on groomed runs. Measured from the run edge with the
+// turn phase tied to elevation, these fade where the run branches. Only
+// the snow surface changes, leaving fresh skier tracks on top of them.
+vec2 oldTurns(float track,float elevation,vec2 p,vec2 dr,vec2 dh,float grit){
+ vec2 phase=elevation*vec2(.39,.65)+vec2(dot(p,vec2(.071,.032)),dot(p,vec2(-.04,.061)));
+ vec2 bend=vec2(3.35,1.77)*sin(phase);
+ vec2 paths=vec2(12.7,8.75);
+ vec2 across=mod(track+bend+vec2(2.4,6.1),paths)-.5*paths;
+ vec2 edge=abs(across)-vec2(.18,.139)+.023*grit;
+ vec2 gradient=cos(phase)*vec2(1.31,1.15);
+ vec2 px=vec2(length(dr+gradient.x*dh),length(dr+gradient.y*dh));
+ vec2 width=vec2(.071,.052)+.5*px;
+ vec2 alpha=(1.-smoothstep(vec2(.03),vec2(.16),px))*vec2(.79,.66);
+ vec2 cut=(1.-smoothstep(.2*width,1.5*width,abs(edge)))*alpha;
+ vec2 rim=(1.-smoothstep(.08*width,1.5*width,abs(edge-.106)))*alpha;
+ return vec2(dot(cut,vec2(-.122))+.072*dot(rim,vec2(1.)),dot(sign(across)*sign(edge),.13*cut-.06*rim));
 }
 uvec3 scramble(uvec3 v){
  v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;

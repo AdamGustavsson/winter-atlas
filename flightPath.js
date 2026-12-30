@@ -4,6 +4,8 @@ import {v} from './rescueModel.js'
 import {MathUtils} from 'three'
 const {sin,cos,PI,max,min}=Math
 export const S=MathUtils.smoothstep,L=MathUtils.lerp
+// Shared by the visible cells and the two acoustic wingtip samples.
+export const sailFlutter=(clock,u)=>.055*sin(3.1*clock+u*5)+.033*sin(u*13-4.3*clock)
 export const flightFilm={
  kind:'paraglide',title:'Flight over Chamonix',sub:'Paragliding · Planpraz to Bois du Bouchet',duration:180,
  stages:[[0,'The red cabin'],[6,'A lungful of air'],[12,'One, two, three'],[20,'The valley opens'],

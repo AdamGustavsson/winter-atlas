@@ -1,3 +1,5 @@
+import {ridgePass} from './ridgeLift.js'
+import {cloudFilm,inversion,inversionCamera} from './inversion.js'
 import {glideRide} from './glideRide.js'
 import {choughs} from './flightChoughs.js'
 import * as T from 'three'
@@ -144,27 +146,39 @@ function windsock(scene,x,z,h,angle){
   })
  }
 }
-export function paraglideScene(height,lift,snow=height,compact=false){
+export function paraglideScene(height,lift,snow=height,compact=false,evening=false){
  // Cache the local wind-sculpted snow for the cloth, boot marks and shadows.
  const effects=snowEffects(snow,compact)
  const h=effects.height
  const scene=new T.Scene(),root=group(scene),body=group(root)
  const birds=choughs(scene,h)
- const flyer=pilot(body),wing=canopy(root,flyer)
+ const flyer=pilot(body),wing=canopy(root,flyer,evening)
  const flags=[windsock(scene,-1700.6,-4675.7,h,PI),windsock(scene,266,-4061,h,.13)]
  const fill=new T.HemisphereLight(0xfffaff,0xb6cbeb,2.38),sun=new T.DirectionalLight(0xffefda,2.34)
  sun.position.set(1,.74,.34)
  scene.add(fill,sun,sun.target,effects.group)
  effects.light(sun)
- let lens
- const film={...flightFilm,birds:birds.positions,epoch,frameRescue:frame,render,valleyTime,view:'follow',
-  takeOver:(t,solid)=>glideRide(t,h,solid)}
+ const layer=evening?inversion(compact,height):null,offset=evening?64:0
+ if(evening){
+  fill.color.set(0xd0d5ff);fill.groundColor.set(0xffc7ac);fill.intensity=1.84
+  sun.color.set(0xffae71);sun.intensity=3.1
+ }
+ let lens,clock
+ const film={...(evening?cloudFilm:flightFilm),offset,pilot:root.position,evening,birds:birds.positions,epoch,frameRescue:frame,render,valleyTime,view:'follow',
+  takeOver:(t,solid)=>glideRide(t+offset,h,solid,evening)}
+ if(layer){
+  film.clouds=(renderer,world,camera,still)=>layer.render(renderer,world,camera,scene,root.position,still?0:clock)
+  film.release=layer.release
+ }
  function frame(t,camera,live){
-  const r=live??route(t,h)
+  t+=offset
+  const r=live??(evening?ridgePass(t-offset):route(t,h))
   const own=film.view==='ski'
   if(live)t=r.time
+  clock=t-offset
   effects.update(t,r,sun)
-  birds.update(t,r)
+  if(evening)sun.position.copy(r.at).add(v(-20,5.1,6.4))
+  birds.update(t,r,evening)
   root.position.copy(r.at);root.rotation.y=r.yaw
   body.rotation.y=turnBack(poseTime(t,r))
   flyer.pose(t,r,h,own);wing.update(t,r,h)
@@ -179,9 +193,9 @@ export function paraglideScene(height,lift,snow=height,compact=false){
    film.roll=-.47*r.bank
    const followWing=r.touchdown?S(r.landingTime,170.5,172)-S(r.landingTime,172,174.6):0
    const lookUp=r.touchdown?S(r.landingTime,176.2,177.4):0
-   return [...r.at.toArray(),1,-r.yaw-body.rotation.y,.24+.35*(r.dive??0)-.36*followWing-.44*lookUp]
+   return [...r.at.toArray(),1,-r.yaw-body.rotation.y,(evening?.32:.24)+.35*(r.dive??0)-.36*followWing-.44*lookUp]
   }
-  const {eye,target,fov,roll}=live?chase(r,camera.aspect):cameraMove(t,r,h,lift,camera.aspect)
+  const {eye,target,fov,roll}=live?chase(r,camera.aspect):evening?inversionCamera(clock,r,camera.aspect):cameraMove(t,r,h,lift,camera.aspect)
   camera.position.copy(eye)
   // Once the cables clear the lens, recover depth precision at Planpraz
   // so the thin fabric and its shadow stay distinct from the distant snow.

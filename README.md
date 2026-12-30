@@ -22,6 +22,12 @@ Choose **Freeride** to take over mid-flight or [start above Planpraz](http://127
 
 Freeride uses a synthetic clear winter afternoon. The moving air depends on slope exposure, altitude and time. A warm core leans downwind and cools as it rises, with sinking air around its edges. The second readout is smoothed vertical speed in m/s. Climb tones follow the sound toggle. A scripted film keeps its original path. This simulation uses assumed weather and illustrative wing performance, with no live weather or flight guidance.
 
+### Sea of clouds
+
+In **Fly**, choose **Watch** beside [Sea of clouds](http://127.0.0.1:8000/#sea-of-clouds) for a 41-second turn above the valley at sunset. Press **M** for sound and **H** for an unobstructed view. The camera moves past the point opposite the sun, where coloured rings form in the mist. The wing and harness cast a separate moving shadow.
+
+Choose **Freeride** during the film or [take control at 24 seconds](http://127.0.0.1:8000/#sea-of-clouds-freeride). Look for three circling choughs. They follow the same rising air that lifts the wing. Listen for the climb tone and watch vertical speed as you turn back through the lift. The cloud bank fades on descent to keep the ground visible. The weather, optics and flight model are illustrative.
+
 ### Mobile browsers
 
 The Instagram in-app browser gets a small still of the Chamonix valley, a button to copy the complete URL with an Instagram source label and a selectable address if clipboard access fails. Only the Instagram user-agent token selects this page. Opening the link in a regular browser loads the original view, including its query and fragment. Keep the 3D script out of static script and preload tags to prevent speculative downloads.

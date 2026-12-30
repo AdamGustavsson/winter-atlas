@@ -1,3 +1,4 @@
+import {circle} from './ridgeLift.js'
 import * as T from 'three'
 import {v,group,oval,mesh,rod,weld} from './rescueModel.js'
 import {route,S} from './flightPath.js'
@@ -43,14 +44,14 @@ function chough(scene,i){
  const wings=[wing(bird,-1),wing(bird,1)]
  weld(tail);weld(bird)
  const direction=v()
- return {bird,pose(t,next){
+ return {bird,pose(t,next,soaring=false){
   const cycle=t*1.95+i*2.39
   const power=S(cos(cycle),.18,.92)
   const beat=2*PI*(3.74+.12*i)*t+2*i
   for(const move of wings)move(beat,power)
   direction.subVectors(next,bird.position)
   bird.rotation.set(-Math.atan2(direction.y,Math.hypot(direction.x,direction.z)),Math.atan2(direction.x,direction.z),
-    (.63+.14*sin(cycle*.61))*S(t,47,51)*(1-S(t,59,63)),'YXZ')
+    soaring?-.39+.09*sin(cycle*.58):(.63+.14*sin(cycle*.61))*S(t,47,51)*(1-S(t,59,63)),'YXZ')
   tail.rotation.x=.08*sin(cycle)+.1*power*sin(beat-.6)
  }}
 }
@@ -71,7 +72,17 @@ export function choughs(scene,h){
  const flock=group(scene)
  const birds=[0,1,2].map(i=>chough(flock,i)),next=v()
  const positions=birds.map(({bird})=>bird.position)
- function update(t,r){
+ function update(t,r,evening=false){
+  if(evening){
+   const clock=t-64
+   birds.forEach(({bird,pose},i)=>{
+    circle(bird.position,clock,i)
+    circle(next,clock+.01,i)
+    pose(clock,next,true)
+   })
+   flock.visible=positions[0].distanceToSquared(r.at)<500*500
+   return
+  }
   flock.visible=t>=44&&t<64
   if(!flock.visible)return
   const ahead=r.free?r:route(Math.min(t+.01,63.99999),h)

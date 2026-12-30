@@ -1,9 +1,10 @@
 import {climbTone} from './soaring.js'
-import {flightMix,choughMix,callCrossed} from './flightAudio.js'
+import {flightMix,choughMix,callCrossed,sailNoise,sailMix} from './flightAudio.js'
 import {avalancheMix,avalancheEffects} from './avalancheAudio.js'
 import {rescueFoley} from './rescueFoley.js'
 import {doorCloses,rescueCue,rescueMix} from './rescueAudio.js'
 import {trafficMix,trafficPlayer} from './trafficAudio.js'
+import {skiFoley} from './skiAudio.js'
 import {landscape} from './acoustics.js'
 import {buttonSample} from './buttons.js'
 import {wheelTrain} from './sheaves.js'
@@ -143,8 +144,8 @@ function mixer(ctx,warn,diagnostics){
   }
  }
  function asset(name){
-  if(name==='rack'&&!buffers.has(name)){
-   const hz=ctx.sampleRate,samples=rackNoise(hz)
+  if((name==='rack'||name==='sail')&&!buffers.has(name)){
+   const hz=name==='rack'?ctx.sampleRate:24000,samples=name==='rack'?rackNoise(hz):sailNoise(hz)
    const buffer=ctx.createBuffer(1,samples.length,hz)
    buffer.copyToChannel(samples,0)
    buffers.set(name,Promise.resolve({buffer,region:joinLoop(buffer,.85)}))
@@ -193,7 +194,7 @@ function mixer(ctx,warn,diagnostics){
   if(node){
    if(target.gain>.002){
     clearTimeout(node.retire);node.retire=null
-    aim(node,target,name==='snowSlide'?.041:name==='rollers'||name==='edges'?.085:.19)
+    aim(node,target,name==='snowSlide'?.041:name==='rollers'||name==='edges'||name==='sail'?.085:.19)
    }else if(!node.retire){
     approach(node.gain,0,ctx.currentTime,name==='snowSlide'?.03:.18)
     node.retire=setTimeout(()=>{
@@ -343,6 +344,7 @@ function mixer(ctx,warn,diagnostics){
   node.src.start(at,offset)
   foreground={node,at,offset,rate,cue}
  }
+ const skis=skiFoley(ctx,voice,asset,joinLoop)
  const foley=rescueFoley(ctx,voice,asset)
  let door
  let cracking=false
@@ -354,6 +356,7 @@ function mixer(ctx,warn,diagnostics){
   choughs(flock)
   for(const key in next){
    const target=next[key]
+   if(key==='underfoot'){skis(target.gain?target:undefined);continue}
    if(key==='traffic'){traffic.update(target);continue}
    if(key==='foley'){foley(target.time,target.rate);continue}
    if(key==='closeUp'){closeUp(target);continue}
@@ -376,7 +379,7 @@ function mixer(ctx,warn,diagnostics){
     if(target.gain>.06&&!braking){
      braking=true
      asset('brake').then(sound=>{
-      if(sound&&on&&braking)shot(key,mix.brake,sound,.99)
+      if(sound&&on&&braking)shot(key,mix.brake,sound,mix.brake.speed)
      })
     }else if(target.gain<.01)braking=false
    }else if(key==='ice'||key==='bell'||key==='finch'){
@@ -430,7 +433,7 @@ function mixer(ctx,warn,diagnostics){
    variometer();rescueEffects();wheels.update([]);tows.update([]);traffic.update()
    lastCallTime=undefined
    closeUp({})
-   foley()
+   skis();foley()
    lastContact=null
    // Do not resume a half-finished footfall or a queued bird reply.
    // Keep the ice and its delayed return on the same suspended clock.
@@ -546,9 +549,9 @@ export function soundControl(draw,environment){
   const slam=doorCloses(frameStart,rescueTime)
   const cue=rescueTime===undefined?undefined:rescueCue(rescueTime)
   if(!slam&&!cue&&(nearby||!settled)&&now<next)return nearby
-  const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure}=environment()
+  const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure,grooming,pilot,evening}=environment()
   const basis=camera.matrixWorld.elements
-  const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night})
+  const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night,grooming})
   const eye=camera.position,dt=listener?(now-listener.now)/1000:0
   // Ignore cuts and seeks. Measure the actual camera motion, including
   // flight rate changes and slow frames, instead of the scrubber position.
@@ -575,9 +578,10 @@ export function soundControl(draw,environment){
   if(rescueTime!==undefined)rescueMix(mix,rescueTime)
   if(avalancheTime!==undefined)avalancheMix(mix,avalancheTime)
   if(glideTime!==undefined)flightMix(mix,glideTime,motion)
+  mix.sail=sailMix(glideTime,motion,pilot,camera,evening)
   nearby=!!(mix.haul.moving||mix.bullwheel.moving||mix.traffic.passes.length)
-  next=now+(avalancheTime!==undefined||glideTime!==undefined||wing?.free?32:rescueTime!==undefined||nearby||mix.contacts.kind?(compact?78:50):(compact?138:80))
-  try{audio.render(mix,avalancheTime,rate,choughMix(glideTime,birds,camera),wing?.free&&wing.air>.5?wing.vario:motion?.vario)}catch{return warn('context')}
+  next=now+(avalancheTime!==undefined||glideTime!==undefined||wing?.free?32:rescueTime!==undefined||nearby||mix.contacts.kind||mix.underfoot.gain?(compact?78:50):(compact?138:80))
+  try{audio.render(mix,avalancheTime,rate,choughMix(evening?glideTime-41:glideTime,birds,camera),wing?.free&&wing.air>.5?wing.vario:motion?.vario)}catch{return warn('context')}
   let strongest='wind',score=.18
   for(const k in names){
    if(k==='contacts'&&mix[k].kind==='push')continue
