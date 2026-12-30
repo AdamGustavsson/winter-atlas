@@ -137,11 +137,15 @@ A grazing impact sheds speed along the wall. A hard hit sends the skier down ont
 
 Once the hand reaches for the ski, let go of Push for an earlier release. For a clean spin, centre the stick or release the turn as the skis leave the snow. Hold the turn in the air to draw the arms in and rotate faster. Steer against it to open the arms and slow down. Landing across the direction of travel scrubs speed.
 
+If you are spinning too far, keep countersteering as the skis touch. The edges load over the first 0.19 seconds of compression. A ski crossing the line of travel can still slip back into line. A fast, heavy landing on firm snow is harder to save. The event judge waits for that recovery before awarding air points. Run `node tools/check-edge-recovery.mjs` to compare identical touchdown poses with different steering inputs.
+
 The 35 ski models use their catalogue dimensions to vary turn response and resistance in loose snow. The simulation estimates support from slope curvature, limits grip with a simplified snow model and projects the landing velocity along the slope. The results are illustrative. Run `node tools/check-ski-dynamics.mjs`, `node tools/check-stance.mjs` and `node tools/check-kick-air.mjs` for focused checks.
 
 ## Snow and the Aiguilles Open
 
 Press **P** to change the snow, use Settings on the map or the snowflake beside Sound during a run. The four choices are fictional days. The two deep days bury the grooming on downhill pistes. Powder is clear with fresh snow. Heavy snow has thicker wind-driven flakes, a shorter view and more wind noise. Reduced motion limits the snow effect.
+
+The skier sinks deeper when moving slowly or compressing into a turn. In deeper snow the shovels push up a bigger wave and the loaded ski throws a higher fan. Fine crystals drift with the falling snow while heavier fragments follow a short arc. Snow depth is fixed for the chosen day. Player handling changes immediately. Start a guided run again to choose a new rider and pace.
 
 | Condition | Fresh cover | Downhill grooming |
 |---|---:|---|

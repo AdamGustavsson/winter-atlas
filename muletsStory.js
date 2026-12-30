@@ -24,8 +24,8 @@ const edits=[
  [34,16882,1.28,1.45,14,10,5,1.6,-.6],
  [40,17071,1.98,2.08,8,7.35,3.45,2.08,1.05],
  [46,17093,-1.8,-1.68,19,22,10,3,-2],
- [52,19128,1.3,1.02,6.1,4.8,1.2,1.1,.3],
- [58,23450,2.72,2.48,5,4.6,1.41,1.22,.19],
+ [52,19128,2.62,2.48,7.3,5.9,1.67,1.08,-.32],
+ [58,19134,2.16,1.87,3.54,3.24,1.51,1.24,.17],
  [65,29884,2.01,2.56,3.3,3.05,1.84,1.36,-.18],
  [72,35610,-.62,-.28,13,17,5,1.4,.75],
  [79,42230,.46,.91,4.6,3.75,1.55,1.12,-.36],
@@ -34,9 +34,11 @@ const edits=[
  [98,52325,2.73,2.51,4.8,3.3,1.78,1.21,.26],
  [104,54600,-.71,-.34,6.1,5.6,1.43,1.08,-.4],
  [110,55586,1.38,1.13,4.6,4.15,1.76,1.19,.06],
- [115,55639,1.76,1.98,2.1,1.88,1.47,1.29,-.06],
+ // Keep the entire push-in outside the companion camera exclusion radius.
+ [115,55639,2.08,2.26,2.34,2.12,1.47,1.29,-.06],
  [122,55646,.65,.81,2.38,2.18,1.61,1.37,.11],
- [129,55653,1.7,1.89,3.8,3.55,1.65,1.19,0],
+ // Stay on Lou until the smile breaks. Open out on the shared laugh.
+ [131.7,55655.7,1.7,1.89,3.8,3.55,1.65,1.19,0],
  [136,55660,1.89,2.38,3.55,25,1.65,1.19,0]
 ]
 // Original fictional first-person account. Leave space for the sound of
@@ -70,6 +72,13 @@ export function storyTime(t){
  const [cut,start]=edits[chapterAt(t)]
  return start+t-cut
 }
+// Jules stops on his skins as Lou catches up. Integrate a one-second
+// deceleration and restart to keep his camera, boots and lamp together.
+export function hesitation(t){
+ if(!(t>=52&&t<65))return 0
+ const ramp=x=>x<0?0:x<1?.5*x*x:x-.5
+ return ramp(t-54.5)-ramp(t-59.25)
+}
 export function muletsStory(trip,height,snow,solid){
  const caption=document.createElement('div')
  caption.className='muletsCaption'
@@ -96,7 +105,7 @@ export function muletsStory(trip,height,snow,solid){
   const end=edits[i+1]?.[0]??storyFilm.duration
   const p=(t-start)/(end-start),when=storyTime(t)
   trip.at(when,o);trip.at(clock+(end-start)/2,mid)
-  const partner=trip.at(when,{},1)
+  const partner=trip.at(when-hesitation(t),{},1)
   // After the summit cut, Lou has joined Jules on the same small shelf.
   // Leave them facing one another, a pole length apart.
   if(t>=115){
@@ -108,11 +117,12 @@ export function muletsStory(trip,height,snow,solid){
   const tour=tourPose(o)
   const rider={storyTime:t,x:o.x,z:o.z,glacier:true,yaw:o.yaw,gaze:o.yaw+(tour.scan||0),deck:bridge(o,height),
    lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,dip:0,own:false,tour}
-  const together=t>=115,speaker=t>=58&&t<65||t>=110&&t<122
+  const together=t>=115,speaker=t>=52&&t<65||t>=110&&t<122
   const toBrother=atan2(partner.x-o.x,partner.z-o.z)
   if(together){
    rider.yaw=rider.gaze=toBrother
    tour.summit=true
+   tour.screenTime=t
    tour.phone=min(1,max(0,(t-134.6)*.82))
    tour.sit=tour.brace=tour.shade=tour.point=0
    tour.laugh=min(1,max(0,t-128))*min(1,max(0,141-t))*sin(13*t+.91)

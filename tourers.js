@@ -10,6 +10,8 @@ import {breventDistance,planeHeight} from './terrain.js'
 import {looks,skier} from './skier.js'
 import {draw as drawSkis} from './skis.js'
 import {tourPose} from './motion.js'
+import {hesitation} from './muletsStory.js'
+import {bootBearing} from './tourSupport.js'
 import {bridge} from './outing.js'
 import {trailGrooming} from './mottets.js'
 import {KICK,STEP,kickTurn,uphill,wrap} from './kickturn.js'
@@ -788,7 +790,12 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const l=Math.hypot(b.x-a.x,b.z-a.z)||1
   o.u=one.spot*(b.z-a.z)/l;o.w=-one.spot*(b.x-a.x)/l;return o
  }
- const heading=(s,d,leg)=>{const r=s.kind==='skin'?1.1:1.6;at(s,Math.max(leg?.a??0,d-r),a);at(s,Math.min(leg?.b??s.L,d+r),b);return Math.atan2(b.x-a.x,b.z-a.z)+(s.kind==='rope'?Math.PI:0)}
+ const heading=(s,d,leg)=>{
+  if(s.kind==='boot')return bootBearing(s,d)
+  const r=s.kind==='skin'?1.1:1.6
+  at(s,Math.max(leg?.a??0,d-r),a);at(s,Math.min(leg?.b??s.L,d+r),b)
+  return Math.atan2(b.x-a.x,b.z-a.z)+(s.kind==='rope'?Math.PI:0)
+ }
  // Everyone uses the same traverse, including the step up into the
  // next switchback. Only their progress and changeover positions differ.
  function traverse(s,i,d,o){
@@ -1033,7 +1040,8 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  function join(one,sceneTime,now){
   const figure=friends[one.k],s=one.trip.list.at(-1),end=s.from+one.k*s.gap+s.time-.05
   // Whoever arrives first waits for the others.
-  const o=place(one,Math.min(sceneTime,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
+  const delay=one.story?hesitation(rider?.storyTime):0
+  const o=place(one,Math.min(sceneTime-delay,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
   if(o.stretch?.kind==='boot')tracks?.boot(o.stretch,o.d,one,foothold)
   if(o.stretch?.kind==='skin')tracks?.skin(o.stretch,o.d,traverse)
   // On a cut the guide has already passed the camera skier. Restore
@@ -1058,23 +1066,35 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  }
  function drawMember(figure,one,o,sceneTime,now){
   const y=height(o.x,o.z),lamp=shade(one,o.x,y,o.z,now);one.next=Math.min(one.next,now+.3)
-  const tour=tourPose(o),face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
+  const tour=tourPose(o)
+  let face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
   if(one.story&&rider){
    const t=rider.storyTime
+   if(t>=52&&t<65){
+    const stop=S(t,54.5,55.5)*(1-S(t,59.25,60.25))
+    tour.go*=1-stop
+    tour.heave=stop*(.56+.18*Math.sin(t*3))
+    face+=1.72*S(t,55,57.8)*(1-S(t,59.5,61.55))
+   }
    if(t>=115){
     const toward=Math.atan2(rider.x-o.x,rider.z-o.z)
     tour.summit=true
+    tour.screenTime=t
     tour.hold=S(t,115.13,116.75)*(1-S(t,129,130.3))
-    tour.heave=S(t,115.5,118)*(1-S(t,126.6,129))*(.81+.19*Math.sin(3.55*t))
+    // Let the shoulders rise on the intake and tip over the grips
+    // again on the slower exhalation. Both gestures follow film time.
+    const lift=p=>S(p,0,1.32)*(1-S(p,1.72,2.96))
+    const intake=lift((t-117.15)*.96)+lift((t-123.15)*.9)
+    tour.heave=S(t,115.5,117.35)*(1-S(t,126.6,129))*(.93-.29*intake)
     tour.sit=tour.brace=tour.shade=tour.point=0
     tour.laugh=S(t,128,130)*(1-S(t,137,141))*Math.sin(t*13)
     tour.scan=0
     o.yaw=toward
    }
   }
-  if(sunk>.3)torch(o.x,y,o.z,face)
   figure.update({air:o.air,x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,slip:o.slip,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:one.story&&rider?.storyTime>=115?o.yaw:face,lamp:sunk>.3,
    dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour},camera.position,lamp,sceneTime)
+  if(sunk>.3)lit24.push(figure.lampPose())
   if(tour.line)thread(figure,tour.line,camera.position)
  }
  // Keep the selected stretch and its clock without starting film playback.
@@ -1248,10 +1268,13 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    // On the move, so look for shadows several times a second.
    const lamp=shade(riderLight,x,y,z,now)
    rider.lamp=night&&!!rider.tour
-   if(rider.lamp)torch(x,y,z,rider.gaze??rider.yaw,rider.own?Math.min(-.16,-rider.dip):-.27,rider.own)
    riderLight.next=Math.min(riderLight.next,now+.2)
    rider.stabilize=rider.own&&still.matches
    guest.update(rider,eye,lamp,sceneTime,camera)
+   if(rider.lamp){
+    if(rider.own)torch(x,y,z,rider.gaze??rider.yaw,Math.min(-.16,-rider.dip),true)
+    else lit24.push(guest.lampPose())
+   }
    if(rider.tour?.line)thread(guest,rider.tour.line,eye)
   }else if(meeting){
    drawMeeting(time,now);moving=true

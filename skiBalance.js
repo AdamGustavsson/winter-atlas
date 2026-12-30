@@ -68,20 +68,24 @@ function landingResponse(jump){
  const trunk=force*pulse(t,.036,.166,.39)
  const rebound=force*pulse(t,.21,.375,.72)
  const reset=force*pulse(t,.34,.52,.78)
+ // On a sideways ski the upper body keeps moving past the bindings.
+ // Windmill the trailing arm as the edge releases, then centre the hips.
+ const tip=(jump.strain||0)*Math.sign(jump.error||0)
+ const over=tip*pulse(t,0,.205,.48),recover=tip*pulse(t,.18,.39,.69)
  return {
   side,brace,
   lead:side*(.064*brace-.016*catchLeg+.025*rebound),
   width:.023*brace+.008*catchLeg,
-  shift:side*(-.019*brace+.062*catchLeg-.034*rebound),
+  shift:side*(-.019*brace+.062*catchLeg-.034*rebound-.043*over+.028*recover),
   tilt:side*(-.098*brace-.18*catchLeg+.132*trunk),
-  roll:side*(.084*brace-.225*trunk+.128*rebound),
+  roll:side*(.084*brace-.225*trunk+.128*rebound-.15*over+.12*recover),
   yaw:side*(.074*brace-.186*trunk+.109*rebound),
-  sway:side*(-.106*catchLeg+.132*trunk-.056*rebound),
+  sway:side*(-.106*catchLeg+.132*trunk-.056*rebound-.12*over+.074*recover),
   chin:.078*trunk-.039*rebound,
   // The wrist on the leading side checks first. Opposite arm
   // continues out, then drives forward to recover the next turn.
-  near:force*pulse(t,.034,.145,.372),
-  far:force*pulse(t,.096,.244,.453),
+  near:force*pulse(t,.034,.145,.372)+.67*over-.63*recover,
+  far:force*pulse(t,.096,.244,.453)-.74*over+.54*recover,
   rebound,reset
  }
 }

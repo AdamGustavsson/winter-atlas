@@ -123,6 +123,39 @@ export function contactSide(previous,current){
  return (step%2?1:-1)*(kind==='boot'?-1:1)
 }
 
+// Two close-ups on the summit. The decoded recording is shared with the
+// skier, but its source and gain belong to this particular performance.
+export function summitBreath(ctx,voice,asset){
+ let sound,loading,previous,node
+ return (time,rate,start)=>{
+  const now=ctx.currentTime
+  const live=rate===1&&time>=110&&time<128
+  const continuous=live&&previous===start&&time>start&&time-start<.25
+  previous=live?time:undefined
+  if(node&&!continuous){
+   approach(node.gain,0,now,.01)
+   node.src.stop(now+.06)
+   node=null
+  }
+  if(!live)return
+  // Loading never starts a sound. A late decode or seek must not replay
+  // a breath after the gesture has passed.
+  if(!loading&&time<123.15){
+   loading=asset('breath').then(clip=>{sound=clip})
+  }
+  if(!continuous||!sound)return
+  const first=start<117.15&&time>=117.15
+  if(!first&&!(start<123.15&&time>=123.15))return
+  const pitch=first?.96:.9
+  node=voice(sound)
+  if(node.pan)node.pan.value=first?-.12:0
+  node.tone.value=first?4200:3400
+  node.src.playbackRate.value=pitch
+  approach(node.gain,first?.24:.16,now,.005)
+  node.src.start(now,(time-(first?117.15:123.15))*pitch)
+ }
+}
+
 function mixer(ctx,warn,diagnostics){
  const bus=ctx.createGain(),buffers=new Map(),layers=new Map(),pending=new Set()
  const chimes=new Map(),playing=new Set(),repeatAfter={}
@@ -350,6 +383,7 @@ function mixer(ctx,warn,diagnostics){
   foreground={node,at,offset,rate,cue}
  }
  const skis=skiFoley(ctx,voice,asset,joinLoop)
+ const breathe=summitBreath(ctx,voice,asset)
  const foley=rescueFoley(ctx,voice,asset)
  let door
  let cracking=false
@@ -440,7 +474,7 @@ function mixer(ctx,warn,diagnostics){
    variometer();rescueEffects();climbing();finish();wheels.update([]);tows.update([]);traffic.update()
    lastCallTime=undefined
    closeUp({})
-   skis();foley()
+   skis();foley();breathe()
    lastContact=null
    // Do not resume a half-finished footfall or a queued bird reply.
    // Keep the ice and its delayed return on the same suspended clock.
@@ -456,7 +490,7 @@ function mixer(ctx,warn,diagnostics){
    },310)
   }
  }
- return {render,active,level}
+ return {render,active,level,breathe}
 }
 
 export function soundControl(draw,environment){
@@ -546,7 +580,7 @@ export function soundControl(draw,environment){
  window.addEventListener('pagehide',()=>audio?.active(false))
  window.addEventListener('pageshow',()=>{next=0;sync()})
  sync()
- let nearby=false,listener
+ let nearby=false,listener,summit=false
  const velocity={x:0,y:0,z:0}
  return (now,camera,surfaceY,touring,playing,settled,rate,rescueTime,avalancheTime,glideTime,birds,motion,wing,frameStart,climbTime,sceneTime=now*.001,competition)=>{
   if(paused!==(touring&&!playing)){
@@ -555,8 +589,15 @@ export function soundControl(draw,environment){
   if(!enabled||paused||document.hidden)return false
   const slam=doorCloses(frameStart,rescueTime)
   const cue=rescueTime===undefined?undefined:rescueCue(rescueTime)
-  if(!slam&&!cue&&(nearby||!settled)&&now<next)return nearby
+  const skip=!slam&&!cue&&(nearby||!settled)&&now<next
+  if(skip&&!summit)return nearby
   const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure,grooming,pilot,evening}=environment()
+  // Check frameStart on each story frame so even a short seek cancels
+  // the cue. Leave the landscape mix on its regular, slower cadence.
+  const story=touring?rider?.storyTime:undefined
+  summit=story>=110&&story<128
+  audio.breathe(story,rate,frameStart)
+  if(skip)return nearby
   const basis=camera.matrixWorld.elements
   const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night,grooming})
   const eye=camera.position,dt=listener?(now-listener.now)/1000:0

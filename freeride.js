@@ -1,7 +1,7 @@
-import {groomed,powderDrag} from './snowDay.js'
+import {day,groomed,powderDrag} from './snowDay.js'
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
-import {landingFall,resolveHit,skiHit,slideStep} from './skiImpact.js'
+import {landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
 import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
 import {airPose,airSpeed,cliffValue,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
@@ -163,17 +163,9 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     // dissipate part of the sideways kinetic energy as they bite.
     drift=slip=spinSlip(jump)
     jump.error=slip*jump.sign
-    const caught=landingFall(yaw,speed,jump,slip)
-    if(caught){
-     crash=caught.crash;slide=caught.slide;speed=caught.speed
-     yaw=slide.yaw;pressure=1+1.4*crash.severity
-     drift=slip=0;target=null;search=elapsed+crash.duration+.3
-     // Continue the first compression into the slide at the exact
-     // snow intersection even if touchdown fell between two frames.
-     const spare=elapsed-takeoff-jump.duration
-     elapsed-=spare;remaining+=spare
-     continue
-    }
+    jump.bite=landingLoad(jump,slip,day.cm/45)
+    jump.strain=jump.absorbed=0
+    jump.settling=jump.bite>.32
     // Bound the instantaneous edge impulse by the normal landing
     // impulse. A broadside landing spends the balance shearing snow.
     const loss=speed*(1-Math.sqrt(1-.8*sin(slip)**2))
@@ -186,6 +178,19 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     // enough time for a carved turn before the next load and release.
     if(jump.edge==='off'&&!turn&&!brake&&!nearBuilding(jump.speed)){
      target=style(seekAir(x,z,yaw,jump.speed,snow,solid,sequence,lane,-jump.side))
+    }
+   }
+   if(jump?.settling){
+    const caught=landingFall(yaw,speed,jump,slip,elapsed-takeoff-jump.duration,turn,braking)
+    if(caught){
+     crash=caught.crash;slide=caught.slide;speed=caught.speed
+     yaw=slide.yaw;pressure=1+1.4*crash.severity
+     pivot=null;check=brace=hold=drift=slip=impact=head=edge=0
+     target=null;search=elapsed+crash.duration+.3
+     jumpControl.reset();grabUntil=spinUntil=blockedUntil=0
+     // Carry the current skid into the fall without skipping a step.
+     elapsed-=dt;remaining+=dt
+     continue
     }
    }
    if(jump&&elapsed-takeoff>jump.duration+.96)jump=null
@@ -328,6 +333,11 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   const skid=brace*min(1,speed/4),tuck=min(1,max(0,(speed-11)/10))*(1-skid)
   const approach=target&&airPose(target,-(target.remaining??hypot(target.x-x,target.z-z))/speed)
   const air=approach??airPose(jump,elapsed-takeoff)
+  if(air&&!approach&&jump?.bite){
+   air.settling=jump.settling
+   air.saved=!!jump.saved
+   air.strain=min(1,jump.strain)
+  }
   const pace=airborne?airSpeed(jump,elapsed-takeoff):speed
   const load=jumpControl.load,pop=jumpControl.pop
   const settle=approach?1-approach.ready:1-min(1,load+pop)
@@ -346,7 +356,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   const stance=.24*tuck*(1-max(air?.ready||0,min(1,load+pop)))+.16*skid+(air?.compression||0)+.26*bank*bank*settle+.215*load-.061*pop+.044*(air?.extend||0)
   const y=bed+max(.48,1.64-stance*balance-(fall?.drop||0))
   return {elapsed,stopped:speed===0&&!!brake&&!crash,state:[ex+25*sin(gaze)*cos(dip),y-25*sin(dip),ez+25*cos(gaze)*cos(dip),25,-gaze,dip],
-   rider:{x,z,yaw:yaw+facing,course:yaw,view,air,stroke,pivot,edge,slip:crash?.caught?yaw-view:facing,pressure,load,pop,gaze,dip,speed:pace,
+   rider:{x,z,yaw:yaw+facing,course:speed>0?(slide?.course??yaw):yaw,view,air,stroke,pivot,edge,slip:crash?.caught?yaw-view:facing,pressure,load,pop,gaze,dip,speed:pace,
     layoutReady:!!start.mountain&&jumpControl.longHold&&!push&&Math.abs(turn)<=.5&&spinUntil<elapsed&&grabUntil<elapsed,
     wall:wall||null,crash:crash&&{...crash},jumpBlocked:blockedUntil>elapsed,lean:lean*settle*balance,tuck:tuck*balance,skid,
     own:true,roll:bank*.29*settle*balance+(fall?.roll||0),tour:null,deck:null}}

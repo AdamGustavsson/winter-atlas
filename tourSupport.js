@@ -1,5 +1,28 @@
 // Bootpacking and skinning use the same timed footsteps. Solve support
 // from the current pose so a seek also works half way through a stride.
+function sample(v,t){
+ const i=Math.min(v.length-2,Math.floor(t))
+ return v[i]+(v[i+1]-v[i])*(t-i)
+}
+
+// Use the same bearing for each boot, its footprint and the pole on
+// the opposite side. The body can turn while all three stay put.
+export function bootBearing({step,xs,zs},d){
+ const a=Math.max(0,(d-1.6)/step),b=Math.min(xs.length-1.001,(d+1.6)/step)
+ return Math.atan2(sample(xs,b)-sample(xs,a),sample(zs,b)-sample(zs,a))
+}
+
+export function bootPlant(walk,lead){
+ const {stretch:s,d}=walk,{xs,zs,step,legs}=s
+ // On support, the lead decays exactly as fast as the body advances.
+ // On the return stroke this same coordinate eases to the next print.
+ // Sample before projecting into world space, including on detours.
+ const leg=legs[0],target=d+.5*(leg.b-leg.a)*lead/leg.strides
+ const at=x=>Math.max(0,Math.min(xs.length-1.001,x/step))
+ const a=at(d),b=at(target)
+ return {x:sample(xs,b)-sample(xs,a),z:sample(zs,b)-sample(zs,a),yaw:bootBearing(s,target)}
+}
+
 export function climbStride(tour){
  const base=tour?.stride??1
  if(tour?.kind!=='boot'||!tour.walk)return base
@@ -11,10 +34,6 @@ export function climbStride(tour){
  if(!leg?.strides)return base
  const a=Math.max(leg.a,d-.29*base)/step,b=Math.min(leg.b,d+.29*base)/step
  if(b-a<1e-5)return base
- function sample(v,t){
-  const i=Math.min(v.length-2,Math.floor(t))
-  return v[i]+(v[i+1]-v[i])*(t-i)
- }
  const dx=sample(xs,b)-sample(xs,a),dz=sample(zs,b)-sample(zs,a)
  const stride=(leg.b-leg.a)/(.58*leg.strides)
  return Math.min(1.05,Math.max(.38,stride*Math.hypot(dx,dz)/((b-a)*step)))

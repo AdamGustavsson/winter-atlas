@@ -13,8 +13,8 @@ const moves=[
    pair('Slide up from Jump and lift your thumb. Or hold Push as you release Jump.','Glissez depuis Saut et levez le pouce. Ou maintenez Pousser au décollage.'),
    pair('Hold the right trigger as you release the jump button. Release it to let go early.','Maintenez la gâchette droite en relâchant le saut. Relâchez-la pour lâcher le ski plus tôt.')]],
  [pair('Spin','Rotation'),pair('J + turn','J + virage'),pair('Jump + turn','Saut + virage'),pair('Jump + stick','Saut + stick'),
-  pair('Turn as you release a full jump. In the air, steer with the spin to speed up or against it to slow down. Line up the skis for landing.',
-   'Tournez au décollage d’un grand saut. En l’air, tournez à l’inverse pour ralentir et aligner les skis.')],
+  pair('Turn as you release a full jump. Steer with the spin to speed up or against it to slow down. If you overrotate, keep steering back as the skis touch.',
+   'Tournez au décollage d’un grand saut. Accompagnez la rotation pour accélérer. Si vous tournez trop, gardez le contre-braquage pendant la réception.')],
  [pair('Snow','Neige'),'P',pair('Snowflake','Flocon'),pair('Snowflake','Flocon'),
   pair('Choose snow beside Sound. Deep snow buries the grooming, slows your skis and widens turns.','Choisissez la neige à côté du son. La poudreuse recouvre le damage, ralentit les skis et élargit les virages.')],
  [pair('Retry','Recommencer'),'R', '↻',pair('Top button · Y / △','Bouton du haut · Y / △')],
@@ -99,6 +99,7 @@ export function skiGuide(onOpen){
   landedGrab:pair('Ski caught · Let go of Push to release','Ski saisi · Relâchez la poussée pour lâcher'),
   armed:pair('Grab ready · Release to jump','Grab prêt · Relâchez pour sauter'),
   caught:pair('Caught an edge · Slow the spin sooner','Carre accrochée · Ralentissez plus tôt'),
+  saved:pair('Recovered · Skis back in line','Rattrapé · Skis réalignés'),
   over:pair('Over-rotated · Steer against the spin','Rotation excessive · Contre-braquez'),
   short:pair('Short of the turn · Steer with the spin','Rotation incomplète · Prolongez le virage'),
   spin:pair('Steer against the spin to slow it','Tournez en sens inverse pour ralentir'),
@@ -115,7 +116,7 @@ export function skiGuide(onOpen){
   if(level!==charge){charge=level;jump.style.setProperty('--charge',level+'%')}
   const cue=!playing?'':r.crash?.caught&&r.crash.time<r.crash.rise?'caught':
    r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(r.air.trick==='360'?'spin':keys.push&&Math.abs(r.air.kick)>.69?'landedGrab':''):
-   r.air?.after>=0&&Math.abs(r.air.error)>.42?(r.air.error>0?'over':'short'):
+   r.air?.saved?'saved':r.air?.after>=0&&Math.abs(r.air.error)>.42?(r.air.error>0?'over':'short'):
    r.jumpBlocked?'blocked':keys.jump&&r.speed<4?'slow':
    keys.jump&&r.layoutReady?'layout':keys.jump&&r.load>0?(keys.push?'armed':'grab'):run.stopped?'retry':
    run.elapsed>8?'':r.speed<1?'push':r.air?'':device===2&&run.elapsed<3?'pad':'start'

@@ -29,6 +29,7 @@ import {townCamera} from './townCamera.js'
 import {routeNames} from './routeFacts.js'
 import {skiButtons,skiInput,standardPad} from './skiInput.js'
 import {skiGuide} from './skiGuide.js'
+import {skiLens,grabPitch} from './helmetGrab.js'
 import {skiChase} from './skiChase.js'
 import {freeRun,skiCheckpoint,skiBearing} from './freeride.js'
 import {winterRidge} from './winterRidge.js'
@@ -1690,6 +1691,7 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  if(!rescue)camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
+ const kick=manual&&!manual.wing?skiLens(camera,own?manual.motion?.rider:null,manual.near,still.matches):0
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
   // A fallen skier's helmet can descend below the normal crouch.
@@ -1707,7 +1709,7 @@ function paint(now){
   const limit=T.MathUtils.degToRad((filmKind==='nordic'?80:filmKind===speedFilm.kind?94:isGlide(filmKind)?96:66)+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
   const base=Math.min(e,limit)
   lookDip=clamp(lookDip,-1.48-base,limit-base)
-  const yaw=-a+lookYaw,pitch=base+lookDip
+  const yaw=-a+lookYaw,pitch=grabPitch(camera,kick,-a,base)+lookDip
   camera.lookAt(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y-Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch))
   camera.rotateZ(roll)
   if(filmKind===speedFilm.kind&&flight.rotation)camera.quaternion.premultiply(flight.rotation)
@@ -1761,6 +1763,7 @@ function paint(now){
   touring&&flight.competition?{...flight.competition,rider:manual?.motion?.rider??anchor}:null)
  if(nearby&&!touring)ambient=true
  if(changed)labels()
+ if(touring&&flight.story&&progress>=34&&progress<52)nights.prepare()
  if(rescue&&flight.clouds)flight.clouds(renderer,scene,camera,still.matches)
  else nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0)
  if(rescue)flight.render(renderer)
@@ -2413,10 +2416,6 @@ function skiStep(dt){
  if(manual.wing)return
  guide.update(run,keys,playing)
  const {x,z,view:yaw,crash}=run.rider
- // At full roll the bottom corner of the normal near plane can
- // cut through the snow. Restore the lens on recovery or view change.
- const near=crash?.hard&&povView() ? .18 : manual.near
- if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
  state=run.state;roll=-run.rider.roll
  if(!povView()){
   // Follow the same free skier, lifting the camera over terrain and obstacles.
@@ -2430,7 +2429,7 @@ function skiStep(dt){
 function leaveRun(){
  manual.dropPad?.()
  if(manual.wing){flight.view=manual.view;rememberView(flight.title)}
- else if(camera.near!==manual.near){camera.near=manual.near;camera.updateProjectionMatrix()}
+ else skiLens(camera,null,manual.near)
  marks.reset()
  playing=manual.playing;rate=manual.rate;lastStep=0
  manual=null;held.clear();framed=null;centerLook();skiControls();place()

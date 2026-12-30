@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {sunAim,snowIllumination} from './daylight.js'
 import {shadowVisibility} from './shadows.js'
+import {day} from './snowDay.js'
 
 const {smoothstep:S,clamp,lerp}=T.MathUtils
 // Keep particle sampling independent of the random choices in the route planner.
@@ -39,6 +40,7 @@ function powderTexture(){
 // slope.xy gives the downhill gradient at launch, slope.z the surface height.
 const vertexShader=`
 uniform float clock;
+uniform float snowWind;
 uniform vec3 mode;
 uniform sampler2D sunMap;
 ${snowIllumination}
@@ -60,6 +62,9 @@ void main(){
   // Fine crystals decelerate rapidly, roll in the wake and settle slowly.
   float curl=seed*43.+t*5.;
   world+=vec3(.69+.26*cos(curl),-1.08+.18*sin(curl),-.48+.27*sin(curl))*(t-travel);
+  // Fine snow joins the same crosswind as the falling flakes after
+  // shedding its initial momentum. Heavy fragments stay ballistic.
+  world.xz+=vec2(.832,-.555)*snowWind*(t-travel);
   radius*=1.+3.15*t;
  #endif
  float h=world.y-slope.z+dot(world.xz-origin.xz,slope.xy);
@@ -109,6 +114,7 @@ void main(){
    light*=.77+.28*seed+lamp*.54*facet;
   #else
    // Stretch fresh powder into a sheet along its projected motion.
+   opacity*=smoothstep(.72,3.55,-q.z);
    vec3 speed=mat3(viewMatrix)*velocity.xyz;
    vec2 axis=normalize(speed.xy-speed.z*q.xy/min(-.1,q.z)+vec2(.0001));
    float shear=decay*(.36+.54*seed);
@@ -193,7 +199,7 @@ function layer(scene,uniforms,count,chips){
 }
 
 export function snowSpray(scene,u,grooming=()=>1){
- const clock={value:0},uniforms={...u,clock,powder:{value:powderTexture()}}
+ const clock={value:0},snowWind={value:0},uniforms={...u,clock,snowWind,powder:{value:powderTexture()}}
  const mist=layer(scene,uniforms,960,false),ice=layer(scene,uniforms,3072,true)
  let previous=null,debt=0,random=generator(173)
  function reset(){
@@ -221,6 +227,8 @@ export function snowSpray(scene,u,grooming=()=>1){
   // A light tail wash even on flat skis. Strong compression throws snow
   // from both skis, a carve favours the weighted outside foot.
   const depth=contact?(loose[1]+loose[-1])*.5:0
+  const fresh=S(day.cm,0,45)*pace
+  snowWind.value=.49*day.wind
   const extra=depth*(155*S(go,1.5,11)+145*carve+85*stop+150*hit)
   const rate=contact?45*S(go,4,14)+335*carve+410*stop+710*hit+extra:0
   const acrossX=dz/Math.max(.001,go*dt),acrossZ=-dx/Math.max(.001,go*dt)
@@ -247,8 +255,12 @@ export function snowSpray(scene,u,grooming=()=>1){
    const force=skid?stop:landing?impact:carve
    const pulse=1+.14*Math.sin(23*time+3*d)+.09*Math.sin(49*time)
    const jet=(.38+.62*random())*pulse*(1-.14*transfer)
-   const spread=(skid?3.7:landing?6.4:1+5.9*carve)*jet*(1+.21*powder)+1.45*powder*jet
-   const lift=(.48+force*(skid?4.65:landing?4.7:3.72)+powder*(1.55-.68*force))*(.26+.84*random())*jet
+   // The shovels push up a low bow wave. On edge the outside ski
+   // redirects it into a taller sheet. Reuse the same number of
+   // particles and change the displaced volume per launch.
+   const bank=fresh*powder*(.4+.6*force)*(.72+.28*S(d,-.68,.7))*(skid?.8:1)
+   const spread=(skid?3.7:landing?6.4:1+5.9*carve)*jet*(1+.21*powder)+(1.45*powder+bank)*jet
+   const lift=(.48+force*(skid?4.65:landing?4.7:3.72)+powder*(1.55-.68*force)+3.5*bank)*(.26+.84*random())*jet
    // A check pushes a low bow wave along the path of travel. Snow does
    // not overtake the skier at almost double the skier's own speed.
    const carry=skid?.59+.58*random():landing?.54+.35*random():.15+.36*random()
@@ -257,7 +269,7 @@ export function snowSpray(scene,u,grooming=()=>1){
    const vy=lift-vx*gx-vz*gz
    const fine=random()
    mist.launch(time,x,y,z,vx,vy,vz,gx,gz,.48+.68*fine+.20*force+.16*powder,1.58+1.61*fine,random(),
-    (.043+.071*random())*(.68+(skid?.72:1.04)*force+.28*powder),.34+.17*force)
+    (.043+.071*random())*(.68+(skid?.72:1.04)*force+.28*powder+1.6*bank),.34+.17*force+.26*bank,.09*bank)
    // Each tuft starts with a small family of grains. Chunks travel farther
    // through the air, fine dust opens up around the foot of the fan.
    const n=2+Math.floor(5*force+random())
@@ -276,7 +288,7 @@ export function snowSpray(scene,u,grooming=()=>1){
 // The two short jets share the normal snow shaders. Use a film clock and
 // fixed launches so a paused replay always shows the same grains in flight.
 export function tailSpray(scene,u){
- const clock={value:0},uniforms={...u,clock,powder:{value:powderTexture()}}
+ const clock={value:0},uniforms={...u,clock,snowWind:{value:0},powder:{value:powderTexture()}}
  const mist=layer(scene,uniforms,96,false),ice=layer(scene,uniforms,384,true)
  let active
  return (tap,strike)=>{

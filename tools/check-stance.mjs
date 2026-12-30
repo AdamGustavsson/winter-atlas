@@ -466,6 +466,32 @@ check('montets','Chamois',5,20,18)
  assert(separation>.01,'ski tails crossed during pivot')
  console.log({boards:Object.keys(skis).length,separation})
 
+ // Countersteer immediately or after five frames. The glove must not
+ // spin around its pole when the trailing wrist lines up with the shaft.
+ const snowLip=(x,z)=>2000-.12*Math.max(0,z-17)
+ const landingRig=skier({scene:new T.Scene(),u,extra:{},air:'',snow:snowLip})
+ let rollStep=0
+ for(const sign of [-1,1])for(const delay of [0,.08]){
+  const run=freeRun({x:0,z:0,speed:22,yaw:0},snowLip),last={}
+  landingRig.update(null)
+  let touch,fallen=false
+  for(let i=0;i<157;i++){
+   const t=i/60,s=sign*(t<.46?0:!touch||t<touch+delay?1:-1)
+   const {rider:r,elapsed}=run(1/60,{jump:t<.5,left:Math.max(s,0),right:Math.max(-s,0)})
+   if(r.air?.settling)touch??=elapsed
+   fallen||=!!r.crash
+   if(i<85)continue
+   landingRig.update({...r,woman:sign>0,own:false},new T.Vector3(0,2002,-3),1,t)
+   for(const k of [-1,1]){
+    const q=landingRig.parts['hand'+k].getWorldQuaternion(new T.Quaternion())
+    if(touch)rollStep=Math.max(rollStep,q.angleTo(last[k]))
+    last[k]=q
+   }
+  }
+  assert(touch&&fallen===!!delay,'test must include a save and a late catch')
+ }
+ assert(rollStep<.32,'glove snapped around pole on landing')
+
  // Sweep both sides of a fall across a bank. Inspect actual shell,
  // helmet, glove and sleeve vertices against the snow and check the
  // chest and arm support the slide before the skier pushes upright.
@@ -480,6 +506,23 @@ check('montets','Chamois',5,20,18)
   return low
  }
  let lowest=1,highest=0
+ const shaftRay=new T.Raycaster()
+ shaftRay.near=.04;shaftRay.far=1.1
+ function checkShaft(k){
+  const grip=at('pole'+k)
+  shaftRay.set(grip,at('pole'+k,-1.1).sub(grip).normalize())
+  for(const name of ['coat','hips','leg1','leg-1','boot1','boot-1']){
+   const part=model.parts[name],side=part.material.side
+   // The cloth vertices deform each frame. Refresh their bounds
+   // and intersect in the same local frame as the glove.
+   part.geometry.computeBoundingSphere()
+   part.matrixWorld.copy(part.matrix)
+   part.material.side=T.DoubleSide
+   const hits=shaftRay.intersectObject(part,false)
+   part.material.side=side
+   assert(!hits.length,'pole crossed '+name+' while falling or standing up')
+  }
+ }
  for(const sign of [-1,1])for(cross of [-.3,.3])for(const hard of [false,true]){
   model.update(null)
   grade=.34
@@ -495,6 +538,7 @@ check('montets','Chamois',5,20,18)
    const crown=at(head),height=crown.y-snow(crown.x,crown.z)
    if(previous)assert(crown.distanceTo(previous)<.14,'head snapped at impact')
    previous=crown
+   if(hard)for(const k of [-1,1])checkShaft(k)
    if(i%4===0){
     const jacket=underside('coat')
     const floor=Math.min(jacket,underside(head),underside('pack'),underside('hips'))
@@ -515,7 +559,7 @@ check('montets','Chamois',5,20,18)
   }
  }
  assert(lowest>-.005&&highest<.021,'skier penetrated or floated over the snow')
- console.log({lowest,highest})
+ console.log({lowest,highest,rollStep})
 
  // Graze the same straight wall on either side. The glove can arrive
  // before the skis and the basket can return to it during the recoil.

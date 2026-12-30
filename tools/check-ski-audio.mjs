@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {landscape,shelterSound,skiReturn} from '../acoustics.js'
 import {skiFoley,texturePCM} from '../skiAudio.js'
-import {joinLoop} from '../soundscape.js'
+import {joinLoop,summitBreath} from '../soundscape.js'
 
 const eye={x:0,y:1802,z:0}
 const flat=()=>1800,hill=x=>x>20?1832:1800
@@ -67,3 +67,49 @@ assert.ok(breaths.length>0&&breaths.length<4)
 play(mix(1,{own:false}))
 assert.ok(stops.some(s=>s.src===breaths.at(-1).src))
 console.log('Ski surfaces, loading, rail, air, impact, terrain return, occlusion, cuts, breathing and mute passed')
+
+// Test against the same frame interval used by the film, including
+// a discontinuous scrub that would otherwise cross the second breath.
+const closeups=[],loaded=[]
+const summit=summitBreath(ctx,sound=>{
+ const node=voice(sound)
+ node.gain.setTargetAtTime=value=>{node.level=value}
+ closeups.push(node)
+ return node
+},async key=>{loaded.push(key);return {key}})
+function advance(start,end,rate=1){
+ ctx.currentTime+=(end-start)/rate
+ summit(end,rate,start)
+}
+advance(109,109.05)
+assert.equal(loaded.length,0)
+advance(110,110.05)
+await Promise.resolve()
+assert.deepEqual(loaded,['breath'])
+advance(117.1,117.14)
+advance(117.14,117.17)
+advance(117.17,117.21)
+assert.equal(closeups.length,1)
+assert.equal(closeups[0].src.playbackRate.value,.96)
+assert.ok(Math.abs(starts.at(-1).offset-.02*.96)<1e-8)
+const level=closeups[0].level
+advance(123.14,123.17)
+assert.equal(closeups.length,1)
+assert.equal(stops.at(-1).src,closeups[0].src,'seek cancels the voice')
+advance(123.1,123.14)
+advance(123.14,123.16)
+assert.equal(closeups[1].src.playbackRate.value,.9)
+assert.ok(closeups[1].level>0&&closeups[1].level<level)
+advance(123.16,123.26,2)
+assert.equal(stops.at(-1).src,closeups[1].src)
+advance(117.1,117.2,2)
+assert.equal(closeups.length,2,'no pitch-shifted dialogue at double speed')
+for(const end of [()=>summit(),()=>summit(undefined,1,117.18)]){
+ advance(117,117.09)
+ advance(117.09,117.18)
+ end()
+ assert.equal(stops.at(-1).src,closeups.at(-1).src)
+}
+assert.equal(closeups.length,4)
+assert.deepEqual(loaded,['breath'])
+console.log('Summit intake, quieter reply, scrubbing, rate change, pause and exit passed')

@@ -137,6 +137,14 @@ export function nightlight(renderer,camera,houses){
  dots.frustumCulled=false
  const over=new T.Scene(),flat=new T.Camera(),points=new T.Scene();over.add(veil);points.add(dots)
  const size=new T.Vector2(),eyes=new T.Matrix4()
+ let staged=false
+ function prepare(){
+  if(staged||target)return
+  staged=true
+  // Compile the two lamp passes while daylight is still on screen.
+  renderer.compileAsync(over,flat)
+  renderer.compileAsync(points,camera)
+ }
  function render(scene,{night,dawn},lamps,moon,samples){
   if(!(night>0)){if(target){target.depthTexture.dispose();target.dispose();target=null}renderer.render(scene,camera);return}
   renderer.getDrawingBufferSize(size)
@@ -161,8 +169,10 @@ export function nightlight(renderer,camera,houses){
    const l=near[i]?.[0];if(!l||l.own){kind[2*i+1]=0;continue}
    where.set([l.x,l.y,l.z],3*i);kind[2*i]=0
    // Brightest for whoever the lamp is pointing at.
-   const d=near[i][1],face=(Math.sin(l.yaw)*(camera.position.x-l.x)+Math.cos(l.yaw)*(camera.position.z-l.z))/max(d,.1)
-   kind[2*i+1]=on*(d>80?.35+.65*max(0,face):max(.02,face))
+   const d=near[i][1],ahead=Math.sin(l.yaw)*(camera.position.x-l.x)+Math.cos(l.yaw)*(camera.position.z-l.z)
+   const face=(ahead*Math.cos(l.dip)+(camera.position.y-l.y)*Math.sin(l.dip))/max(d,.1)
+   const scatter=S(d,35,80)*.35
+   kind[2*i+1]=on*(scatter+(1-scatter)*S(face,.08,.97))
   }
   pos.needsUpdate=what.needsUpdate=true
   dots.material.uniforms.tall.value=size.y
@@ -170,5 +180,5 @@ export function nightlight(renderer,camera,houses){
   renderer.autoClear=false
   try{renderer.render(over,flat);renderer.render(points,camera)}finally{renderer.autoClear=auto}
  }
- return {render}
+ return {render,prepare}
 }

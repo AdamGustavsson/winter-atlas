@@ -47,7 +47,7 @@ export function judgeRun({start,finish}){
    jump.grab ||= max(abs(air.grab||0),abs(air.kick||0))>.69
    jump.spin=max(jump.spin,abs(air.spin||0))
    jump.flip=max(jump.flip,abs(air.flip||0))
-  }else if(jump){
+  }else if(jump&&(!air?.settling||hit)){
    // Bank a feature only on a clean landing, taking the strongest in
    // each section. Repeated short hops in place cannot fill the card.
    const seconds=max(0,time-jump.start-max(0,air?.after||0))

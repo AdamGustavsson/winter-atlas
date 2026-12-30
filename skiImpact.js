@@ -93,19 +93,41 @@ export function resolveHit({nx,nz},speed,yaw,scale,side){
  return {speed:pace,yaw,crash,slide:{vx,vz,yaw,turn:course-yaw+sign*.2,turnTime,friction}}
 }
 
-// A loaded edge can catch on a crosswise touchdown. Require both a
-// broadside ski and substantial lateral speed, so a modest error still
-// leaves room to skid it out. Keep sliding along the incoming line.
-export function landingFall(yaw,speed,jump,slip){
- if(!jump.rate||abs(slip)<Math.PI/3||jump.impact<4.5)return null
- const across=jump.speed*abs(sin(slip))
- if(across<14)return null
- const severity=min(1,(across+2*jump.impact)/34),sign=-Math.sign(slip)
+// A loaded edge takes time to bite. Scale the upsetting moment by the
+// lateral momentum and the fraction of it resisted by the broadside ski.
+// Fresh snow yields under the edge. Gravity and drag already altered
+// the incoming speeds, so only adjust the bite here.
+export function landingLoad(jump,slip,depth){
+ if(!jump.rate)return 0
+ const broadside=abs(sin(slip)),across=jump.speed*broadside
+ return across/16*broadside**2/.81*min(1.38,(jump.impact/5.6)**.65)*(1-.18*depth)
+}
+
+// Integrate a bell-shaped pressure pulse through the first compression.
+// Weighted increments make changes of input effective at the same time
+// even if a rendered frame straddles the instant of touchdown.
+export function landingFall(yaw,speed,jump,slip,after,turn,brake){
+ const u=min(1,max(0,after/.19)),weight=u*u*(3-2*u)
+ const side=Math.sign(jump.error*jump.sign)
+ const steering=turn*side
+ const lever=1+(steering>0?.21:.35)*steering-.1*brake
+ jump.strain+=jump.bite*(weight-jump.absorbed)*lever
+ jump.absorbed=weight
+ jump.settling=u<1
+ if(jump.strain<1){
+  jump.saved=!jump.settling&&jump.bite>=.84
+  return null
+ }
+ jump.settling=false
+ const across=jump.speed*abs(sin(jump.error))
+ const severity=min(1,(across+2*jump.impact)/34),sign=-side
  const rise=1.1+.36*severity,duration=rise+1.07
  const crash={hard:true,caught:true,sign,speed,time:0,severity,rise,duration,scrape:1}
- const pace=min(18,jump.speed*.82)
+ // Lateral speed has already gone into snow shear. Carry the remaining
+ // velocity into the skid and let snow friction slow it over distance.
+ const pace=speed
  const friction=2.5*pace/Math.expm1(2.5*(rise-.08))
- return {speed:pace,crash,slide:{vx:pace*sin(yaw),vz:pace*cos(yaw),friction,
+ return {speed:pace,crash,slide:{vx:pace*sin(yaw),vz:pace*cos(yaw),course:yaw,friction,
   yaw:yaw+slip,lookFrom:yaw,view:yaw,turn:-sign*.19,turnTime:.71}}
 }
 
