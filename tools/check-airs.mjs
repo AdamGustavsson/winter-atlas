@@ -97,7 +97,7 @@ const bump=(x,z)=>2000-.24*z+1.4*Math.exp(-((x-2.2)**2)/.8-((z-80)**2)/10)
 for(const fps of [30,60,120])for(const glacier of [false,true]){
  const run=()=>freeRun({x:0,z:0,yaw:0,glacier},bump)
  const ski=run(),brake=run(),steer=run()
- let last,veto=false,count=0,landed=false
+ let last,horizontal,veto=false,count=0,landed=false
  for(let i=0;i<14*fps;i++){
   const {rider:r,state}=ski(1/fps,last?.air?.airborne?{left:true,brake:true}:{})
   assert(state.every(Number.isFinite))
@@ -110,10 +110,14 @@ for(const fps of [30,60,120])for(const glacier of [false,true]){
    assert(r.x>1&&r.air.y>=bump(r.x,r.z)-.001)
    if(last.air?.airborne){
     assert.equal(r.yaw,last.yaw)
-    assert.equal(r.speed,last.speed)
+    const vxz=Math.hypot(r.x-last.x,r.z-last.z)*fps
+    horizontal??=vxz
+    assert(Math.abs(vxz-horizontal)<1e-8,'air controls changed the flight path')
+    const vy=(r.air.y-last.air.y)*fps-9.81/(2*fps)
+    assert(Math.abs(r.speed-Math.hypot(vxz,vy))<1e-7,'speed must follow the arc')
     assert.equal(r.skid,0)
    }
-  }else if(last?.air?.airborne)landed=true
+  }else if(last?.air?.airborne){landed=true;horizontal=undefined}
   last=r
  }
  assert(veto&&count>fps&&landed&&!last.air)

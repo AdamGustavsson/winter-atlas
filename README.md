@@ -113,6 +113,23 @@ Use `/` to find a view, lift, piste, ski route or film. Searches ignore accents.
 
 The language picker follows the browser's preferred supported language (English or French) by default. An explicit selection is saved locally. Names, links and camera positions stay unchanged when switching. Expand a route profile to scrub its elevation, distance, ascent and descent. The grades and notes describe historical itineraries. The diagrams measure the illustrated lines. See [route notes](dist/routes.md).
 
+## Free skiing
+
+Open [Kandahar in follow view](http://127.0.0.1:8000/#houches-follow-201273542), pause near six seconds and choose **Free skiing**. Switch views with V, pause with Space, retry from the same point with R and return to the route with Escape.
+
+| Action | Keys | Standard gamepad |
+|---|---|---|
+| Carve or step around when stopped | A / D or ← / → | Left stick or D-pad |
+| Push off with both poles | W or ↑ | Right trigger |
+| Scrub speed and hold the skis across the slope | S or ↓ | Left trigger |
+| Crouch and jump | Hold J and release | Hold and release the lower face button |
+
+On a touchscreen hold the matching buttons. For a kick grab, hold Jump for half a second and keep Push pressed as you release Jump. Add a turn at takeoff for a 360. Try a short tap to hop instead. The legs take about 120 ms to extend after release. The game checks the arc, clearance and landing. A blocked arc, a low speed or braking cancels the jump. Tricks need sufficient height and time, and glacier routes limit them. Without a manual jump the skier can still find nearby rollers and rails.
+
+Once the hand reaches for the ski, let go of Push for an earlier release. For a clean spin, centre the stick or release the turn as the skis leave the snow. Hold the turn in the air to draw the arms in and rotate faster. Steer against it to open the arms and slow down. Landing across the direction of travel scrubs speed.
+
+The 35 ski models use their catalogue dimensions to vary turn response and resistance in loose snow. The simulation estimates support from slope curvature, limits grip with a simplified snow model and projects the landing velocity along the slope. The results are illustrative. Run `node tools/check-ski-dynamics.mjs`, `node tools/check-stance.mjs` and `node tools/check-kick-air.mjs` for focused checks.
+
 ## Route Blanche and the Mont Blanc Tunnel
 
 Choose **Explore → Route Blanche · N205**. **Fly route** opens at Les Chavants, one minute into the film. Rewind or choose **Viaduc des Égratz** to see the earlier bridges. Follow the motorway and switchbacks to the French toll station, or choose **Tunnel du Mont Blanc → Enter tunnel** to start at the portal. See [Route Blanche views and survey notes](ROUTE-BLANCHE.md) for links, sources and checks.

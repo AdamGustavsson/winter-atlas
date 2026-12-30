@@ -16,6 +16,7 @@ import {railFilms,railFlight,railway} from './railway.js'
 import {railHeight,railSheet,railLayers} from './montenversTrack.js'
 import {townCamera} from './townCamera.js'
 import {routeNames} from './routeFacts.js'
+import {skiInput} from './skiInput.js'
 import {freeRun,skiCheckpoint,skiBearing} from './freeride.js'
 import {winterRidge} from './winterRidge.js'
 import {bridges,underpasses} from './bridges.js'
@@ -42,7 +43,7 @@ import {snowLight,flurry} from './snow.js'
 import {structures,buildings} from './village.js'
 import {tourers,puiseux} from './tourers.js'
 import {outing,labels as doings} from './outing.js'
-import {draw as drawSkis} from './skis.js'
+import {draw as drawSkis,skis} from './skis.js'
 import {sunAim,sunTint,sunUp,sunWay,snowIllumination,daylight,nightlight} from './daylight.js'
 import {initLanguage,put,pair,option,joinLabels,chapterLabel} from './i18n.js'
 
@@ -2159,19 +2160,30 @@ function look(dx,dy){
  draw(true)
 }
 function centerLook(){lookYaw=lookDip=0;draw()}
-const held=new Map(),driveKeys={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'push',KeyW:'push',ArrowDown:'brake',KeyS:'brake'}
+const held=new Map(),driveKeys={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'push',KeyW:'push',ArrowDown:'brake',KeyS:'brake',KeyJ:'jump'}
 const deck=rideControls(pauseRide,retryRide)
 function hold(id,key,repeat=false){
- if(!manual||manual.motion.ended)return
- if(!playing&&!repeat)pauseRide()
+ if(!manual||manual.motion.ended||manual.wing&&key==='jump')return
+ if(!playing){
+  if(repeat)return
+  pauseRide()
+ }
+ if(key==='jump'&&!repeat)manual.tap=true
  held.set(id,key)
 }
 const pads=[...document.querySelectorAll('[data-drive]')]
 for(const pad of pads){
  const key=pad.dataset.drive
+ if(key==='jump'){
+  put(pad,pair('Jump','Saut'))
+  const hint=pair('Hold and release to jump (J) · Hold Push for a grab','Maintenir et relâcher pour sauter (J) · Maintenir Pousser pour un grab')
+  put(pad,hint,'aria-label');put(pad,hint,'title')
+  pad.onpointercancel=()=>{if(manual){manual.cancelJump=true;manual.tap=false}}
+  pad.onclick=e=>{if(!e.detail&&manual&&!manual.wing){hold('tap','jump')}}
+ }
  const label={left:pair('Turn left','À gauche'),right:pair('Turn right','À droite'),push:pair('↑ Push','↑ Pousser'),brake:pair('↓ Brake','↓ Freiner')}[key]
  if(key==='push'||key==='brake')put(pad,label)
- put(pad,label,'aria-label')
+ if(label)put(pad,label,'aria-label')
  pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);hold(e.pointerId,key)}
  pad.onlostpointercapture=e=>held.delete(e.pointerId)
  pad.oncontextmenu=e=>e.preventDefault()
@@ -2224,11 +2236,16 @@ function startRide(){
  if(!wing&&!anchor)return
  manual={wing,playing,rate,view:flight.view,start:wing?progress:skiCheckpoint(anchor,height)}
  if(wing)rememberView(filmKind===cloudFilm.kind?cloudRide:isGlide(filmKind)?glideSlug:rideSlug)
- else manual.course=flight.course(progress)
+ else {
+  manual.course=flight.course(progress)
+  manual.start.gear=skis[flight.skis]
+ }
  retryRide()
 }
 function retryRide(){
  held.clear();marks.reset()
+ manual.tap=manual.cancelJump=false
+ manual.controller=skiInput()
  if(!manual.wing)manual.bearing=skiBearing(manual.course)
  manual.advance=manual.wing?flight.takeOver(manual.start,resorts.skiSolid):
   freeRun(manual.start,height,resorts.skiSolid,(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
@@ -2239,12 +2256,22 @@ addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.body.clas
 function pauseRide(){
  if(manual.motion.ended)return retryRide()
  playing=!playing;lastStep=0
+ manual.cancelJump=true;manual.tap=false
  held.clear();awake(playing);skiStep(0);draw()
 }
 function skiStep(dt){
  const keys={}
  for(const key of held.values())keys[key]=true
+ if(!manual.wing&&playing&&dt>0){
+  // The Gamepad API can be unavailable in an embedded viewer.
+  let controllers
+  try{controllers=navigator.getGamepads?.()}catch{}
+  manual.controller(keys,controllers||[])
+  if(manual.tap){keys.jump=true;manual.tap=false}
+ }
  for(const pad of pads)pad.classList.toggle('active',!!keys[pad.dataset.drive])
+ if(manual.cancelJump){keys.cancelJump=true;manual.cancelJump=false}
+ if(dt)held.delete('tap')
  const run=manual.advance(dt,keys)
  manual.motion=run
  manual.elapsed=run.elapsed

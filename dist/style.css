@@ -506,6 +506,7 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
  #skiBar{gap:0}
  #skiControls button,#steer button{padding:0 8px}
  #steer{font-size:13px}
+ #steer:has([data-drive=jump]:not([hidden])) button{padding-inline:6px;min-width:44px;white-space:nowrap}
 }
 
 #context #followPiste{background:#ffab80;color:var(--ink)}

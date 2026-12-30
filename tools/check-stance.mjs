@@ -11,6 +11,10 @@ import {descents,descend,terminals,fenced,aside} from '../pistes.js'
 import {shape} from '../liftModels.js'
 import {passingPose} from '../pisteModels.js'
 import {skier} from '../skier.js'
+import {skiBalance} from '../skiBalance.js'
+import {freeRun} from '../freeride.js'
+import {skis} from '../skis.js'
+import {pivotStep} from '../motion.js'
 import {landscape} from '../acoustics.js'
 
 const read=f=>readFileSync(new URL('../dist/'+f,import.meta.url))
@@ -157,6 +161,15 @@ check('montets','Chamois',5,20,18)
  }
  const pose=(t,lean,speed,extra={})=>model.update({x:0,z:speed*t,yaw:0,gaze:0,dip:.35,stroke:1,
   own:false,lean,speed,...extra},new T.Vector3(0,3,-4),1,t)
+ const poleGap=k=>{
+  const shaft=new T.Line3(at('pole'+k,-1.1),at('hand'+k))
+  let gap=Infinity
+  for(let i=0;i<=10;i++){
+   const p=at('cuff'+k,.043*i)
+   gap=Math.min(gap,shaft.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p))
+  }
+  return gap
+ }
  let minExtension=1,minClearance=1
  for(grade of [0,.32,.6,.9])for(cross of [-.6,-.3,0,.3,.6]){
   for(const sign of [-1,1])for(const flex of [-.8,0,.8]){
@@ -171,11 +184,7 @@ check('montets','Chamois',5,20,18)
     const tip=at('pole'+k,-1.1),hand=at('hand'+k)
     assert(hand.distanceTo(at('pole'+k))<.0001&&Math.abs(tip.distanceTo(hand)-1.1)<.0001)
     assert(tip.y>=snow(tip.x,tip.z),'trailing pole buried')
-    const shaft=new T.Line3(hand,tip)
-    for(let i=0;i<=10;i++){
-     const p=ankle.clone().lerp(knee,i/10)
-     minClearance=Math.min(minClearance,shaft.closestPointToPoint(p,true,new T.Vector3()).distanceTo(p))
-    }
+    minClearance=Math.min(minClearance,poleGap(k))
    }
    minExtension=Math.min(minExtension,legs[sign]-legs[-sign])
    if(!cross){
@@ -205,4 +214,188 @@ check('montets','Chamois',5,20,18)
   assert.deepEqual(touches,speed===8?[1,-1]:[])
  }
  console.log({minExtension,minClearance})
+
+ // While checking across the hill, the uphill fist used to swing the
+ // pole through the knee. Test the actual driver through to the stop.
+ let clearance=1
+ for(const side of [-1,1])for(grade of [.1,.32,.6]){
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,speed:14},snow)
+  const rest={}
+  for(let i=0;i<180;i++){
+   const turning=i<26
+   const {rider:r}=run(1/60,{left:side===1&&turning,right:side===-1&&turning,brake:!turning})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   for(const k of [-1,1]){
+    clearance=Math.min(clearance,poleGap(k))
+    if(i===179){
+     const tip=at('pole'+k,-1.1)
+     assert.equal(r.speed,0)
+     assert(Math.abs(tip.y-snow(tip.x,tip.z))<.035,'pole floating above stopped skier')
+     rest[k]=at('skiPlank'+k)
+    }
+   }
+  }
+  assert(Math.abs(rest[1].y-rest[-1].y)>.01,'one binding must be higher on a traverse')
+ }
+ assert(clearance>.13,'shaft crosses a knee during a braking turn')
+
+ // Release across an inclined face with steering held. Test that the
+ // high boot and low boot separate smoothly from the actual snow frame.
+ let tipMotion=0,bootMotion=0
+ for(const side of [-1,1])for(grade of [.1,.32,.6])for(const charge of [12,30]){
+  cross=.25
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,speed:18},snow)
+  let airborne=0
+  const prior={}
+  for(let i=0;i<60&&airborne<11;i++){
+   const {rider:r}=run(1/60,{left:side===1,right:side===-1,jump:i<charge})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   if(r.air?.airborne)airborne++
+   const centre=hip(1).lerp(hip(-1),.5)
+   for(const k of [-1,1]){
+    const socket=hip(k).sub(centre).add(at('hips'))
+    assert(Math.abs(socket.distanceTo(at('cuff'+k,.43))-.45)<.0001,'leg stretched on release')
+    const boot=at('boot'+k),tip=new T.Vector3(0,0,.9).applyMatrix4(model.parts['ski'+k].matrix)
+    if(airborne){
+     tipMotion=Math.max(tipMotion,tip.distanceTo(prior[k].tip))
+     bootMotion=Math.max(bootMotion,boot.distanceTo(prior[k].boot))
+    }
+    prior[k]={boot,tip}
+   }
+  }
+  assert.equal(airborne,11,'turning jump must launch')
+ }
+ assert(tipMotion<.035&&bootMotion<.035,'ski snapped level at takeoff')
+ console.log({clearance,tipMotion,bootMotion})
+
+ // A fast, straight drive through the lip should keep both cuffs
+ // loaded. Measure knee flex and upper body pitch in the snow frame.
+ grade=.28;cross=0
+ for(const push of [false,true]){
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,speed:18},snow)
+  const normal=new T.Vector3(0,1,grade).normalize()
+  let crouch,prior,extended=false,caught=false,landed=false
+  for(let i=0;i<110;i++){
+   const {rider:r}=run(1/60,{jump:i<30,push})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   const head=at('head'),hipPos=at('hips')
+   if(i===29)crouch=hipPos
+   if(i>29&&r.pop)assert(head.distanceTo(prior)<.085,'head snapped on extension')
+   if(r.air?.airborne&&!extended){
+    extended=true
+    assert(head.distanceTo(prior)<.01,'launch discontinuity')
+    assert(hipPos.clone().sub(crouch).dot(normal)>.23,'did not extend from the squat')
+    assert(head.clone().sub(hipPos).angleTo(normal)>.2,'torso straightened at takeoff')
+    const centre=hip(1).lerp(hip(-1),.5)
+    for(const k of [-1,1]){
+     const knee=at('cuff'+k,.43),shin=knee.clone().sub(at('cuff'+k))
+     const thigh=hip(k).sub(centre).add(hipPos).sub(knee)
+     const flex=shin.angleTo(thigh)
+     assert(flex>.77&&flex<1.01,'knee too straight or folded at takeoff')
+     assert(shin.angleTo(normal)>.25,'lost cuff pressure')
+    }
+   }
+   if(Math.abs(r.air?.kick)===1)caught=true
+   if(r.air?.sink>.5)landed=true
+   prior=head
+  }
+  assert(extended&&landed&&caught===push,'jump, optional grab and landing')
+ }
+
+ // Spot a spin before the feet finish unwinding. Sample the helmet
+ // and pack in the local rig so the overall rotation cancels out.
+ for(const side of [-1,1]){
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,speed:18},snow)
+  let coiled=false,ahead=false,aligned=false
+  for(let i=0;i<100;i++){
+   const {rider:r}=run(1/60,{left:side===1,right:side===-1,jump:i<30})
+   pose(i/60,r.lean,r.speed,{...r,own:false})
+   const bearing=part=>{
+    const f=new T.Vector3().setFromMatrixColumn(model.parts[part].matrix,2)
+    return side*(Math.atan2(f.x,f.z)-r.yaw)
+   }
+   if(r.load>.99)coiled||=bearing('pack')<-.2
+   if(Math.abs(r.air?.spin)>3)ahead||=bearing('head')>.7
+   if(Math.abs(r.air?.spin)>6.26)aligned||=Math.abs(bearing('head'))<.08
+   for(const k of [-1,1])assert(poleGap(k)>.13,'shaft caught knee during spin')
+  }
+  assert(coiled&&ahead&&aligned,'wind up, lead the spin and face the landing')
+ }
+
+ // A tap on level snow should complete a pair of steps. Use the actual
+ // rockered planks, including model-specific waist and length scales.
+ grade=cross=0
+ let separation=1
+ for(const side of [-1,1])for(const board of Object.values(skis)){
+  model.update(null)
+  const run=freeRun({x:0,z:0,yaw:0,skis:board.id},snow)
+  const fixed={},raised={}
+  for(let i=0;i<42;i++){
+   const {rider:r}=run(1/120,{left:side===1&&i===0,right:side===-1&&i===0})
+   pose(i/120,r.lean,r.speed,{...r,skis:board.id,own:false})
+   const a=r.pivot?r.pivot.base+.5*r.pivot.delta:r.yaw
+   const lateral=new T.Vector3(Math.cos(a),0,-Math.sin(a))
+   let gap=0,down=0
+   for(const k of [-1,1]){
+    const mesh=model.parts['skiPlank'+k],p=mesh.geometry.attributes.position
+    const pt=new T.Vector3()
+    let min=Infinity,low=Infinity
+    for(let j=0;j<p.count;j++){
+     pt.fromBufferAttribute(p,j).applyMatrix4(mesh.matrix)
+     min=Math.min(min,k*lateral.dot(pt))
+     low=Math.min(low,pt.y)
+    }
+    gap+=min
+    const lift=r.pivot?pivotStep(r.pivot,k).lift:0
+    assert(low>-.003,'rocker below snow')
+    if(lift>.95){
+     assert(low>.055,'lift the swinging ski')
+     raised[k]=true
+    }
+    if(lift<1e-8){
+     down++
+     assert(low<.005,'support lost contact')
+     const tail=new T.Vector3(0,0,-.86).applyMatrix4(mesh.matrix)
+     const tip=at('pole'+k,-1.1)
+     if(fixed[k]){
+      assert(tail.distanceTo(fixed[k].tail)<.001,'supporting ski slid')
+      assert(tip.distanceTo(fixed[k].tip)<.001,'pivot pole slipped')
+     }
+     fixed[k]={tail,tip}
+    }else fixed[k]=null
+   }
+   assert(down,'both feet off snow')
+   separation=Math.min(separation,gap)
+  }
+  assert(raised[-1]&&raised[1],'one step per foot')
+ }
+ assert(separation>.01,'ski tails crossed during pivot')
+ console.log({boards:Object.keys(skis).length,separation})
+}
+
+// For a ramp, subdividing into more display frames preserves the exact
+// response, including the settling phase after the edge change.
+function ramp(fps){
+ const sample=skiBalance()
+ let state
+ for(let i=0;i<=fps;i++){
+  const t=Math.min(1,2*i/fps)
+  const r={lean:t-.5,slip:t*.4,skid:.2*t,pressure:t+1}
+  state=sample(r,1/fps,!i,1,0,t,.3*t,1-t)
+  if(i===fps/2){
+   assert(state.upper<r.lean&&state.upper>0,'shoulders lag the edge')
+   assert(state.absorb>state.upper+.25,'legs respond earlier to load')
+   assert.deepEqual(sample(r,0,false,1,0,t,.3*t,1-t),state,'pause holds pose')
+  }
+ }
+ return state
+}
+const reference=ramp(120)
+for(const fps of [24,30,60]){
+ const actual=ramp(fps)
+ for(const key of Object.keys(reference))assert(Math.abs(reference[key]-actual[key])<1e-8,key)
 }

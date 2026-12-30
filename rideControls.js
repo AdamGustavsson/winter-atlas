@@ -20,6 +20,7 @@ export function rideControls(pause,retry){
  let last='',reading=''
  function show(manual){
   const wing=manual?.wing
+  deck.querySelector('[data-drive=jump]').hidden=!manual||!!wing
   el('rideInfo').hidden=!manual
   const forward=wing?pair('↑ Dive','↑ Plonger'):pair('↑ Push','↑ Pousser')
   const brake=wing?pair('↓ Flare','↓ Arrondir'):pair('↓ Brake','↓ Freiner')
@@ -42,7 +43,8 @@ export function rideControls(pause,retry){
   deck.hidden=!!r.touchdown
   el('course').hidden=!!r.touchdown
   const air=r.rider?.air
-  const ski=air?.onRail?'rail':air?.airborne?'air':'ski'
+  const ski=air?.onRail?'rail':air?.airborne?(air.kick?'grab':'air'):
+   r.rider?.pop>0&&r.rider?.load>0?'extend':r.rider?.load>.97?'ready':'ski'
   const label=r.ended||(!playing?'pause':r.touchdown?'landing':r.stopped?'stopped':r.rider?ski:r.gap<.01?'ski':Math.ceil(r.gap))
   if(label===last)return
   last=label
@@ -50,6 +52,8 @@ export function rideControls(pause,retry){
    bouchet:'Bois du Bouchet',landing:pair('Landing','Atterrissage'),
    stopped:pair('Stopped','À l’arrêt'),landed:pair('Landed','Au sol'),
    finish:'Mer de Glace',blocked:pair('Obstacle','Obstacle'),edge:pair('Map edge','Limite'),
+   grab:pair('Kick grab','Grab tendu'),ready:pair('Release to jump','Relâcher pour sauter'),
+   extend:pair('Takeoff','Impulsion'),
    rail:pair('Sliding','Glisse'),air:pair('In the air','En l’air'),
    pause:pair('Paused','En pause'),ski:pair('On skis','Sur neige')
   }[label]??pair(label+' m up',label+' m de haut')

@@ -1,3 +1,4 @@
+import {kickPose} from './kickAir.js'
 // Distances in metres, speed along the horizontal track in m/s.
 const {sin,cos,abs,min,max,exp,PI}=Math
 const smooth=(x,a,b)=>{
@@ -23,8 +24,8 @@ function simpleTrick(speed,duration,peak,sequence){
 
 // Find the first intersection of a ballistic arc with the snow. Look for
 // convexity, not absolute steepness: a planar black run isn't a kicker.
-export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
- if(speed<7||speed>30)return null
+export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0){
+ if(speed<(impulse?4:7)||speed>30)return null
  const X=sin(yaw),Z=cos(yaw)
  const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
  const y=bed(0),grade=(bed(-2.5)-y)/2.5
@@ -32,8 +33,8 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
  if(!(grade>-.38&&grade<.75&&bed(-6)>y-1.6))return null
  if(edge){
   if(speed<9||abs(grade)>.36)return null
- }else if(relief<=.2)return null
- const pop=edge==='on'?4.3:edge==='off'?3.3:3.1+.35*smooth(relief,.2,.4)+.65*smooth(relief,.32,1.8)
+ }else if(!impulse&&relief<=.2)return null
+ const pop=impulse|| (edge==='on'?4.3:edge==='off'?3.3:3.1+.35*smooth(relief,.2,.4)+.65*smooth(relief,.32,1.8))
  const vy=pop-speed*grade
  // Sample the shoulders of the lip as well as the centre line.
  if(abs(bed(0,.5)-bed(0,-.5))>.62||solid(x,z,1)>y+.45)return null
@@ -45,7 +46,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
   const d=i*.25,t=d/speed,floor=bed(d),gap=altitude(jump,t)-floor
   if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>2.25||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
   if(gap<=0){
-   if(t<(edge ? .39 : .55)||peak<(edge ? .32 : .46))return null
+   if(t<(impulse?.26:edge?.39:.55)||peak<(impulse?.08:edge?.32:.46))return null
    let a=t-.25/speed,b=t
    for(let j=0;j<12;j++){
     const m=(a+b)/2
@@ -55,7 +56,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null){
    const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
    const landing=(bed(end-1)-bed(end+1))/2
    const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
-   if(!(drop>=(edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
+   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
    // Need room to absorb the landing on both skis and glide out of it.
    let last=bed(end)
    for(let j=0;j<=16;j++){
@@ -114,6 +115,29 @@ function rotation(t,duration,release=.1){
  return 2*PI*(progress-opening*opening/(2*open))/(end-(release+open)/2)
 }
 
+// For a manual spin, the takeoff sets momentum. Drawing the arms in
+// reduces yaw inertia. Opening them slows the spin, but does not change
+// the ballistic arc. Integrate the difference from a neutral 360 so a
+// player can trim both ways or let go of the stick for a straight landing.
+export function trimSpin(j,t,dt,turn,brake){
+ if(!j.manual||j.trick!=='360'||t<=.2)return
+ const start=max(.2,t-dt),end=min(t,j.duration)
+ if(end<=start)return
+ const desired=(brake?-brake:turn*j.sign)*(1-smooth(end/j.duration,.66,.9))
+ const prev=j.tight||0
+ j.tight=prev+(desired-prev)*(1-exp(-12*(end-start)))
+ const inertia=1-.065*(prev+j.tight)
+ const step=rotation(end,j.duration)-rotation(start,j.duration)
+ j.trim=(j.trim||0)+j.sign*step*(1/inertia-1)
+}
+
+export function airSpeed(j,t){
+ // Rails have three different vertical velocity segments, including
+ // the deck. Use the actual path and a one-sided tangent at its ends.
+ const vy=j.rail?(j.height(t+.0001)-j.height(t))/.0001:j.vy-gravity*t
+ return Math.hypot(j.speed,vy)
+}
+
 // A short loading phase and an explosive extension against the lip.
 // On touchdown a damped response starts at speed, reaches maximum flex
 // about 120 ms later and unloads slowly. Torso and hands follow the legs.
@@ -155,8 +179,8 @@ export function airPose(j,t){
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
  const pose={airborne,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
-  trick:j.trick,sign:j.sign,spin:airborne&&j.trick==='360'?angle*j.sign-pivot:0,
-  flip:airborne&&j.trick==='backflip'?-angle:0}
+  trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&j.trick==='360'?angle*j.sign-pivot+(j.trim||0):0,
+  flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}
  if(j.rail&&airborne){
   // Quarter turn on, weight both bindings, then unwind on the exit.
   // The head stays down the rail as the legs rotate beneath the torso.

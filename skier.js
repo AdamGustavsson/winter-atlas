@@ -1,9 +1,11 @@
+import {flexVertex,flexSki,flexGeometry} from './skiFlex.js'
 import {changeover,gearCue,pivotStep,footfall,poleStroke} from './motion.js'
 import {planeHeight} from './terrain.js'
 import {skiContact} from './skiContact.js'
+import {skiBalance} from './skiBalance.js'
+import {kickBody,kickHand,kickSki} from './kickAir.js'
 import {sunAim,sunWay} from './daylight.js'
 import * as T from 'three'
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {localLight} from './shadows.js'
 import {snowSpray} from './spray.js'
 import {skiTop} from './skis.js'
@@ -25,32 +27,52 @@ const V=T.Vector3,{lerp,clamp,smoothstep:S}=T.MathUtils
 const v=(x=0,y=0,z=0)=>new V(x,y,z),mix=(a,b,t)=>a.clone().lerp(b,t)
 const sum=(...parts)=>{const o=v();for(const [p,k=1] of parts)o.addScaledVector(p,k);return o}
 const turn=a=>Math.atan2(Math.sin(a),Math.cos(a))
-// Surface kinds: cloth, hard shell, mirror lens, metal, ski top, rubber.
-const CLOTH=0,SHELL=1,LENS=2,METAL=3,TOP=4,RUBBER=5
+// Surface kinds: cloth, hard shell, mirror lens, metal, ski top, rubber, leather.
+const CLOTH=0,SHELL=1,LENS=2,METAL=3,TOP=4,RUBBER=5,LEATHER=6
 const COAT=0x14757c,NAVY=0x16333c,PANTS=COAT,NECK=0x16333c,HAIR=0xd9a552,ORANGE=0xf0662a,PACK=0x2a3036,BOOT=0x30363d,BLACK=0x15191e,GLOVE=0x20262d,TAN=0xc08a52,STEEL=0xaab3ba,WHITE=0xf3f5f6
 const signs=[-1,1]
+// Keep the index on each box face. Small buckles only need one band of
+// bevels. A pack, which spans much more of the picture, gets three.
+function bevel(w,h,d,r){
+ r=Math.min(w/2,h/2,d/2,r)
+ const steps=r>.022?7:r>.008?5:3
+ const g=new T.BoxGeometry(1,1,1,steps,steps,steps),{position:p,normal:n}=g.attributes
+ const outside=v(),core=v(w/2-r,h/2-r,d/2-r)
+ for(let i=0;i<p.count;i++){
+  const sx=Math.sign(p.getX(i)),sy=Math.sign(p.getY(i)),sz=Math.sign(p.getZ(i))
+  outside.set(p.getX(i)-sx*.5/steps,p.getY(i)-sy*.5/steps,p.getZ(i)-sz*.5/steps).normalize()
+  n.setXYZ(i,outside.x,outside.y,outside.z)
+  p.setXYZ(i,sx*core.x+r*outside.x,sy*core.y+r*outside.y,sz*core.z+r*outside.z)
+ }
+ return g
+}
 // Rigid equipment, merged into one shape per moving part.
-function kit(){
+function kit(part=0){
  const at=[],norm=[],tint=[],surf=[],ix=[]
  function add(g,color,kind,m=new T.Matrix4(),uv){
   const n=at.length/3,p=new V(),r=new T.Matrix3().getNormalMatrix(m),{position:a,normal:b}=g.attributes
   for(let i=0;i<a.count;i++){
-   p.fromBufferAttribute(a,i);const w=uv?uv(p):[0,0];p.applyMatrix4(m);at.push(p.x,p.y,p.z)
+   p.fromBufferAttribute(a,i);const w=uv?.(p);p.applyMatrix4(m);at.push(p.x,p.y,p.z)
+   // Stable grain coordinates for the assembled boot, pack and glove.
+   surf.push(kind,w?w[0]:p.x+.47*p.z,w?w[1]:p.y-.62*p.z,part)
    p.fromBufferAttribute(b,i).applyMatrix3(r).normalize();norm.push(p.x,p.y,p.z)
-   tint.push((color>>16)/255,(color>>8&255)/255,(color&255)/255);surf.push(kind,...w,0)
+   tint.push((color>>16)/255,(color>>8&255)/255,(color&255)/255)
   }
   if(g.index)for(const i of g.index.array)ix.push(i+n);else for(let i=0;i<a.count;i++)ix.push(i+n)
  }
  const put=(x,y,z,rot=[0,0,0],s=[1,1,1])=>new T.Matrix4().compose(v(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(...rot)),v(...s))
  const k={
   add,
-  ball:(c,kind,x,y,z,a,b,d,rot)=>add(new T.SphereGeometry(1,28,20),c,kind,put(x,y,z,rot,[a,b,d])),
-  soft:(c,kind,x,y,z,a,b,d,r,rot)=>add(new RoundedBoxGeometry(a,b,d,3,r),c,kind,put(x,y,z,rot)),
+  ball(c,kind,x,y,z,a,b,d,rot){
+   const span=Math.max(a,b,d),n=span>.08?28:span>.03?18:span>.014?14:10
+   add(new T.SphereGeometry(1,n,Math.round(n*.65)),c,kind,put(x,y,z,rot,[a,b,d]))
+  },
+  soft:(c,kind,x,y,z,a,b,d,r,rot)=>add(bevel(a,b,d,r),c,kind,put(x,y,z,rot)),
   rod(c,kind,a,b,ra,rb=ra,n=12){
    const A=v(...a),B=v(...b),d=B.clone().sub(A),l=d.length()
    add(new T.CylinderGeometry(rb,ra,l,n,1),c,kind,new T.Matrix4().compose(A.add(B).multiplyScalar(.5),new T.Quaternion().setFromUnitVectors(v(0,1,0),d.divideScalar(l)),v(1,1,1)))
   },
-  bent(c,kind,points,r,n=10){add(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>v(...p))),16,r,n),c,kind)
+  bent(c,kind,points,r,n=10){add(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>v(...p))),Math.max(8,3*points.length),r,n),c,kind)
    for(const p of [points[0],points.at(-1)])k.ball(c,kind,...p,r,r,r)},
   // A closed skin through a list of outlines with equally many points.
   loft(c,kind,rings,uv){
@@ -91,11 +113,15 @@ function plank(){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(index);g.computeVertexNormals()
  m.add(g,WHITE,TOP,undefined,p=>[.5-p.x/.142,(p.z-HEEL)/LENGTH])
  m.loft(0x2a2f35,RUBBER,edge)
- for(const s of signs)for(let i=2;i<n-9;i+=1){const a=edge[i][s<0?0:1],b=edge[i+1][s<0?0:1];m.rod(STEEL,METAL,[a[0],a[1]+.0015,a[2]],[b[0],b[1]+.0015,b[2]],.0022,.0022,4)}
+ // Continuous steel, sharing each cross-section with the next segment.
+ for(const s of signs)m.loft(STEEL,METAL,edge.slice(2,n-8).map(row=>{
+  const [x,y,z]=row[s<0?0:1]
+  return [[x+.0022,y+.0015,z],[x,y-.0007,z],[x-.0022,y+.0015,z],[x,y+.0037,z]]
+ }))
  return m.done()
 }
 function ski(side){
- const m=kit()
+ const m=kit(side<0?-3:-4)
  // Binding: toe piece, heel piece, brake arms and a riser plate.
  m.soft(BLACK,SHELL,0,.028,.0,.078,.016,.44,.006)
  m.soft(0x2b3138,SHELL,0,.05,.205,.082,.034,.085,.012);m.soft(ORANGE,SHELL,0,.071,.21,.05,.012,.055,.005)
@@ -106,7 +132,7 @@ function ski(side){
 }
 // Boot: tread, lower shell, instep, buckles. The heel can leave the ski.
 function boot(side){
- const m=kit()
+ const m=kit(side<0?-3:-4)
  // One bevelled tread with a shallow arch. Both contact patches rest on the riser.
  const sole=[[-.142,.022,.042],[-.13,.034,.037],[-.076,.039,.037],[-.032,.036,.042],[.021,.038,.043],[.079,.046,.037],[.138,.043,.037],[.16,.037,.039],[.171,.026,.045]]
  m.loft(BLACK,RUBBER,sole.map(([z,w,y])=>[
@@ -128,7 +154,7 @@ function boot(side){
 }
 // Boot cuff around the shin: y runs up the shaft, z points to the toes.
 function cuff(side){
- const m=kit(),rings=[]
+ const m=kit(side<0?-3:-4),rings=[]
  for(const [y,w,d,z] of [[-.02,.049,.066,-.002],[.03,.052,.07,0],[.1,.055,.071,.002],[.17,.059,.073,.004],[.2,.061,.075,.004]])rings.push(Array.from({length:24},(_,i)=>{const a=-i/24*Math.PI*2;return [w*Math.cos(a),y+(y>.18?.02*Math.sin(-a+Math.PI):0),z+d*Math.sin(a)*-1]}))
  m.loft(BOOT,SHELL,rings.map(r=>r.slice().reverse()))
  m.ball(BLACK,CLOTH,0,.2,.003,.054,.035,.066);m.soft(0x2f3a45,SHELL,0,.1,.068,.05,.17,.016,.007)
@@ -140,12 +166,22 @@ function cuff(side){
 // Helmet, goggles, face and neck warmer. Looks along z, eyes at the origin.
 function head(woman,lowCollar=false){
  const m=kit()
- m.ball(0xd9a184,CLOTH,0,-.03,-.012,.076,.105,.088);m.ball(0xd39a7c,CLOTH,0,-.045,.077,.014,.022,.018)
+ m.ball(0xd9a184,CLOTH,0,-.03,-.012,.076,.105,.088)
  if(lowCollar){
+  m.ball(0xd39a7c,CLOTH,0,-.045,.077,.014,.022,.018)
   m.ball(0xd9a184,CLOTH,0,-.077,.026,.057,.049,.057)
   m.ball(0x753e33,CLOTH,0,-.079,.081,.017,.005,.003)
   m.ball(NECK,CLOTH,0,-.153,.004,.086,.048,.094)
- }else m.ball(NECK,CLOTH,0,-.092,.004,.086,.066,.094)
+ }else{
+  // A shaped windproof gaiter tucks under the nose bridge. A higher
+  // centre seam pulls the fabric off the mouth and down toward the chin.
+  const rows=[[-.16,.088,.078,-.01],[-.139,.091,.087,-.005],[-.128,.087,.086,-.005],[-.119,.09,.092,0],[-.09,.085,.097,0],[-.06,.083,.101,0],[-.032,.081,.099,0],[-.012,.08,.096,0]]
+  m.loft(NECK,CLOTH,rows.map(([y,w,d,z],j)=>Array.from({length:32},(_,i)=>{
+   const a=i*Math.PI/16,nose=Math.max(0,Math.sin(a))**20
+   return [w*Math.cos(a),y+.008*nose*(j/7),z+d*Math.sin(a)+.002*nose]
+  })))
+  for(const s of signs)m.bent(BLACK,CLOTH,[[s*.063,-.043,.061],[s*.034,-.067,.094],[s*.018,-.102,.097]],.0022,6)
+ }
  m.rod(NECK,CLOTH,[0,-.21,-.045],[0,lowCollar?-.136:-.09,-.012],.088,.082,24)
  if(woman)m.ball(HAIR,CLOTH,0,-.062,-.075,.07,.05,.045);if(woman)for(const s of signs)m.ball(HAIR,CLOTH,s*.077,-.055,.02,.014,.05,.03)
  // The shell flares a little above the ears and round the back.
@@ -162,15 +198,20 @@ function head(woman,lowCollar=false){
   m.soft(ORANGE,SHELL,s*.108,.03,-.04,.012,.018,.1,.005,[.12,0,s*-.05])
  }
  m.rod(BLACK,CLOTH,[-.03,-.142,.045],[.03,-.142,.045],.007);m.soft(BLACK,RUBBER,0,-.03,-.146,.05,.032,.02,.008)
+ // Goggle keeper, contrasting webbing tab and low-profile adjustment dial.
+ m.soft(BLACK,RUBBER,0,.022,-.164,.028,.058,.009,.004,[.06,0,0])
+ m.soft(0xb9c6c7,SHELL,0,.008,-.169,.018,.006,.003,.001)
+ m.rod(BLACK,RUBBER,[0,-.028,-.137],[0,-.032,-.157],.019,.016,24)
+ m.rod(0x54606b,METAL,[0,-.032,-.157],[0,-.032,-.159],.009,.009,20)
  // Goggles: frame, curved mirror lens and a strap around the helmet.
  const patch=(r,w,h)=>{const q=new T.SphereGeometry(r,36,18,Math.PI/2-w,w*2,Math.PI/2-h,h*2),a=q.attributes.position
   for(let i=0;i<a.count;i++){const u=Math.atan2(a.getX(i),a.getZ(i))/w,e=1-.24*Math.abs(u)**5,nose=a.getY(i)<0?.032*Math.exp(-((u/.2)**2))*-a.getY(i)/(r*h):0;a.setY(i,a.getY(i)*e+nose)}
   q.rotateY(0);q.computeVertexNormals();return q}
  const place=new T.Matrix4().makeTranslation(0,.0,-.004)
- m.add(patch(.104,.98,.47),BLACK,RUBBER,place);m.add(patch(.1095,.86,.37),0x3a7fb5,LENS,place)
+ m.add(patch(.111,1.08,.495),BLACK,RUBBER,place);m.add(patch(.113,.98,.421),0x3a7fb5,LENS,place)
  const band=[];for(let j=0;j<=3;j++)for(let i=0;i<=40;i++){const a=lerp(.85,Math.PI*2-.85,i/40),b=1-Math.cos(a);band.push(Math.sin(a)*.1205,.016+(j/3-.5)*.04+.004*b,-.022+Math.cos(a)*.1435)}
  const strap=new T.BufferGeometry(),ix=[];for(let j=0;j<3;j++)for(let i=0;i<40;i++){const a=j*41+i;ix.push(a,a+41,a+1,a+1,a+41,a+42)}
- strap.setAttribute('position',new T.Float32BufferAttribute(band,3));strap.setIndex(ix.concat(ix.slice().reverse()));strap.computeVertexNormals()
+ strap.setAttribute('position',new T.Float32BufferAttribute(band,3));strap.setIndex(ix);strap.computeVertexNormals()
  const q=strap.attributes.normal,b=strap.attributes.position;for(let i=0;i<q.count;i++){const n=v(b.getX(i),0,b.getZ(i)+.022).normalize();q.setXYZ(i,n.x,0,n.z)}
  m.add(strap,ORANGE,CLOTH)
  return m.done()
@@ -195,19 +236,33 @@ function headlamp(){
 // A glove closed around the grip. The pole runs along y, knuckles face z.
 function hand(side){
  const m=kit()
- m.soft(GLOVE,CLOTH,side*.034,0,-.012,.034,.092,.085,.015,[0,side*.22,0]);m.soft(TAN,CLOTH,side*.05,.002,-.008,.012,.07,.06,.006,[0,side*.22,0])
+ // The insulated gauntlet narrows into the heel of the palm. The thumb
+ // webbing sits between the pole and glove, visible in the helmet view.
+ m.ball(0x2a333b,LEATHER,side*.025,.001,-.029,.035,.044,.037)
+ m.soft(0x394550,CLOTH,side*.045,0,-.014,.028,.088,.079,.014,[0,side*.18,0])
+ m.soft(0x283039,LEATHER,side*.057,.002,-.014,.009,.06,.052,.004,[0,side*.18,0])
+ m.soft(0x966d42,LEATHER,side*.009,.005,-.033,.026,.073,.043,.012,[0,side*.32,0])
+ for(const y of [-.018,0,.018])m.rod(0x566270,CLOTH,[side*.063,y,-.031],[side*.058,y+.006,-.001],.0018,.0018,6)
  for(let i=0;i<4;i++){
-  const y=.034-i*.0225,l=[.94,1.04,1,.86][i]
-  m.bent(GLOVE,CLOTH,[[side*.036,y,.022],[side*.03,y,.043*l],[side*.004,y,.047*l],[-side*.024,y,.034*l],[-side*.03,y,.008]],.0125)
-  m.ball(TAN,CLOTH,side*.033,y,.04*l,.009,.0085,.009)
+  const y=.034-i*.0225,l=[.94,1.04,1,.86][i],end=-side*.027*l
+  m.bent(0x34404b,LEATHER,[[side*.044,y,.01],[side*.032,y,.04*l],[side*.004,y,.044*l],[end,y,.031*l],[end,y,.002]],.012)
+  m.bent(i===0?TAN:0x896347,LEATHER,[[end,y,.024*l],[end,y,.004],[-side*.021,y,-.012*l]],.011,8)
+  m.ball(GLOVE,CLOTH,side*.042,y,.027*l,.012,.0095,.014)
  }
- m.bent(GLOVE,CLOTH,[[side*.024,.036,-.03],[side*.002,.05,-.028],[-side*.022,.05,-.004],[-side*.026,.042,.024]],.0145)
+ m.bent(TAN,LEATHER,[[side*.013,.018,-.044],[-side*.006,.036,-.035],[-side*.026,.048,-.016],[-side*.031,.048,.008]],.0165)
+ m.bent(0x323d49,LEATHER,[[side*.02,.042,-.041],[-side*.004,.05,-.035],[-side*.027,.059,-.014],[-side*.033,.053,.015]],.012)
+ m.bent(0xf5c794,CLOTH,[[side*.021,.035,-.054],[-side*.009,.046,-.043],[-side*.031,.053,-.024],[-side*.041,.052,-.007]],.0013,5)
  return m.done()
 }
 function stick(side){
  const m=kit()
  // Pole: moulded grip, strap, two-part shaft and a powder basket.
- m.rod(BLACK,RUBBER,[0,-.075,0],[0,.075,0],.0135,.016,16);m.ball(BLACK,RUBBER,0,.08,0,.021,.015,.021);m.ball(ORANGE,SHELL,0,.09,0,.013,.008,.013)
+ m.rod(BLACK,RUBBER,[0,-.075,0],[0,.075,0],.0135,.016,16);m.ball(0x323b42,RUBBER,0,.08,0,.021,.015,.021)
+ m.rod(BLACK,RUBBER,[0,.081,0],[0,.093,0],.021,.018,20)
+ m.rod(ORANGE,SHELL,[0,.093,0],[0,.096,0],.014,.013,20)
+ m.rod(0x4d565f,METAL,[0,.096,0],[0,.097,0],.006,.006,12)
+ m.rod(ORANGE,SHELL,[0,-.073,0],[0,-.07,0],.014,.014)
+ for(let i=0;i<4;i++)m.rod(0x3c474f,RUBBER,[0,-.065+.005*i,0],[0,-.063+.005*i,0],.015,.015)
  m.bent(NAVY,CLOTH,[[0,.066,-.012],[side*.035,.05,-.055],[side*.03,-.02,-.075],[0,-.045,-.03]],.005,6)
  m.rod(0x2b3138,METAL,[0,-1.06,0],[0,-.07,0],.0058,.0085);m.rod(ORANGE,SHELL,[0,-.5,0],[0,-.3,0],.0084,.0089);m.rod(WHITE,SHELL,[0,-.29,0],[0,-.27,0],.0092)
  m.add(new T.TorusGeometry(.042,.0055,6,24),BLACK,RUBBER,new T.Matrix4().makeRotationX(Math.PI/2).setPosition(0,-1.03,0))
@@ -235,11 +290,29 @@ function packedShovel(){
 // side straps, and a shovel handle and probe showing.
 function pack(guide,withShovel=true){
  const m=kit()
- m.soft(PACK,CLOTH,0,0,-.075,.275,.44,.15,.06);m.soft(PACK,CLOTH,0,.2,-.06,.235,.1,.125,.045,[.18,0,0])
- m.soft(0x353d45,CLOTH,0,-.045,-.152,.215,.29,.05,.024);m.soft(0x1d2328,CLOTH,0,0,.005,.23,.4,.03,.014)
- m.soft(ORANGE,CLOTH,0,.247,-.06,.09,.012,.026,.005)
- for(const [y,w] of [[.075,.19],[-.02,.16]])m.soft(BLACK,RUBBER,0,y,-.179,w,.007,.005,.002)
- m.soft(ORANGE,CLOTH,.078,.055,-.183,.01,.04,.005,.002);m.soft(COAT,CLOTH,0,-.115,-.179,.07,.03,.004,.002)
+ // Loose sides bulge between the compression straps. The pocket at the
+ // rear tapers toward the base, leaving the stronger boot fabric exposed.
+ const panel=(color,rows)=>m.loft(color,CLOTH,rows.map(([y,w,z,d])=>Array.from({length:24},(_,j)=>{
+  const a=j*Math.PI/12,bias=t=>Math.sign(t)*Math.pow(Math.abs(t),.64)
+  return [bias(Math.cos(a))*w,y,z+bias(Math.sin(a))*d]
+ })))
+ panel(PACK,[[-.223,.087,-.069,.048],[-.205,.122,-.07,.072],[-.16,.135,-.074,.081],[-.102,.132,-.074,.08],[-.044,.139,-.075,.082],[.064,.14,-.072,.081],[.102,.133,-.071,.078],[.139,.137,-.07,.081],[.184,.131,-.065,.077],[.208,.108,-.056,.057]])
+ panel(0x42505e,[[-.19,.069,-.143,.016],[-.167,.091,-.15,.023],[-.109,.102,-.151,.026],[-.04,.111,-.15,.027],[.067,.112,-.148,.028],[.101,.093,-.144,.022],[.112,.074,-.134,.014]])
+ m.soft(PACK,CLOTH,0,.204,-.066,.245,.095,.152,.04,[.19,0,0])
+ m.soft(0x1d2328,CLOTH,0,0,.005,.23,.4,.03,.014)
+ m.bent(BLACK,CLOTH,[[-.044,.245,-.065],[-.033,.27,-.054],[.033,.27,-.054],[.044,.245,-.065]],.007,7)
+ m.soft(BLACK,CLOTH,0,.157,-.152,.034,.07,.012,.004,[.18,0,0])
+ m.soft(0x69717a,METAL,0,.146,-.161,.041,.028,.009,.003)
+ m.soft(BLACK,RUBBER,0,.146,-.167,.03,.011,.005,.002)
+ for(const s of signs){
+  m.bent(BLACK,RUBBER,[[s*.077,-.168,-.168],[s*.101,-.067,-.17],[s*.107,.068,-.164],[s*.077,.1,-.162],[0,.105,-.161]],.005,6)
+  m.bent(0x788897,CLOTH,[[s*.064,-.148,-.174],[s*.086,-.072,-.176],[s*.091,.058,-.173],[s*.07,.079,-.174]],.0026,6)
+  m.soft(BLACK,CLOTH,s*.066,.017,-.179,.019,.106,.007,.002,[0,0,-s*.13])
+  for(const y of [-.02,.02,.061])m.soft(0x677381,CLOTH,s*(.064+y*.13),y,-.184,.019,.005,.004,.001)
+ }
+ m.bent(ORANGE,CLOTH,[[.088,.097,-.165],[.094,.045,-.185],[.1,.046,-.18],[.093,.097,-.166]],.0036,6)
+ m.soft(COAT,CLOTH,0,-.122,-.178,.067,.032,.005,.002)
+ for(const k of signs)m.soft(0xd2dfe4,CLOTH,k*.009,-.122,-.182,.006,.025,.003,.001,[0,0,k*.73])
  if(guide){
   // A hank of rope folded across the lid and held by the centre strap.
   for(let i=0;i<8;i++){
@@ -286,28 +359,87 @@ function rack(){
 }
 function hips(guide){const m=kit();m.ball(guide?NAVY:PANTS,CLOTH,0,-.02,.0,.158,.125,.112);return m.done()}
 // Cloth is a grid of rings, bent into shape again every frame.
-function sleeve(part,rows,sides){
- const n=(rows+1)*(sides+1),g=new T.BufferGeometry(),pos=new Float32Array(n*3),nor=new Float32Array(n*3),surf=[],tint=[],ix=[]
- for(let j=0;j<=rows;j++)for(let i=0;i<=sides;i++){surf.push(CLOTH,i/sides,j/rows,part);tint.push(1,1,1);if(j<rows&&i<sides){const a=j*(sides+1)+i;ix.push(a,a+1,a+sides+1,a+1,a+sides+2,a+sides+1)}}
+function sleeve(part,rows,sides,side=1){
+ // One additional row of knitted liner spans from the wrist seam into
+ // the glove, independently of the direction the pole is pointing.
+ const last=rows+(part===2?1:0)
+ const n=(last+1)*(sides+1),g=new T.BufferGeometry(),pos=new Float32Array(n*3),nor=new Float32Array(n*3),surf=[],tint=[],ix=[]
+ for(let j=0;j<=last;j++)for(let i=0;i<=sides;i++){surf.push(CLOTH,i/sides,j/rows,part);tint.push(side,1,1);if(j<last&&i<sides){const a=j*(sides+1)+i;ix.push(a,a+1,a+sides+1,a+1,a+sides+2,a+sides+1)}}
  g.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));g.setAttribute('normal',new T.BufferAttribute(nor,3).setUsage(T.DynamicDrawUsage))
- g.setAttribute('tint',new T.Float32BufferAttribute(tint,3));g.setAttribute('surf',new T.Float32BufferAttribute(surf,4));g.setIndex(ix)
+ g.setAttribute('surf',new T.Float32BufferAttribute(surf,4));g.setIndex(ix)
  const circleX=new Float64Array(sides+1),circleZ=new Float64Array(sides+1)
  for(let i=0;i<=sides;i++){
   const w=i/sides*Math.PI*2
   circleX[i]=Math.cos(w);circleZ[i]=Math.sin(w)
  }
- // ring(t) gives centre, the two half axes and an optional outward ripple.
- function shape(ring){
+ // Cut the cloth once in material coordinates. Long bias folds run into the
+ // seams and the shorter pleats fan out from the joint. On flexion only
+ // the compressed side of the sleeve gathers. The first and last rings
+ // stay circular to meet the shoulder, glove and boot.
+ const cut=new Float32Array(n),pleat=new Float32Array(n)
+ for(let j=0;j<=rows;j++)for(let i=0;i<=sides;i++){
+  const u=(i%sides)/sides*2*Math.PI,t=j/rows,h=j*(sides+1)+i
+  const x=circleX[i],z=circleZ[i],bias=Math.sin(u*2+part*1.6)
+  const hem=S(t,.0,.08)*(1-S(t,.94,1)),a=part===1?.175:.5
+  const joint=Math.exp(-(((t-a)/.145)**2)),cuff=Math.exp(-(((t-.83)/.095)**2))
+  const fold=Math.sin(t*56+x*2.6+z*2+bias*.9)+.44*Math.cos(t*39-z*4)
+  // Keep the sleeve centred on the two straight bones. Only the
+  // articulated elbow gathers more cloth on the inside of the bend.
+  const elbow=part===2?1-S(Math.abs(t-.5),.09,.15):1
+  const drape=.021*Math.cos(u*6+t*3)+.019*Math.sin(u*4-t*8)+.012*Math.cos(t*31+bias*1.4)
+  const ridge=lerp(Math.sin(t*56+bias*2),fold,elbow)
+  cut[h]=part===4?1+.13*Math.cos(3*u+t*26)*Math.cos(29*t)+.06*Math.sin(6*u-t*31):
+    1+hem*(drape+ridge*((part===1?.046:.022)*joint+.043*cuff))
+  pleat[h]=part===4?0:.056*joint*fold*hem*elbow
+  let profile=1
+  if(part===2){
+   // A flattened shoulder cap tapers into the upper arm. Bias the
+   // crease lines toward the elbow from each side of the sleeve.
+   const cap=hem*(1-S(t,.16,.34))
+   const fan=(t-.5)*(62+16*z)+x*1.65+bias*.8
+   const tuck=Math.sin(fan)-.36*Math.cos(2*fan)
+   profile+=cap*(.037*Math.cos(2*u)-.062)
+   cut[h]+=profile-1+.024*joint*elbow*tuck
+   pleat[h]=joint*elbow*(.038*fold+.053*tuck)
+  }
+  if(part===3){
+   // The boot supports a roll of excess shell fabric. Interrupted
+   // diagonal pleats bunch above it, one pattern for each trouser leg.
+   const lean=side*x-.4*z
+   const dip=(t-.85+.038*lean+.017*bias)/.034
+   const roll=(t-.901+.026*lean-.012*bias)/.045
+   cut[h]+=hem*(.087*Math.exp(-roll*roll)-.085*Math.exp(-dip*dip))
+  }
+  // Store the skylight lost in the narrow valleys of the cloth in the
+  // spare green channel. Its coordinates stay attached during bending.
+  if(part===2||part===3)tint[3*h+1]=1-.2*clamp((profile-.026-cut[h])*11,0,1)
+ }
+ g.setAttribute('tint',new T.Float32BufferAttribute(tint,3))
+ function shape(ring,bend,palm){
   for(let j=0;j<=rows;j++){
    const [c,a,b]=ring(j/rows)
+   const dx=bend?bend.dot(a)/(a.length()||1):0,dz=bend?bend.dot(b)/(b.length()||1):0
    for(let i=0;i<=sides;i++){
-    const x=circleX[i],z=circleZ[i],k=(j*(sides+1)+i)*3
+    const h=j*(sides+1)+i,k=h*3
+    const f=cut[h]+pleat[h]*clamp(dx*circleX[i]+dz*circleZ[i],-.32,1.35)
+    const x=circleX[i]*f,z=circleZ[i]*f
     pos[k]=c.x+a.x*x+b.x*z;pos[k+1]=c.y+a.y*x+b.y*z;pos[k+2]=c.z+a.z*x+b.z*z
    }
   }
   const W=sides+1
-  for(let j=0;j<=rows;j++)for(let i=0;i<=sides;i++){
-   const k=j*W+i,l=j*W+(i===0?sides-1:i-1),r=j*W+(i===sides?1:i+1),d=j?k-W:k,u=j<rows?k+W:k
+  if(palm){
+   const first=rows*W*3,opposite=first+Math.round(sides/2)*3
+   for(let axis=0;axis<3;axis++){
+    const centre=(pos[first+axis]+pos[opposite+axis])*.5
+    const origin=palm.getComponent(axis)-centre*.44
+    for(let i=0;i<W;i++){
+     const k=first+3*i+axis
+     pos[k+3*W]=origin+pos[k]*.44
+    }
+   }
+  }
+  for(let j=0;j<=last;j++)for(let i=0;i<=sides;i++){
+   const k=j*W+i,l=j*W+(i===0?sides-1:i-1),r=j*W+(i===sides?1:i+1),d=j?k-W:k,u=j<last?k+W:k
    const ax=pos[r*3]-pos[l*3],ay=pos[r*3+1]-pos[l*3+1],az=pos[r*3+2]-pos[l*3+2],bx=pos[u*3]-pos[d*3],by=pos[u*3+1]-pos[d*3+1],bz=pos[u*3+2]-pos[d*3+2]
    const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx,q=Math.sqrt(x*x+y*y+z*z)||1
    nor[k*3]=x/q;nor[k*3+1]=y/q;nor[k*3+2]=z/q
@@ -316,15 +448,22 @@ function sleeve(part,rows,sides){
  }
  return {g,shape}
 }
-function shapeLimb(surface,a,b,c,out,radius,flat=1){
+function shapeLimb(surface,a,b,c,out,radius,flat=1,palm){
  // The bend is rounded, so cloth never creases to a point.
- const curve=t=>{const w=.3,s=t*2;if(s<1-w)return mix(a,b,s);if(s>1+w)return mix(b,c,s-1);const k=(s-1+w)/(2*w),p=mix(a,b,1-w),q=mix(b,c,w);return mix(mix(p,b,k),mix(b,q,k),k)}
+ const curve=t=>{
+  const w=.3,s=t*2
+  if(s<1-w)return mix(a,b,s)
+  if(s>1+w)return mix(b,c,s-1)
+  const k=(s-1+w)/(2*w),p=mix(a,b,1-w),q=mix(b,c,w)
+  return mix(mix(p,b,k),mix(b,q,k),k)
+ }
+ const bend=c.clone().sub(b).normalize().sub(b.clone().sub(a).normalize())
  surface.shape(t=>{
   const p=curve(t),d=curve(Math.min(1,t+.02)).sub(curve(Math.max(0,t-.02))).normalize(),x=v().crossVectors(out,d).normalize(),z=v().crossVectors(d,x),r=radius(t)
   return [p,x.multiplyScalar(r),z.multiplyScalar(r*flat)]
- })
+ },bend,palm)
 }
-const braidRadius=t=>.04*(1-.35*t)*(1+.14*Math.abs(Math.sin(t*28)))*(t>.86&&t<.89?.6:1)*(t>.97?.35:1)
+const braidRadius=t=>.032*(1-.35*t)*(1+.14*Math.abs(Math.sin(t*28)))*(t>.86&&t<.89?.6:1)*(t>.97?.35:1)
 function braid(){
  const surface=sleeve(4,64,16)
  return {g:surface.g,pose:(a,b,c,across)=>shapeLimb(surface,a,b,c,across,braidRadius)}
@@ -335,15 +474,33 @@ function finish(extra,air,u,lamp,top,wear,close=false){
  return new T.ShaderMaterial({transparent:true,side:T.DoubleSide,uniforms:{...extra,mode:u.mode,grain:u.grain,top,lamp,...wear},
   vertexShader:`
    attribute vec3 tint;attribute vec4 surf;varying vec3 world,nrm,paint,offset;varying vec4 what;
-   void main(){world=(modelMatrix*vec4(position,1.)).xyz;offset=mat3(modelMatrix)*position+(modelMatrix[3].xyz-cameraPosition);nrm=mat3(modelMatrix)*normal;paint=tint;what=surf;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);${close?'gl_Position.z=gl_Position.w*(-.999+.25*min(gl_Position.w,3.));':''}}`,
+   ${flexVertex}
+   void main(){vec3 n=normal,p=flexBoard(position,n);world=(modelMatrix*vec4(p,1.)).xyz;offset=mat3(modelMatrix)*p+(modelMatrix[3].xyz-cameraPosition);nrm=mat3(modelMatrix)*n;paint=tint;what=surf;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);${close?'gl_Position.z=gl_Position.w*(-.999+.25*min(gl_Position.w,3.));':''}}`,
   fragmentShader:`
    uniform vec3 mode;uniform sampler2D grain,top;uniform float lamp,cliffBounce;uniform bool harness;uniform vec3 coat,navy,helmet,accent,pack,hair;
    varying vec3 world,nrm,paint,offset;varying vec4 what;
+   uniform vec4 body[9];
+   uniform vec2 deposits;
    ${localLight}${air}
    float hash1(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4375.85);}
    float soft1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash1(i),hash1(i+vec2(1.,0.)),f.x),mix(hash1(i+vec2(0.,1.)),hash1(i+1.),f.x),f.y);}
-   float line1(float d,float w){float a=fwidth(d);return 1.-smoothstep(w,w+a,abs(d));}
-   float over(float edge,float d){float a=fwidth(d);return smoothstep(edge-a,edge+a,d);}
+   float line1(float d,float w){float a=max(.00001,.6*fwidth(d));return (1.-smoothstep(max(0.,w-a),w+a,abs(d)))*min(1.,1.45*w/a);}
+   float over(float edge,float d){float a=max(.00001,.55*fwidth(d));return smoothstep(edge-a,edge+a,d);}
+   // The mountain shadow grid misses objects the size of a knee. Solid
+   // angles give the loss of diffuse skylight from nearby body volumes.
+   // Project those same volumes along the sun for soft self-shadows.
+   vec2 bodyLight(vec3 n,vec3 sun){
+    float blocked=0.,shadow=0.;
+    for(int i=0;i<9;i++){
+     vec3 to=body[i].xyz-world;
+     float r=body[i].w,d2=max(dot(to,to),r*r),inv=inversesqrt(d2);
+     float facing=clamp(dot(to,n)*inv+.24,0.,1.),along=dot(to,sun);
+     blocked+=facing*r*r/d2;
+     float cover=1.-smoothstep(.48*r*r,1.63*r*r,d2-along*along);
+     shadow=max(shadow,cover*smoothstep(.35*r,1.1*r,along)*min(facing*4.,1.));
+    }
+    return vec2(1./(1.+.62*blocked),1.-.84*shadow);
+   }
    void main(){
     if(shadowView){gl_FragColor=encodeDepth();return;}
     vec3 ray=world-cameraPosition;float dist=length(ray);vec3 eye=-ray/dist,n=normalize(nrm);if(dot(n,eye)<0.)n=-n;
@@ -355,7 +512,7 @@ function finish(extra,air,u,lamp,top,wear,close=false){
     #ifdef GUIDE
      vec3 pants=navy;
     #else
-     vec3 pants=coat;
+     vec3 pants=mix(coat,navy,.43);
     #endif
     const vec3 pale=vec3(.95,.62,.2),ink=vec3(.05,.07,.08),web=vec3(.13,.15,.17);
     if(kind<.5){
@@ -374,12 +531,24 @@ function finish(extra,air,u,lamp,top,wear,close=false){
       c=mix(c,web,strap);bump+=.008*strap;
       c=mix(c,accent,line1(front-.098,.007)*line1(q.y-.6,.018)*step(q.x,.25));
      }else if(part>1.5&&part<2.5){
-      c=mix(navy,coat,over(.2,q.y));bump-=.003*line1(q.y-.2,.004);
+      // Extend the dark yoke farther down the outside of the arm.
+      float yoke=q.y-.153-.092*sin(q.x*6.2832);
+      c=mix(navy,coat,over(0.,yoke));bump-=.003*line1(yoke,.004);
+      c=mix(c,coat*.7,line1(yoke-.015,.0026));
       #ifdef GUIDE
        c=mix(c,vec3(.98),line1(q.y-.29,.046));
       #endif
       c=mix(c,coat*.72,over(.86,q.y));c=mix(c,ink,over(.925,q.y));
       c=mix(c,pale,line1(q.y-.33,.05)*line1(q.x-.5,.004));bump-=.002*line1(q.x-.5,.006);
+      float panel=abs(q.x-.5);
+      float guard=.805+.048*cos(panel*6.2832);
+      c=mix(c,mix(coat,navy,.68),over(guard,q.y));
+      c=mix(c,navy,line1(q.y-guard,.0035));
+      c=mix(c,vec3(.69,.78,.81),line1(q.y-guard-.014,.004)*line1(panel,.115));
+      c=mix(c,accent,line1(q.y-guard-.014,.004)*line1(panel-.142,.012));
+      float vent=abs(panel-.146-.115*(q.y-.55));
+      c=mix(c,navy,line1(vent,.009)*line1(q.y-.63,.112));
+      c=mix(c,accent,line1(vent,.007)*line1(q.y-.73,.019));
       // Reinforced cuff and contrasting bartacks on the adjustment tab.
       float cuff=line1(q.y-.92,.043);
       float stitch=line1(abs(q.y-.92)-.031,.0018);
@@ -398,8 +567,11 @@ function finish(extra,air,u,lamp,top,wear,close=false){
       float side=min(q.x,1.-q.x);c=pants;c=mix(c,ink,line1(side,.0045)*step(.2,q.y));bump+=.004*line1(side-.018,.003);
       float px1=abs(side-.105),pocket=max(px1/.07,abs(q.y-.27)/.085);
       bump+=.006*(1.-over(1.,pocket));c=mix(c,pants*.7,line1(pocket-1.,.035));c=mix(c,pale,line1(q.y-.215,.004)*step(px1,.05));
-      float knee=max(abs(q.x-.25)/.14,abs(q.y-.53)/.13);c=mix(c,pants*.78,1.-over(1.,knee));bump-=.002*line1(knee-1.,.03);
-      c=mix(c,navy,over(.9,q.y+.05*line1(q.x-.5,.2)));
+      float knee=max(abs(q.x-.25)/.165,abs(q.y-.52+.034*cos(q.x*6.2832))/.14);
+      c=mix(c,mix(pants,navy,.54),1.-over(1.,knee));bump-=.001*line1(knee-1.,.03);
+      float gaiter=q.y+.1*sin(q.x*6.2832)+.052*cos(q.x*6.2832);
+      c=mix(c,navy,over(.85,gaiter));
+      c=mix(c,navy,line1(gaiter-.835,.004));c=mix(c,ink,over(.975,q.y));
      }
      // Webbing follows the cloth through flexion, even on a kick turn.
      if(harness&&part>.5&&part<3.5&&(part<1.5||part>2.5)){
@@ -409,35 +581,67 @@ function finish(extra,air,u,lamp,top,wear,close=false){
       bump+=.006*line1(d,w);
      }
      if(part>.5&&part<3.5){
-      // Folds gather at the knee, the elbow and the waist, and run round the limb.
-      float joint=part<1.5?exp(-pow((q.y-.16)/.16,2.)):exp(-pow((q.y-.5)/.2,2.))+.8*exp(-pow((q.y-.92)/.08,2.));
+      // Only fine highlights remain in the shader. The primary folds
+      // affect the silhouette in the articulated mesh.
+      float delta=part<1.5?(q.y-.16)/.16:(q.y-.5)/.2;
+      float joint=exp(-delta*delta);
       vec2 w=vec2(cos(q.x*6.2832),sin(q.x*6.2832))*1.3;
-      float a=soft1(vec2(q.y*(part<1.5?17.:26.)+w.x*1.1,w.y*1.7+part*7.)),b=soft1(vec2(q.y*52.+w.y*2.,w.x*3.+part*3.));
-      if(part>1.5&&part<2.5){
-       // Shallow oblique creases gather near the sleeve ends. Round the
-       // fold crests to avoid sharp noisy edges on a close helmet camera.
-       float roll=soft1(vec2(q.y*32.+1.9*w.x+.46*a,w.y*.89+3.));
-       bump+=(.007*(roll-.5)+.003*(b-.5))*(.42+.85*joint);
-       c*=.93+.13*roll;
-      }else bump+=(.0105*abs(a-.5)*2.+.0026*b)*(.5+joint);
+      float a=soft1(vec2(q.y*17.+w.x*1.3,w.y*1.7+part*7.));
+      float roll=soft1(vec2(q.y*30.+1.9*w.x+.46*a,w.y*.89+3.));
+      bump+=(.0026*(roll-.5)+.0018*(a-.5))*(.65+.6*joint);
+      c*=paint.g*(.95+.10*roll);
      }
-     c*=.965+.07*soft1(q*vec2(180.,260.));gloss=.045;tight=14.;
-    }else if(kind<1.5){gloss=.42;tight=90.;}
+     float weave=soft1(q*vec2(176.,248.));
+     c*=1.+.1*(weave-.5)*(1.-smoothstep(.002,.012,length(fwidth(q))));
+     gloss=.054;tight=17.;
+    }else if(kind<1.5){gloss=.27;tight=58.;}
     else if(kind<2.5){
-     // The lens mirrors the snow, the skyline and the sky.
-     vec3 r=reflect(-eye,n);float sky=smoothstep(-.05,.09,r.y+.05*sin(atan(r.x,r.z)*9.));
-     c=mix(vec3(.93,.52,.2),mix(vec3(.36,.62,.72),vec3(.09,.2,.5),smoothstep(0.,.75,r.y)),sky);gloss=1.3;tight=220.;
+     // Curved interference coating with a stylised distant ridge. Sample
+     // in reflected directions so it stays still as the head turns.
+     vec3 r=reflect(-eye,n);
+     float ridge=.11+.38*(soft1(r.xz*4.2)-.5)+.085*(soft1(r.xz*17.)-.5);
+     float alt=r.y-ridge;
+     vec3 ice=mix(vec3(.95,.45,.12),vec3(.49,.09,.18),smoothstep(-.63,.02,alt));
+     ice=mix(ice,vec3(.14,.08,.2),smoothstep(-.17,-.05,alt));
+     vec3 sky=mix(vec3(.72,.60,.49),vec3(.095,.29,.62),smoothstep(-.04,.45,alt));
+     c=mix(ice,sky,smoothstep(-.09,.1,alt));
+     c=mix(c,vec3(.32,.68,.78),.52*pow(1.-clamp(dot(eye,n),0.,1.),2.));
+     gloss=1.2;tight=210.;
     }else if(kind<3.5){vec3 r=reflect(-eye,n);c*=.45+.75*smoothstep(-.25,.35,abs(r.y));gloss=.8;tight=70.;}
     else if(kind<4.5){c=texture2D(top,vec2(q.x,1.-q.y)).rgb;gloss=.32;tight=110.;}
-    else{gloss=.08;tight=20.;}
-    if(bump!=0.){
+    else if(kind<5.5){gloss=.08;tight=20.;}
+    else{
+     float pebble=soft1(q*340.);
+     c*=.94+.12*pebble;bump+=.00036*pebble;
+     gloss=.14;tight=25.;
+    }
+    // Grains cling to the ankle creases, the recesses beside the boot
+    // and the top sheet. Keep this noise in the material's own frame.
+    bool hem=part==3.&&q.y>.67,board=kind==4.;
+    if(hem||board||part< -2.5){
+     bool rightSide=hem?paint.x<0.:(part== -3.||part== -1.);
+     float film=rightSide?deposits.x:deposits.y;
+     float zone=hem?smoothstep(.67,.97,q.y):(.5+.5*max(0.,n.y));
+     if(board)zone*=1.-smoothstep(.08,.38,abs(q.y-.47));
+     vec2 cell=board?q*vec2(4.,59.):(hem?q*vec2(21.,28.):q*35.);
+     if(rightSide)cell.x+=18.23;
+     float crust=.68*soft1(cell+part)+.32*soft1(cell*3.1);
+     float dust=film*zone*smoothstep(.53,.8,crust+.055*film);
+     c=mix(c,vec3(.86,.91,.97),dust*.86);gloss*=1.-dust*.7;
+    }
+    // The first-person arms use a displaced skeleton. The shadow body's
+    // location would cast false bands across those gloves.
+    vec2 local=${close?'vec2(1.)':'bodyLight(n,sunDir())'};
+    if(kind<.5||kind>5.5){
      // Lift the surface by the height of its seams and folds.
      vec3 px=dFdx(offset),py=dFdy(offset),r1=cross(py,n),r2=cross(n,px);float det=dot(px,r1),fade=1.-smoothstep(12.,34.,dist);
-     vec3 grad=sign(det)*(dFdx(bump)*r1+dFdy(bump)*r2);n=normalize(max(abs(det),1e-12)*n-grad*fade*1.6);
+     vec3 grad=sign(det)*(dFdx(bump)*r1+dFdy(bump)*r2)/max(abs(det),1e-12);
+     n=normalize(n-grad*fade*min(1.,.48/max(.001,length(grad))));
     }
-    vec3 s=sunDir();float lit=lamp*occlusion(world+n*.03);
+    vec3 s=sunDir();float lit=lamp*occlusion(world+n*.03)*local.y;
     vec3 bounce=(skyLight()*.35+sunLight()*.34*lamp)*max(0.,.55-.45*n.y);
-    vec3 shine=c*(skyLight()*(.6+.34*n.y)+bounce+sunLight()*lit*pow(max(0.,dot(n,s)),.85)*1.1);
+    vec3 shine=c*((skyLight()*(.65+.37*n.y)+bounce)*local.x+sunLight()*lit*pow(max(0.,dot(n,s)),.85)*1.1);
+    if(kind>1.5&&kind<2.5)shine=c*(.6*skyLight()+vec3(.26)+.5*lamp*sunLight());
     // Broad return from the snow on dark gloves, trousers and sleeves.
     // Work in this shader's display-space palette and preserve night contrast.
     float darkCloth=(1.-smoothstep(.10,.42,max(c.r,max(c.g,c.b))))*(1.-step(1.5,kind));
@@ -445,7 +649,7 @@ function finish(extra,air,u,lamp,top,wear,close=false){
     float rim=pow(clamp(1.-dot(n,eye),0.,1.),4.);
     // Cool skylight reflected from the snowfield on a shaded rock step.
     shine+=cliffBounce*(1.-lit)*skyLight()*(c*(.46-.18*n.y)+.14*rim);
-    shine+=sunLight()*lit*gloss*pow(max(0.,dot(reflect(-s,n),eye)),tight)+skyLight()*rim*(.06+gloss*.35);
+    shine+=sunLight()*lit*gloss*pow(max(0.,dot(reflect(-s,n),eye)),tight)+skyLight()*rim*(.09+gloss*.35)*local.x;
     gl_FragColor=vec4(atmosphere(shine,ray,dist,eye,s),1.);
    }`})
 }
@@ -508,24 +712,94 @@ const shared={},once=(name,make)=>shared[name]??=make()
 // fine: how closely the clothes are woven. Friends further off need less.
 export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false}){
  const lamp={value:1},print=skiTop(),sheet={value:print.texture},wear=Object.fromEntries(Object.keys(looks.her).map(k=>[k,{value:new T.Color()}])),mat=finish(extra,air,u,lamp,sheet,wear),near=finish(extra,air,u,lamp,sheet,wear,true),group=new T.Group(),all={},shadows=[]
+ const boardFlex={value:new T.Vector4()},bendBoard={'-1':flexSki(),1:flexSki()}
+ mat.uniforms.boardFlex=near.uniforms.boardFlex=boardFlex
  mat.uniforms.harness={value:false}
  near.uniforms.harness=mat.uniforms.harness
+ const body=Array.from({length:9},()=>new T.Vector4()),centre=v()
+ near.uniforms.body=mat.uniforms.body={value:body}
+ const deposits=new T.Vector2()
+ mat.uniforms.deposits=near.uniforms.deposits={value:deposits}
+ // Two independent reservoirs. The loaded ski catches more spray.
+ // Cool, stationary gear holds it until airflow scours the surface.
+ function collect(dt,pace,lean,brake,contact,pressure,sink){
+  const speed=S(pace,1,16),shed=.035+.45*speed+(contact?0:.65)
+  for(const k of signs){
+   const spray=contact?speed*(.85*Math.abs(lean)+1.85*brake+1.42*sink):0
+   const gain=spray*clamp(.65+.44*k*lean,.2,1)*clamp(pressure,.25,1.8)
+   const total=gain+shed,key=k<0?'x':'y'
+   deposits[key]+=(gain/total-deposits[key])*(1-Math.exp(-dt*total))
+  }
+ }
+ // Use each part's final transform, including a rotation in the air.
+ function blocker(i,name,y,z,r){
+  centre.set(0,y,z).applyMatrix4(all[name].matrix).applyQuaternion(group.quaternion).add(group.position)
+  body[i].set(centre.x,centre.y,centre.z,r)
+ }
+ function updateShading(woman){
+  blocker(0,woman?'headW':'head',.012,-.018,.117)
+  blocker(1,'hips',.015,0,.148)
+  blocker(2,'hood',-.112,.028,.138)
+  blocker(3,'pack',-.09,-.077,.098)
+  blocker(4,'pack',.109,-.077,.103)
+  for(const k of signs){
+   blocker(k<0?5:6,'cuff'+k,.416,0,.102)
+   blocker(k<0?7:8,'cuff'+k,.207,0,.094)
+  }
+ }
  near.uniforms.cliffBounce=mat.uniforms.cliffBounce={value:0}
  if(guide)mat.defines.GUIDE=1
  // The shared shadow map is redrawn in steps, too slowly for someone at racing
  // speed. This skier is flattened onto the snow instead. Taking the darker of
  // two colours keeps overlapping parts from adding up.
- const plane={value:new T.Vector4(0,1,0,0)},shade=new T.ShaderMaterial({depthWrite:false,side:T.DoubleSide,transparent:true,blending:T.CustomBlending,blendEquation:T.MinEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6,
-  uniforms:{mode:u.mode,grain:u.grain,lamp,plane},
-  vertexShader:`uniform vec3 mode;uniform vec4 plane;varying float away;void main(){vec3 p=(modelMatrix*vec4(position,1.)).xyz,s=${sunAim};float t=(dot(plane.xyz,p)-plane.w)/max(.12,dot(plane.xyz,s));away=t;p-=s*max(0.,t);p+=plane.xyz*.012;vec4 q=viewMatrix*vec4(p,1.),c=projectionMatrix*q;float near=min(-.7,q.z+.05);c.z=(projectionMatrix[2][2]*near+projectionMatrix[3][2])/-near*c.w;gl_Position=q.z<-.7?c:projectionMatrix*q;}`,
-  fragmentShader:`uniform vec3 mode;uniform float lamp;varying float away;void main(){vec3 dark=mix(vec3(.40,.51,.74),vec3(.34,.40,.62),mode.z);gl_FragColor=vec4(mix(vec3(1.),dark,lamp*(1.-smoothstep(4.,9.,away))),1.);}`})
+ const plane={value:new T.Vector4(0,1,0,0)},caster={depthWrite:false,side:T.DoubleSide,transparent:true,blending:T.CustomBlending,blendEquation:T.MinEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6,
+  uniforms:{mode:u.mode,lamp,plane,boardFlex},
+  vertexShader:`uniform vec3 mode;uniform vec4 plane;varying float away;attribute vec4 surf;
+  #ifdef POLE
+   varying float across;
+  #endif
+  ${flexVertex}
+  void main(){
+   vec3 n=normal,p=(modelMatrix*vec4(flexBoard(position,n),1.)).xyz,s=${sunAim};
+   float incidence=max(.12,dot(plane.xyz,s));
+   away=(dot(plane.xyz,p)-plane.w)/incidence;
+   #ifdef POLE
+    // Broaden the pole's projection by the apparent radius of the sun.
+    // The projected radial normal runs from -1 to 1 across the shaft.
+    vec3 side=cross(modelMatrix[1].xyz,s),radial=mat3(modelMatrix)*n;
+    across=dot(radial,side)*inversesqrt(max(.001,dot(side,side)));
+    p+=radial*clamp(.00465*away,0.,.025);
+   #endif
+   p-=s*max(0.,(dot(plane.xyz,p)-plane.w)/incidence);
+   p+=plane.xyz*.012;
+   vec4 q=viewMatrix*vec4(p,1.),c=projectionMatrix*q;
+   float near=min(-.7,q.z+.05);c.z=(projectionMatrix[2][2]*near+projectionMatrix[3][2])/-near*c.w;
+   gl_Position=q.z<-.7?c:projectionMatrix*q;
+  }`,
+  fragmentShader:`uniform vec3 mode;uniform float lamp;varying float away;
+  #ifdef POLE
+   varying float across;
+  #endif
+  void main(){
+   vec3 dark=mix(vec3(.40,.51,.74),vec3(.34,.40,.62),mode.z);
+   float shade=lamp*(1.-.24*smoothstep(.35,4.,away))*(1.-smoothstep(4.,9.,away));
+   #ifdef POLE
+    // The solar disc can be wider than the shaft. Approximate its
+    // coverage with the overlap of two strips, rounded at the edges.
+    float blur=clamp(.00465*away,.0001,.025),radius=.007;
+    float inside=(1.-abs(across))*(radius+blur);
+    shade*=smoothstep(0.,2.*min(radius,blur),inside)*min(1.,radius/blur);
+   #endif
+   gl_FragColor=vec4(mix(vec3(1.),dark,shade),1.);
+  }`}
+ const shade=new T.ShaderMaterial(caster),poleShade=new T.ShaderMaterial({...caster,defines:{POLE:1}})
  const own=(name,g)=>{const mesh=new T.Mesh(g,/^(view|grip)/.test(name)?near:mat);mesh.frustumCulled=false;mesh.renderOrder=25;mesh.matrixAutoUpdate=false;group.add(mesh)
-  const flat=new T.Mesh(g,shade);flat.frustumCulled=false;flat.renderOrder=24;flat.matrixAutoUpdate=false;flat.matrix=mesh.matrix;group.add(flat);shadows.push([flat,mesh])
+  const flat=new T.Mesh(g,name.startsWith('pole')?poleShade:shade);flat.frustumCulled=false;flat.renderOrder=24;flat.matrixAutoUpdate=false;flat.matrix=mesh.matrix;group.add(flat);shadows.push([flat,mesh])
   return all[name]=mesh
  }
  const cloth={}
- const cover=(name,part,rows,sides)=>{cloth[name]=sleeve(part,Math.round(rows*fine),Math.round(sides*fine));own(name,cloth[name].g)}
- for(const k of signs){own('ski'+k,once('ski'+k,()=>ski(k)));own('boot'+k,once('boot'+k,()=>boot(k)));own('pole'+k,once('pole'+k,()=>stick(k)));own('skiPlank'+k,once('skiPlank'+k,()=>plank()));own('cuff'+k,once('cuff'+k,()=>cuff(k)));own('hand'+k,once('hand'+k,()=>hand(k)));cover('arm'+k,2,30,20);cover('view'+k,2,30,20);own('grip'+k,all['hand'+k].geometry);own('gripPole'+k,all['pole'+k].geometry);cover('leg'+k,3,34,24)}
+ const cover=(name,part,rows,sides)=>{cloth[name]=sleeve(part,Math.round(rows*fine),Math.round(sides*fine),name==='leg-1'?-1:1);own(name,cloth[name].g)}
+ for(const k of signs){own('ski'+k,once('ski'+k,()=>ski(k)));own('boot'+k,once('boot'+k,()=>boot(k)));own('pole'+k,once('pole'+k,()=>stick(k)));own('skiPlank'+k,once('skiPlank'+k,()=>flexGeometry(plank(),k)));own('cuff'+k,once('cuff'+k,()=>cuff(k)));own('hand'+k,once('hand'+k,()=>hand(k)));cover('arm'+k,2,30,20);cover('view'+k,2,30,20);own('grip'+k,all['hand'+k].geometry);own('gripPole'+k,all['pole'+k].geometry);cover('leg'+k,3,34,24)}
  own('head',once('head',()=>head(false)));own('headW',once('headW',()=>head(true)));own('hood',once('hood',()=>hood()));own('gopro',once('gopro',()=>gopro()));own('headlamp',once('headlamp',()=>headlamp()));own('hips',once(guide?'guideHips':'hips',()=>hips(guide)));own('pack',once(guide?'guidePack':'pack',()=>pack(guide)));cover('braid',4,44,12);cover('coat',1,34,40)
  own('rack',once('rack',rack))
  for(const k of signs)own('web'+k,once('web',()=>{const m=kit();m.soft(0x363c42,CLOTH,0,0,0,.032,1,.012,.005);return m.done()}))
@@ -542,19 +816,22 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
  }
  group.visible=false;scene.add(group)
  const spray=snowSpray(scene,u,grooming)
- let wind=0,last=null,rate=0,plant={'-1':0,1:0}
- const basis=new T.Matrix4(),plants={},touches={}
+ let wind=0,last=null,rate=0,lipCross=0,plant={'-1':0,1:0}
+ const basis=new T.Matrix4(),plants={},touches={},balance=skiBalance()
  // Put a part at p with its y axis along up and its z axis near ahead.
  function put(name,p,up,ahead,scale=1){
   const y=up.clone().normalize(),x=v().crossVectors(y,ahead).normalize(),z=v().crossVectors(x,y),m=all[name]
   m.matrix.copy(basis.makeBasis(x,y,z).setPosition(p));if(scale!==1)m.matrix.scale(scale.isVector3?scale:v(scale,scale,scale))
  }
- function limb(name,...args){
-  shapeLimb(cloth[name],...args)
+ function limb(name,a,b,c,out,radius){
+  if(radius!==upper)return shapeLimb(cloth[name],a,b,c,out,radius)
+  const own=name.startsWith('view'),side=Number(name.slice(own?4:3))
+  const palm=v(side*.024,0,-.029).applyMatrix4(all[(own?'grip':'hand')+side].matrix)
+  shapeLimb(cloth[name],a,b,c,out,radius,1,palm)
  }
  const ladder=stops=>t=>{let i=1;while(i<stops.length-1&&t>stops[i][0])i++;const [a,b]=stops[i-1],[c,d]=stops[i];return lerp(b,d,S(t,a,c))}
- const thigh=ladder([[0,.118],[.12,.125],[.34,.117],[.5,.107],[.62,.111],[.8,.112],[.92,.119],[1,.116]]),upper=ladder([[0,.014],[.035,.064],[.1,.093],[.35,.083],[.5,.077],[.75,.071],[.9,.062],[.95,.05],[1,.054]])
- const wide=ladder([[0,.196],[.1,.205],[.3,.186],[.55,.182],[.74,.199],[.86,.164],[.94,.098],[1,.092]]),deep=ladder([[0,.168],[.1,.176],[.3,.166],[.55,.153],[.74,.137],[.86,.114],[.94,.094],[1,.092]])
+ const thigh=ladder([[0,.117],[.12,.121],[.34,.111],[.5,.101],[.62,.103],[.8,.108],[.92,.108],[1,.096]]),upper=ladder([[0,.052],[.065,.083],[.155,.095],[.35,.083],[.5,.077],[.75,.068],[.88,.057],[.945,.048],[.974,.043],[1,.029]])
+ const wide=ladder([[0,.196],[.1,.205],[.3,.186],[.55,.182],[.74,.204],[.84,.198],[.91,.158],[.97,.108],[1,.092]]),deep=ladder([[0,.168],[.1,.176],[.3,.166],[.55,.153],[.74,.137],[.86,.127],[.94,.094],[1,.092]])
  const broad=ladder([[0,0],[.3,.014],[.55,.025],[.74,.021],[.86,.014],[.94,0],[1,0]])
  function update(r,eye,light,now,camera){
   const tour=r?.tour,secured=!!r?.harness
@@ -566,17 +843,32 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   for(const k in wear)wear[k].value.setRGB(...rgb(outfit[k]))
   lamp.value=light;const model=print.show(r.skis)
   // A tour crosses hidden crevasses on the level of the snow around them.
-  const jump=r.air,flying=jump?.airborne,ready=jump?.ready||0
-  const grab=jump?.grab||0,scissors=jump?.scissors||0,tweak=jump?.tweak||0
+  // Contact-only poses can carry just a rail height or landing force.
+  const jump=r.air&&r.air.extend==null?
+   {load:0,extend:0,tuck:0,reach:0,hands:0,fold:0,...r.air}:r.air
+  const flying=jump?.airborne
+  const preload=r.load||0,pop=r.pop||0,slip=r.slip||0
+  const ready=Math.max(jump?.ready||0,Math.min(1,preload+pop))
+  const grab=jump?.grab||0,scissors=jump?.scissors||0,tweak=jump?.tweak||0,kick=jump?.kick||0
   const grind=jump?.grind||0,press=jump?.press||0,pivotYaw=r.stabilize&&!grind?0:jump?.pivot||0
   const surface=r.deck==null?(x,z)=>snow(x,z,eye):(x,z)=>Math.max(r.deck,snow(x,z,eye))
   const bed=surface(r.x,r.z)
+  const dt=last?now-last.now:0,travelled=last?Math.hypot(r.x-last.x,r.z-last.z):0
+  const cut=!last||dt<0||dt>.5||travelled>6,still=cut||dt===0
   // In flight the running surfaces follow the skis, independent of the
   // terrain passing below. Blend back to separate edge contacts at touchdown.
   const ground=flying?jump.y+.24*jump.tuck:bed
+  // Carry the traverse's cant off the lip. Without it the downhill
+  // leg springs up to the level of the high boot in a single frame.
+  const releaseCant=jump?.float&&!press&&!grind?S(jump.extend,.35,1):0
+  const leftX=Math.cos(r.yaw),leftZ=-Math.sin(r.yaw)
+  if(releaseCant&&(cut||!flying||!last?.flying)){
+   const offset=.55
+   lipCross=(surface(r.x+leftX*offset,r.z+leftZ*offset)-surface(r.x-leftX*offset,r.z-leftZ*offset))/(2*offset)
+  }
   const snowAt=jump?.float?(x,z)=>{
-   const d=(x-r.x)*Math.sin(r.yaw)+(z-r.z)*Math.cos(r.yaw)
-   const plane=ground-d*jump.grade
+   const d=-(x-r.x)*leftZ+(z-r.z)*leftX,side=(x-r.x)*leftX+(z-r.z)*leftZ
+   const plane=ground-d*jump.grade+side*lipCross*releaseCant
    if(jump.float===1&&jump.tuck>.05)return plane
    const h=surface(x,z)
    // The tips project beyond the lip while the tails are still loaded.
@@ -613,9 +905,8 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   }
   // Positive bank is a right turn. The left leg (+L) carries the load.
   // Read the release before the skis go flat so the next hand can lead.
-  const dt=last?now-last.now:0,travelled=last?Math.hypot(r.x-last.x,r.z-last.z):0
-  const cut=!last||dt<0||dt>.5||travelled>6,still=cut||dt===0
-  if(!last)wind=0;else if(!still&&dt>.004)wind+=(S(travelled/dt,1,17)-wind)*(1-Math.exp(-dt*3))
+  if(cut)wind=S(r.speed||0,1,17)
+  else if(!still&&dt>.004)wind+=(S(travelled/dt,1,17)-wind)*(1-Math.exp(-dt*3))
   if(cut){
    rate=0;plant={'-1':0,1:0};touches[1]=touches[-1]=null
    spray.reset()
@@ -628,13 +919,16 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   }
   const pace=r.speed??0,brake=r.skid||0,moving=glide*S(pace,.8,4)
   const switching=S(Math.abs(rate),.26,1.4)*moving*(1-ready)
-  const release=switching*(1-S(Math.abs(lean),.08,.46))
-  const tuck=(1-ready)*clamp(r.tuck||0,0,1)*(1-S(Math.abs(lean),.07,.52))*(1-.94*switching)*(1-brake)
+  const retraction=switching*(1-S(Math.abs(lean),.08,.46))
+  const crouch=clamp(r.tuck||0,0,1)*(1-S(Math.abs(lean),.07,.52))*(1-.94*switching)*(1-brake)
   // Follow the snow in the direction of travel. On unfilmed lines sample
   // a few metres around the bindings in place of the film's compression.
   const alongSnow=d=>snowAt(r.x+X*d,r.z+Z*d)
   const fall=(alongSnow(-1)-alongSnow(1))/2,grade=clamp(fall,-.5,1.3)
   const flex=r.flex??(moving?Math.tanh((alongSnow(-2.6)+alongSnow(2.6)-2*ground)*2.1)*moving:0)
+  const body=balance(r,dt>.004?dt:0,cut||!glide,moving,ready,flex,retraction,crouch)
+  const {tuck,release,upper:shoulderBank,slide}=body
+  const planted=glide*S(Math.abs(slip),.16,.85)*(1-moving)
   const normal=sum([U],[F,grade]).normalize(),tangent=sum([F],[U,-grade]).normalize()
   const phase=tour?.phase||0,go=tour?.go||0,beat=Math.cos(phase)
   const stride=footfall(phase,1).lead*(tour?.stride??1),swing=stride*(skin+march)
@@ -673,18 +967,33 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   }
   const idle=stand*(1-sit),breath=Math.sin(now*1.72+(tour?.pause?.seed||0)*2)
   const lower=rope?march:0,weight=go*beat,drop=Math.cos(phase*2)
-  const pivot=tour?.pause?.pivot
+  const pivot=tour?.pause?.pivot??r.pivot
   // Keep the jacket facing more down the hill as the legs steer across
   // it. Look through the turn without dragging both shoulders along.
-  const cross=moving?(snowAt(r.x-L.x,r.z-L.z)-snowAt(r.x+L.x,r.z+L.z))/2:0
-  const camber=Math.atan(cross*normal.y)*moving
+  const cross=moving||planted?(snowAt(r.x-L.x,r.z-L.z)-snowAt(r.x+L.x,r.z+L.z))/2:0
+  const camber=Math.atan(cross*normal.y)*(moving+planted)
   // The outside ski loads towards the shovel as the new edge engages.
   // Pressure migrates to the heel as the skier finishes the arc.
   const transfer=Math.tanh(3.8*lean*rate)*S(pace,8,11)*moving*(1-brake)*(1-ready)
-  const ski=skiStance({lean,camber,moving,flex,release,brake,tuck,ready,transfer,bendKnees:(jump?.compression||0)+.07*Math.abs(grab)})
+  // Keep the shins against the cuffs as the legs drive off the lip.
+  // The airborne extension takes over from the last push at full lift
+  // and fades out before either hand takes hold of a ski.
+  const pushOff=pop+(r.pop!=null?jump?.extend||0:0)
+  const compression=(jump?.compression||0)+.215*preload-.105*pop+.044*pushOff+.07*Math.abs(grab)
+  const ski=skiStance({lean,camber,moving,flex:body.absorb,release,brake:.43*brake+.57*body.brace,
+   tuck,ready,transfer,bendKnees:compression})
   const {incline,counter,legLength,setback,pressure,bank}=ski
   const windup=press*(jump?.sign||0)
-  const face=yaw+counter-.48*grind*pivotYaw-.36*tweak+.46*grab-.24*scissors+.32*windup+
+  // Wind the shoulders against a loaded spin. Once airborne the
+  // eyes lead the turn, settling on the landing before the skis.
+  const coil=preload*(r.edge||0)+(jump?.trick==='360'?jump.sign*jump.load:0)
+  const angle=Math.abs(jump?.spin||0)
+  const spot=angle&&!r.stabilize?jump.sign*S(angle,0,1.35)*clamp(2*Math.PI-angle,0,1):0
+  const unwind=.24*spot*(1-Math.max(Math.abs(grab),Math.abs(kick)))-.31*coil
+  // The skis skid sideways first. Keep shoulders pointing closer to
+  // the direction of travel while the hips turn with the bindings.
+  const checkTurn=glide*(.53*slip-.18*slide)*moving
+  const face=yaw+counter-checkTurn+unwind+.19*(lean-shoulderBank)*moving-.48*grind*pivotYaw-.36*tweak+.46*grab-.24*scissors+.32*windup+
    clamp(turn(r.gaze-yaw),-1,1)*(.68*(1-.8*W)+.21*stand-.51*moving)*(1-lower)
   const D=v(Math.sin(face),0,Math.cos(face)),E=v(Math.cos(face),0,-Math.sin(face))
   const hip=sum([U,blend(0,.93+.016*drop,.89+.02*drop,.95,.47)+.063*quiet-.105*load+.007*breath*stand],
@@ -714,38 +1023,58 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const twist=sum([L,.55],[E,.45],[F,.32*scissors]).normalize(),pelvicTilt=.48*lean-.68*camber+.19*scissors
   const pelvis=sum([twist,Math.cos(pelvicTilt)],[normal,Math.sin(pelvicTilt)],[F,.13*swing]).normalize()
   const bow=lerp(Math.max(0,-fall),.32,wall)
+  // Hips rise first. Delay the chest through the middle of the drive,
+  // keeping a forward hinge even at the top of the extension.
   const bend=blend(ski.bend,.16+.3*bow,.24+.35*bow,.03,2.2)
     +(jump ? .42*jump.load-.46*jump.extend+.52*jump.tuck+.53*jump.fold:0)
-    +.54*load-.43*quiet+.66*brace+.09*sit+.014*breath*stand
-  const spine=skiSpine(lean,L,D,bend,normal,glide)
+    +.19*pushOff+.24*pop*(1-pop)
+    +.42*preload-.46*pop+.54*load-.43*quiet+.66*brace+.09*sit+.014*breath*(stand+quiet)
+    +.19*(body.brace-brake)*glide
+  const spine=skiSpine(lerp(lean,shoulderBank,moving),L,D,bend,normal,glide)
   if(grab)spine.addScaledVector(U,-.42*Math.abs(grab)+.16*Math.abs(scissors)).normalize()
   if(sideReach)spine.addScaledVector(acrossRack,.22*sideOfRack*sideReach).normalize()
   if(lower)spine.lerp(sum([U],[F,-.31+.092*drop],[L,.054*weight]).normalize(),lower).normalize()
-  const neck=sum([hip],[spine,.5],[D,-.02]),chest=sum([E,Math.cos(lean*.13)],[U,Math.sin(lean*.13)],[D,-.24*swing+.13*lower]).normalize()
+  const shoulderRoll=.13*shoulderBank+.14*(shoulderBank-lean)*moving
+  const chest=sum([E,Math.cos(shoulderRoll)],[U,Math.sin(shoulderRoll)],[D,-.24*swing+.13*lower]).normalize()
+  if(kick)kickBody(kick,{spine,chest,L,tangent,normal})
   if(grab)chest.addScaledVector(U,.48*grab).normalize()
   if(dipToSki)chest.addScaledVector(U,-3*Math.sign(binding)*dipToSki).normalize()
   // Keep the parked binding placement through gear changes. Blend into
   // edge contact as a touring or free skier starts moving.
-  const carving=r.flex!=null?glide:moving
+  const carving=r.flex!=null||r.pressure!=null?glide:moving+planted
+  // Open the stance before a standing step so even a long board has
+  // room to swing its tail. Do not widen a stationary supporting foot.
+  const stepTurn=r.pressure==null?0:(1-S(pace,.4,1.4))*(1-S(Math.abs(slip),.1,.85))
+  const pivotWidth=.086*model.length/184+.065*model.waist/108+.016
+  const width=lerp(ski.width,Math.max(ski.width,pivotWidth),stepTurn)
   const lap=v(),stance={}
   for(const k of signs){
    // The inside ski leads on level snow. On a traverse, bring the uphill
    // foot forward too so its raised boot doesn't force the knee back.
    const step=tour?.kick?.feet[k],cue=cues[k],gait=footfall(phase,k)
    const on=packed?0:1-cue.release
-   const floatLead=flying?.065*(jump.sign||1)*(jump.float||0)*(1-Math.abs(grab))*(1-grind):0
+   const floatLead=flying?.065*(jump.sign||1)*(jump.float||0)*(1-jump.extend)*(1-Math.abs(grab))*(1-grind):0
    const lead=-k*(ski.lead+floatLead)*glide+.29*k*swing+sit*(.42+k*.066)
-   const side=k*(lerp(ski.width,.115+.03*(stand+change),W)+.058*sit+.06*lower-narrow)
+   const side=k*(lerp(width,.115+.03*(stand+change),W)+.058*sit+.06*lower-narrow)
    const shuffle=pivot&&pivotStep(pivot,k),toes=step?.yaw??shuffle?.yaw??yaw
    const X=Math.sin(toes),Z=Math.cos(toes),F1=v(X,0,Z)
    const foot=step?v(step.at[0],0,step.at[1]):shuffle?v(Z*side,0,-X*side):sum([L,side],[F,lead])
    const wx=r.x+foot.x,wz=r.z+foot.z
    let along,edge
    if(carving>0){
-    const contact=skiContact(snowAt,wx,wz,toes,clamp(lean*1.29,-.95,.95),model.waist/2000,.62+.16*(jump?.float||0))
+    // Outside ski cuts first. Lighten the inside edge a few degrees,
+    // then retain an uphill bite as a check stop comes to rest.
+    const bite=lean*1.29+body.tip+planted*(camber-.1*Math.sign(slip))
+    const edgeAngle=bite*(1-.095*Math.max(0,-k*bank))
+    const contact=skiContact(snowAt,wx,wz,toes,clamp(edgeAngle,-.95,.95),model.waist/2000,.62+.16*(jump?.float||0))
     along=sum([F1,Math.cos(contact.pitch)],[U,-Math.sin(contact.pitch)])
     edge=contact.roll*carving
     foot.y=contact.y-ground
+    if(shuffle){
+     // Unweight one ski, clear the tail, then guide the tip around.
+     foot.y+=.085*shuffle.lift
+     along.applyAxisAngle(v(Z,0,-X),-.028*shuffle.lift)
+    }
     if(carving<1){
      const front=snowAt(wx+X*.75,wz+Z*.75),back=snowAt(wx-X*.75,wz-Z*.75)
      along.lerp(sum([F1],[U,(front-back)/1.5]).normalize(),1-carving).normalize()
@@ -807,7 +1136,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     foot.addScaledVector(tangent,.08*k*scissors).addScaledVector(normal,.075*k*scissors)
     along.applyAxisAngle(normal,.13*scissors)
    }
+   if(kick)edge=kickSki(k,kick,{foot,along,edge,L,tangent,normal,sweep:jump.sweep})
    const lat=v().crossVectors(U,along).normalize(),up=v().crossVectors(along,lat),roll=sum([up,Math.cos(edge)],[lat,-Math.sin(edge)])
+   const weight=flying||grind?0:carving*(1-S(shuffle?.lift||0,0,.2))*clamp(.65+.25*((r.pressure??1)-1)+k*lean*.48,.18,1)
+   bendBoard[k](boardFlex.value,k,dt,cut,weight,model,root,foot,along,roll,snowAt)
    const patch=patches[k],{position,uv}=patch.geometry.attributes
    patch.visible=!flying&&Math.hypot(eye.x-wx,eye.z-wz)<40
    if(patch.visible){
@@ -829,7 +1161,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    boot.addScaledVector(U,.124*unclip).addScaledVector(L,-k*.03*unclip)
    put('boot'+k,boot,shaft,sole)
    const ankle=sum([boot],[shaft,.125],[sole,-.045])
-   stance[k]={foot,along,up,X,Z,lat,cue,ankle,sole,step}
+   stance[k]={foot,along,up,roll,X,Z,lat,cue,ankle,sole,step,shuffle}
    // A rut under one ski must not stretch the thigh. Lower both sockets
    // together before solving either knee, leaving some flex at full reach.
    if(glide===1){
@@ -838,10 +1170,13 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     hip.addScaledVector(normal,Math.min(0,limit-rise))
    }
   }
+  // Hip height may have changed to accommodate a low ski. Build the
+  // shoulders from the solved pelvis so the torso cannot stretch.
+  const neck=sum([hip],[spine,.5],[D,-.02])
   for(const k of signs){
    const {ankle,sole,along,lat,step}=stance[k],socket=sum([hip],[pelvis,k*.095])
    // Keep the knees apart as the raised boot turns across the body.
-   const outward=k*(.08+.07*pressure+Math.abs(scissors)*(k*scissors>0?.36:.13))
+   const outward=k*(.08+.07*pressure+Math.abs(scissors)*(k*scissors>0?.36:.13)+.21*Math.max(0,k*kick))
    const knee=joint(ankle,socket,.43,.45,sum([sole,1-sit],[U,sit],[L,-Math.sin(incline)*.56+outward],[U,.1],[lat,k*((step?.lift||0)*3+wall*1.35)]))
    stance[k].knee=knee
    lap.addScaledVector(knee,.5).addScaledVector(socket,-.5)
@@ -869,7 +1204,8 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    }
   }
   put('hood',sum([neck],[spine,-.02],[D,-.03]),spine,D)
-  put('pack',sum([hip],[spine,.27],[D,-.142]),sum([spine],[D,-.06]),v().crossVectors(chest,spine).normalize())
+  put('pack',sum([hip],[spine,.27+body.bob*glide],[D,-.142],[chest,body.sway*glide]),
+   sum([spine],[D,-.06],[chest,-1.7*body.sway*glide]),v().crossVectors(chest,spine).normalize())
   if(packed||time>0)for(const k of signs){
    const {cue,foot,along,up}=stance[k]
    if(!packed&&!cue.release)continue
@@ -889,13 +1225,20 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    if(t>0)out.addScaledVector(dir,-out.dot(dir)).normalize()
    put('ski'+k,p,out,dir);put('skiPlank'+k,p,out,dir,v(model.waist/108,1,model.length/184))
   }
-  const look=clamp(turn(r.gaze-face),-1.6,1.6)*.6+face-.24*bank*moving,H=v(Math.sin(look),lerp(-.1-clamp(fall,-.2,.6)*.45,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0)),W),Math.cos(look)).normalize(),crown=v().crossVectors(H,v().crossVectors(U,H).normalize())
-  for(const name of [r.woman?'headW':'head','gopro','headlamp'])put(name,sum([neck],[U,.195-.05*tuck],[H,.07+.05*tuck]),sum([crown,1],[L,-Math.sin(lean*.18)]),H)
+  // Spot the next arc with the eyes before the chest catches up.
+  // Scan down the fall line again while catching a breath after a stop.
+  const glance=quiet*(.115*Math.sin(now*1.14)+.058*Math.sin(now*2.7))
+  const look=clamp(turn(r.gaze-face),-1.6,1.6)*.6+face-.24*bank*moving+glance-.095*moving*Math.tanh(rate)+.8*spot
+  const dipHead=-.1-clamp(fall,-.2,.6)*.45-.055*body.brace+.028*quiet*breath
+   +.19*Math.sin(Math.abs(jump?.flip||0))+.11*Math.abs(spot)-.09*(jump?.reach||0)
+  const H=v(Math.sin(look),lerp(dipHead,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0)),W),Math.cos(look)).normalize()
+  const crown=v().crossVectors(H,v().crossVectors(U,H).normalize())
+  for(const name of [r.woman?'headW':'head','gopro','headlamp'])put(name,sum([neck],[U,.195-.05*tuck],[H,.07+.05*tuck]),sum([crown,1],[L,-Math.sin(shoulderBank*.13)]),H)
   if(r.woman){
    // At rest the braid hangs over the pack. At speed it streams out and flutters.
-   const out=sum([D,-1],[spine,D.dot(spine)]).normalize(),sway=wind*(.05*Math.sin(now*11)+.03*Math.sin(now*17.3))-.14*lean
+   const out=sum([D,-1],[spine,D.dot(spine)]).normalize(),sway=wind*(.036*Math.sin(now*11)+.018*Math.sin(now*17.3))+body.trail+.09*spot
    const nape=sum([neck],[U,.1-.03*tuck],[out,.06]),mid=sum([hip],[spine,.545],[out,.3],[L,sway*.3])
-   const hang=sum([hip],[spine,.2],[out,.35],[L,sway*.5]),fly=sum([mid],[D,-.24],[U,-.13+.03*Math.sin(now*13)],[L,sway]),tip=mix(hang,fly,wind)
+   const hang=sum([hip],[spine,.2],[out,.35],[L,sway*.5]),fly=sum([mid],[D,-.24],[U,-.13+.03*Math.sin(now*13)+2.5*body.bob],[L,sway]),tip=mix(hang,fly,wind)
    limb('braid',nape,mid,tip,L,braidRadius)
   }
   // Arms. Through the skier's own eyes a second pair belongs to the view,
@@ -920,22 +1263,33 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    // Let the wrists trail the edge change, then lift with the rebound.
    // Opposing motion also avoids a rigid pair of gloves in helmet view.
    const lag=k*Math.tanh(.72*rate)*S(pace,8,11)*moving*(1-ready)*(1-brake)*(1-tuck)
-   grip.addScaledVector(ahead,.038*transfer-.046*lag)
-       .addScaledVector(upward,.035*lag-.033*flex*moving+.018*transfer)
-       .addScaledVector(B,k*(.026*transfer-.033*lag))
+   // The outside hand comes through, the inside hand reaches down
+   // toward the snow. Bring both poles forward for a checked stop.
+   const driveHand=k*shoulderBank*moving*(1-ready)*(1-tuck)
+   grip.addScaledVector(ahead,.038*transfer-.046*lag+.046*driveHand-.08*preload-.15*k*unwind)
+       .addScaledVector(upward,.035*lag-.04*body.absorb+.018*transfer+.074*driveHand+.2*pop)
+       .addScaledVector(B,k*(.026*transfer-.033*lag-.056*driveHand)+.055*checkTurn+.36*unwind)
    let pole=sum([U,.66],[A,.75],[B,-k*.16]).normalize(),fore=sum([A],[B,-k*.3]).normalize()
    if(jump){
     // Throw the arms forward on release. Open for balance, then let
     // the wrists trail the chest as the legs take the landing.
-    grip.addScaledVector(upward,.2*jump.extend+.09*jump.reach-.075*jump.hands)
-     .addScaledVector(B,k*(.16*jump.reach+.105*jump.hands-.12*jump.tuck))
-     .addScaledVector(ahead,.095*jump.hands-.08*jump.load)
+    const tight=jump.tight||0
+    grip.addScaledVector(upward,.2*jump.extend+.09*jump.reach-.075*jump.hands+.125*tight)
+     .addScaledVector(B,k*(.16*jump.reach+.105*jump.hands-.12*jump.tuck-.12*tight))
+     .addScaledVector(ahead,.095*jump.hands-.08*jump.load-.082*tight)
     if(grind)grip.addScaledVector(B,k*.3*grind).addScaledVector(U,.26*grind)
     if(press)grip.addScaledVector(B,k*.25*press).addScaledVector(F,-.25*k*windup)
    }
    if(brake)grip.addScaledVector(B,k*.12*brake).addScaledVector(U,.09*brake)
+   if(!q&&(brake||unwind||jump?.tight)){
+    // Both checking and winding up for a spin can bring a fist in
+    // front of the knee. Sweep clear before solving wrist and basket.
+    const gap=k*(grip.dot(L)-stance[k].knee.dot(L))
+    const guard=S(jump?.tight||0,0,.4)
+    grip.addScaledVector(L,k*Math.max(0,.1+.055*guard-gap)*Math.max(brake,S(Math.abs(unwind),0,.18),guard))
+   }
    if(glide){
-    if(q)pole=sum([upward,lerp(.68+.3*touch,.32,tuck)],[ahead,lerp(.77-.76*touch,.97,tuck)],[B,-k*(.2+.08*pressure)]).normalize()
+    if(q)pole=sum([upward,lerp(.68+.3*touch+.13*driveHand,.32,tuck)],[ahead,lerp(.77-.76*touch-.11*driveHand,.97,tuck)],[B,-k*(.2+.08*pressure)+.28*checkTurn]).normalize()
     else{
      pole=trailPole(grip,k,outside,touch,stance[k].ankle,{root,snowAt,normal,tangent,L,cross,pressure,pace,tuck})
      // One brief purchase per swing. Pivot around a world-space point
@@ -959,11 +1313,22 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    if(stroke||quiet){
     const effort=stroke?.power||0,w=quiet+effort,drive=effort/(w||1)
     const extension=lerp(.35,stroke?.reach??0,drive),sweep=lerp(.08,stroke?.sweep??0,drive)
-    const action=sum([F,extension],[L,k*(.33+.055*brake)])
+    // At rest on a traverse, plant beside the boots on the low side.
+    // The uphill hand can reach forward, the downhill arm hangs lower.
+    const lowSide=planted*S(k*camber,.03,.48)*(1-drive)
+    const action=sum([F,extension-.096*lowSide],[L,k*(.33+.055*brake-.055*lowSide)])
     const shaft=sum([F,sweep],[L,-k*.078],[U,Math.sqrt(Math.max(.04,1-sweep*sweep-.078**2))])
+    // Pivot over a planted basket. Swing its partner outside the
+    // advancing shovel while the supporting ski stays on its edge.
+    const shuffle=r.pivot&&stance[k].shuffle,lift=.081*(shuffle?.lift||0)*(1-drive)
+    if(shuffle){
+     const rotation=turn(shuffle.yaw-yaw)*(1-drive)
+     action.addScaledVector(L,k*.55*lift).applyAxisAngle(U,rotation)
+     shaft.applyAxisAngle(U,rotation)
+    }
     const tx=action.x-1.1*shaft.x,tz=action.z-1.1*shaft.z
     action.y=lerp(.98-.17*load,snowAt(r.x+tx,r.z+tz)-ground+1.1*shaft.y-.022,lerp(1,stroke?.plant??0,drive))
-      +drive*(stroke?.lift??0)
+      +drive*(stroke?.lift??0)+lift
     if(!q&&stroke&&cycle>=.19&&cycle<=.78){
      // Hold the steel tip still through the drive. At speed the skier
      // runs out of arm sooner, so release earlier rather than stretching.
@@ -977,7 +1342,8 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     if(q){
      // The hands fall out of sight on the backswing. Don't let a
      // recovering pole sweep back through the helmet camera.
-     action.copy(sum([q],[ahead,.38+.7*extension],[B,k*.33],[upward,-.43-.13*load]))
+     action.copy(sum([q],[ahead,.38+.7*extension-.09*lowSide],[B,k*.33],
+      [upward,-.43-.13*load-k*.12*camber*planted+.006*breath*quiet+lift]))
     }
     grip.lerp(action,w);pole.lerp(shaft,w).normalize()
    }
@@ -1052,6 +1418,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
      .addScaledVector(U,.18*Math.abs(grab)+.14*k*tweak)
      .addScaledVector(F,-.35*Math.abs(scissors))
    }
+   if(kick)kickHand(k,kick,{grip,pole,fore,stance,L,tangent,normal,model,sweep:jump.sweep})
    const own=(q?'gripPole':'pole')+k
    let stick=grip,shaft=pole
    if(rope){
@@ -1113,10 +1480,13 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    if(rope)all['gripPole'+k].visible=false
   }
   for(const [flat,mesh] of shadows)flat.visible=light>.02&&mesh.material!==near&&!absent.some(name=>all[name]===mesh)
+  updateShading(r.woman)
   const contact=glide>0&&!flying&&!grind
+  if(cut)deposits.set(0,0)
+  else if(dt>.004)collect(dt,pace,lean,brake,contact,r.pressure??1,jump?.sink||0)
   if(contact)tracks?.carve(group,root,stance,lean,brake,jump?.sink||0)
   if(cut||dt>.004)spray.update(cut?0:dt,root,stance,F,L,fall,cross,lean,brake,jump?.sink||0,contact,transfer)
-  if(!last||dt>.004||still)last={x:r.x,z:r.z,lean,now}
+  if(!last||dt>.004||still)last={x:r.x,z:r.z,lean,now,flying}
  }
  // Transform the eye by exactly the same motion as the gloves and skis.
  function helmet(camera,r){
