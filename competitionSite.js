@@ -13,7 +13,7 @@ const red=0xf23920,oxblood=0x9b221b,ink=0x18202b,carbon=0x282e37,ice=0xf6f7f5
 const steel=0x87919b,rope=0x3c4652,black=0x121924,amber=0xf3b12b
 const title='AIGUILLES OPEN',place='CHAMONIX   /   LA FLÉGÈRE'
 const words=[title,place,'DÉPART','ARRIVÉE','CHAMONIX','LA FLÉGÈRE','AIGUILLE POURRIE']
-const net=201,wave=202,flag=203,cloth=204,mirror=205
+const net=201,wave=202,flag=203,cloth=204,mirror=205,canvasRoof=206
 const type=name=>8+words.indexOf(name)
 
 function material(u,extra){
@@ -91,6 +91,33 @@ function material(u,extra){
      c*=.93+.055*cos(29.*st.x+5.*st.y);
      if(st.y<.073||st.y>.95)c=vec3(.11,.125,.165);
     }
+    if(code==${canvasRoof}){
+     // The race mark is printed on the curved membrane. One set of
+     // panel coordinates serves both the outside and the underside.
+     vec2 q=clamp(1.-st,0.,1.);
+     float rib=min(q.x,1.-q.x);
+     float stripe=rib-.061-.119*pow(q.y,4.)-.075*pow(1.-q.y,6.);
+     vec3 scarlet=vec3(.902,.092,.081),gold=vec3(.985,.64,.067);
+     c=mix(scarlet,c,smoothstep(-.012,.012,stripe));
+     c=mix(c,gold,1.-smoothstep(.008,.025,abs(stripe-.018)));
+     c=mix(c,scarlet,1.-smoothstep(.022,.042,q.y));
+     c=mix(c,gold,smoothstep(.854,.87,q.y));
+     // Three rising strokes, following the same pitch as the gate.
+     vec2 m=(q-vec2(.5,.488))/vec2(.56,.383);
+     m.x-=m.y*.163;
+     float symbol=max(abs(m.x)-.099,abs(m.y)-.41);
+     symbol=min(symbol,max(abs(m.x+.28)-.099,abs(m.y+.156)-.254));
+     symbol=min(symbol,max(abs(m.x-.28)-.099,abs(m.y+.096)-.314));
+     c=mix(c,gold,1.-smoothstep(-.015,.016,symbol));
+     // Compensate for the arched hem. Mask the edge of the atlas
+     // row so mipmapped text cannot bleed onto the rest of the tent.
+     vec2 textUV=(q-vec2(.133,.086+.45*(q.x-.5)*(q.x-.5)))/vec2(.734,.185);
+     float bounds=max(abs(textUV.x-.5),abs(textUV.y-.5));
+     float printMask=labelAt(0,clamp(textUV,0.,1.))*(1.-smoothstep(.465,.5,bounds));
+     c=mix(c,vec3(.986),smoothstep(.18,.58,printMask));
+     float seam=1.-smoothstep(.001,.008,abs(rib-.008));
+     c*=1.-.36*seam+.065*grit+.035*cos(89.*q.x+5.*q.y)*pow(1.-q.y,3.);
+    }
     if(code==${cloth}||code==${flag}){
      c*=1.+.093*grit+.035*cos(local.x*16.+sin(7.*local.z));
     }
@@ -101,6 +128,7 @@ function material(u,extra){
     vec3 direct=mix(vec3(.73,.531,.355),vec3(1.14,.536,.32),mode.z)*light*shadow*facing;
     vec3 ambient=mix(vec3(.54,.668,.82),vec3(.338,.405,.578),mode.z)*(.83+.17*n.y);
     c*=ambient+direct;
+    if(code==${canvasRoof})c*=1.1+.087*facing;
     if(code==${mirror})c+=vec3(.42,.52,.57)*smoothstep(-.05,.42,reflect(-view,n).y);
     if(code==${flag}||code==${cloth})c+=base*.104*light;
     float dist=length(world-cameraPosition);
@@ -299,27 +327,61 @@ function tripod(d,h,x,z,turn){
   d.face(0,1.44,.48,.171,.132,0x26415d,mirror,1)
  })
 }
-function canopy(d,h,x,z,r){
- let y=h(x,z)
- for(const i of sides)for(const j of sides)y=max(y,h(x+i*r,z+j*r)-.31)
- const rim=y+2.36
- for(const i of sides)for(const j of sides){
-  const u=x+i*r,v=z+j*r,Y=h(u,v)
-  d.box(u,(Y+rim)/2-.07,v,.081,rim-Y+.15,.085,steel,0,1)
-  d.beam([u,rim-1,v],[u-i*.84,rim,v],.052,steel,1)
-  d.beam([u,rim-1,v],[u,rim,v-j*.84],.052,steel,1)
+// Six arched openings stretch between snow anchors and one central mast.
+// Keep the same silhouette in all three distance ranges.
+function canopy(d,h,x,z,r,bearing){
+ const y=h(x,z),peak=y+r*1.12,navy=0x12235b
+ const foot=(a,k)=>[x+k*cos(a),z+k*sin(a)]
+ for(let wing=0;wing<6;wing++){
+  const start=bearing+(wing-.5)*PI/3
+  const grid=[]
+  for(let i=0;i<=6;i++){
+   const u=i/6,angle=start+PI/3*u
+   const arch=Math.sqrt(4*u*(1-u))
+   const [a,b]=foot(angle,r*(1-.285*arch))
+   const drop=peak-h(a,b)-.28-arch*r*.325
+   grid[i]=[.25,.5,.75,1].map(v=>{
+    const [X,Z]=foot(angle,r*v*(1-.285*arch*v))
+    return [X,peak-drop*v*(1+.433*(1-v)),Z]
+   })
+  }
+  for(let i=0;i<6;i++){
+   const a=i/6,b=(i+1)/6
+   // Two crown triangles share the same peak and middle point. This
+   // leaves more of the far batch available for shaping the scallops.
+   if(i%2===0)d.quad([x,peak,z],grid[i][0],grid[i+1][0],grid[i+2][0],navy,canvasRoof,0,
+    [b,0,a,.25,b,.25,b+1/6,.25])
+   for(let j=0;j<3;j++){
+    const c=(j+1)/4,e=(j+2)/4,l=grid[i],m=grid[i+1]
+    d.quad(l[j],m[j],m[j+1],l[j+1],navy,canvasRoof,0,[a,c,b,c,b,e,a,e])
+   }
+  }
+  const [X,Z]=foot(start,r),Y=h(X,Z)
+  d.beam([X,Y+.28,Z],[X,Y-.24,Z],.097,rope,1)
+  d.box(X,Y+.12,Z,.18,.16,.18,red,0,1)
+  d.box(X,Y+.214,Z,.147,.061,.147,steel,0,2)
+  // Load webbing wraps the metal foot at the end of each reinforced rib.
+  d.beam(grid[0][2],[X,Y+.17,Z],.086,red,1)
  }
- const w=2*r+.21
- d.loft(x,rim,z,w,w,x,rim+1.133,z,.548,.585,ink,cloth)
- for(let j=0;j<4;j++)d.at(x,rim,z,j*PI*.5,()=>{
-  d.face(0,-.17,r+.115,w,.416,red,cloth,0)
-  d.face(0,-.17,r+.133,w*.635,.354,ice,type(title),1)
-  for(const side of sides)mark(d,side*w*.402,-.174,r+.133,.349)
- })
- d.box(x,y+.827,z,w-.556,.144,.737,ink,0,1)
- d.box(x,y+.384,z,w-.698,.796,.602,red,0,1)
- d.box(x,y+1.147,z,.665,.499,.094,ink,0,1)
- d.face(x,y+1.152,z+.054,.539,.354,0x395770,mirror,2)
+ column(d,x,z,y-.24,peak,.094,steel,1)
+ column(d,x,z,y-.19,y+1.97,.201,red,1)
+ column(d,x,z,peak-.22,peak+.096,.124,amber,1)
+ // Timing desk faces back up the course. Its legs meet the snow on
+ // either side independently, including on the steep downhill edge.
+ const u=x-.67*Math.sign(x),v=z-1.42,w=min(4.4,r*.58)
+ const desk=max(h(u-w*.5,v),h(u+w*.5,v))+.98
+ d.box(u,desk,v,w,.132,.69,ink,0,1)
+ for(const side of sides){
+  const X=u+side*(w*.5-.13)
+  for(const a of sides){
+   const Z=v+.25*a,Y=h(X,Z)
+   d.box(X,(desk+Y)/2-.09,Z,.071,desk-Y+.18,.071,steel,0,1)
+  }
+  d.box(u+side*w*.26,desk+.28,v,.65,.422,.096,ink,0,1)
+  d.face(u+side*w*.26,desk+.28,v+.054,.59,.369,0x395770,mirror,2)
+ }
+ d.box(u,desk-.353,v-.301,w-.056,.61,.038,red,cloth,1)
+ d.at(u,desk-.35,v-.333,PI,()=>d.face(0,0,0,w*.84,.44,ice,type(title),1))
 }
 export function eventGeometry(start,height,finish=false){
  const [x,z,yaw]=start,y=height(x,z),dx=sin(yaw),dz=cos(yaw)
@@ -331,7 +393,7 @@ export function eventGeometry(start,height,finish=false){
   // outside the course. Neither side of the run-out closes across the skis.
   for(const s of sides){
    for(const [a,b,c,z,n,cloth] of endGate.nets)fence(d,h,s*a,b,s*c,z,n,cloth)
-   for(const [a,b,size] of [[15,-31,5.51],[11.93,-16,5.82],[8.93,4,6.61],[9.63,14,6.02],[13.31,29,5.61]]){
+   for(const [a,b,size] of [[15,-31,5.51],[11.93,-16,5.82],[8.93,4,6.61],[9.63,14,6.02]]){
     feather(d,s*a,h(s*a,b),b,size,s)
    }
    for(let j=0;j<39;j++){
@@ -349,10 +411,13 @@ export function eventGeometry(start,height,finish=false){
    tripod(d,h,s*13.4,-19,s*2.5)
    fan(d,h,s*13.81,-18.45,s*2.5,12,true)
   }
-  canopy(d,h,14.4,8.05,2.38)
-  canopy(d,h,-15.31,19.5,2.66)
-  fan(d,h,15.123,7.36,2.43,9,true)
-  fan(d,h,-16.13,18.79,-2.14,12,true)
+  // The main tent takes the last flag's place on camera right. The
+  // smaller timing station and far flag frame the opposite crowd.
+  feather(d,13.31,h(13.31,29),29,5.61,1)
+  canopy(d,h,17.1,8.3,6.45,-2.46)
+  fan(d,h,16.01,7.61,2.43,9,true)
+  canopy(d,h,-21.5,50,11.3,-1.12)
+  fan(d,h,-20.33,49.29,-2.14,12,true)
  }else{
   for(const s of sides){
    for(const [a,b,c,z,n,cloth] of startGate.nets)fence(d,h,s*a,b,s*c,z,n,cloth)

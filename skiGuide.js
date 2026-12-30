@@ -57,10 +57,13 @@ export function skiGuide(onOpen){
   const rows=nordic?nordicMoves:moves.slice()
   if(mountain)rows.splice(6,0,[pair('Layout backflip','Salto arrière tendu'),pair('Hold J · 1 s','Maintenir J · 1 s'),pair('Hold Jump · 1 s','Maintenir Saut · 1 s'),pair('Hold A / × · 1 s','Maintenir A / × · 1 s'),
    pair('Hold until the layout cue. Release straight off a big drop, without Push or a turn. On short jumps the skier stays upright.',
-    'Attendez le signal du salto. Relâchez sur une grosse barre, sans pousser ni tourner. Sur un petit saut, le skieur reste debout.')])
+    'Attendez le signal du salto. Relâchez sur une grosse barre, sans pousser ni tourner. Sur un petit saut, le skieur reste debout.')],
+   ['720°',pair('Hold J · 1 s + turn','Maintenir J · 1 s + virage'),pair('Jump · 1 s + turn','Saut · 1 s + virage'),pair('A / × · 1 s + stick','A / × · 1 s + stick'),
+    pair('On a big drop, hold Jump for a second, then tap a turn as you release. Centre the steering in the air. A shorter charge or holding Push requests a 360.',
+     'Sur une grosse barre, maintenez Saut une seconde et tournez brièvement en relâchant. Revenez au centre en l’air. Une charge plus courte ou une poussée demande un 360.')])
   if(competition)rows.unshift([pair('Aiguilles Open','Aiguilles Open'),pair('100 points','100 points'),pair('100 points','100 points'),pair('100 points','100 points'),
-   pair('Finish between the pads. Line, control, linked turns, flow and air each earn 20 points. Only your best clean air in each of two sections counts. Link turns on both edges.',
-    'Passez entre les protections. Ligne, contrôle, virages, fluidité et sauts valent 20 points chacun. Seul le meilleur saut bien réceptionné de chacune des deux sections compte. Alternez les carres.')])
+   pair('Finish between the pads. Line, control, turns, flow and air each earn 20 points. Only your best clean air in each of two sections counts. Pause to check the next lip at your current heading.',
+    'Passez entre les protections. Ligne, contrôle, virages, fluidité et sauts valent 20 points chacun. Seul le meilleur saut bien réceptionné de chacune des deux sections compte. En pause, vérifiez le prochain saut sur votre trajectoire.')])
   for(const [name,...labels] of rows){
    const row=document.createElement('div')
    const keys=labels[index],text=labels[3]
@@ -96,6 +99,15 @@ export function skiGuide(onOpen){
   start:[pair('Hold J, then release to jump','Maintenez J puis relâchez pour sauter'),pair('Hold Jump, then release','Maintenez Saut puis relâchez'),pair('Hold the lower button, then release','Maintenez le bouton du bas puis relâchez')],
   pad:pair('View / Back for controls','View / Back pour les commandes'),
   grab:[pair('Hold W to grab · Turn to spin','Maintenez W pour le grab · Tournez pour pivoter'),pair('Slide up for a grab · Turn to spin','Glissez vers le haut pour un grab'),pair('Right trigger to grab · Stick to spin','Gâchette droite pour le grab · Stick pour tourner')],
+  launchLayout:pair('Release for a backflip','Relâchez pour un salto'),
+  launchDouble:pair('Straight for backflip · Turn for 720','Droit pour le salto · Virez pour un 720'),
+  soonLayout:pair('Backflip ahead · Hold Jump','Salto en vue · Maintenez Saut'),
+  soonGrab:pair('Grab ahead · Hold Jump','Grab en vue · Maintenez Saut'),
+  launchGrab:[pair('Hold W and release J for a grab','Maintenez W et relâchez J pour un grab'),
+   pair('Slide up and release for a grab','Glissez vers le haut et lâchez pour un grab'),
+   pair('Hold RT / R2 and release Jump for a grab','Maintenez RT / R2 et relâchez Saut pour un grab')],
+  launchStraight:pair('Straight air only','Saut droit uniquement'),
+  hold:pair('Keep holding · Check the landing','Maintenez · Vérifiez la réception'),
   layout:pair('Layout ready · Release on a big drop','Salto prêt · Relâchez sur une grosse barre'),
   landedGrab:pair('Ski caught · Let go of Push to release','Ski saisi · Relâchez la poussée pour lâcher'),
   armed:pair('Grab ready · Release to jump','Grab prêt · Relâchez pour sauter'),
@@ -110,15 +122,29 @@ export function skiGuide(onOpen){
   fall:[pair('Getting up automatically · R to retry','Reprise automatique · R pour réessayer'),pair('Getting up automatically · ↻ to retry','Reprise automatique · ↻ pour réessayer'),pair('Getting up automatically · Y / △ to retry','Reprise automatique · Y / △ pour réessayer')],
   push:[pair('Hold W to push off','Maintenez W pour repartir'),pair('Hold Push to start','Maintenez Pousser pour repartir'),pair('Right trigger to push off','Gâchette droite pour repartir')]
  }
- function update(run,keys,playing){
+ function update(run,keys,playing,lip){
   const r=run.rider
   if(!r)return
   const level=Math.round(100*r.load)
   if(level!==charge){charge=level;jump.style.setProperty('--charge',level+'%')}
+  if(!playing&&lip!==undefined&&r.speed>=4){
+   const distance=lip?Math.round(lip.travel):0
+   const id='pause-'+lip?.type+distance+lip?.spin+lip?.double
+   if(indicator===id)return
+   indicator=id;tip.hidden=false
+   const move=lip?.double?pair('Backflip or 720','Salto ou 720'):lip?.type==='layout'?pair('Backflip','Salto'):lip?.type==='grab'?
+    (lip.spin?pair('Grab or spin','Grab ou rotation'):pair('Grab','Grab')):hints.launchStraight
+   put(tip,lip?pair('In ~'+distance+' m · '+move.en,'Dans ~'+distance+' m · '+move.fr):
+    pair('No clear takeoff ahead','Pas de décollage dégagé'))
+   return
+  }
   const cue=!playing?'':r.crash?.caught&&r.crash.time<r.crash.rise?'caught':
-   r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(r.air.trick==='360'?'spin':keys.push&&Math.abs(r.air.kick)>.69?'landedGrab':''):
+   r.crash?.hard?'fall':r.crash?'':r.air?.airborne?(['360','720'].includes(r.air.trick)?'spin':keys.push&&Math.abs(r.air.kick)>.69?'landedGrab':''):
    r.air?.saved?'saved':r.air?.after>=0&&Math.abs(r.air.error)>.42?(r.air.error>0?'over':'short'):
    r.jumpBlocked?'blocked':keys.jump&&r.speed<4?'slow':
+   lip!==undefined&&keys.jump&&!keys.left&&!keys.right&&!keys.push?
+    (!lip?'hold':lip.type==='approach'?(lip.upcoming==='layout'?'soonLayout':'soonGrab'):
+     lip.type==='layout'&&r.layoutReady?(lip.double?'launchDouble':'launchLayout'):lip.type==='straight'?'launchStraight':'launchGrab'):
    keys.jump&&r.layoutReady?'layout':keys.jump&&r.load>0?(keys.push?'armed':'grab'):run.stopped?'retry':
    run.elapsed>8?'':r.speed<1?'push':r.air?'':device===2&&run.elapsed<3?'pad':'start'
   const id=cue+device

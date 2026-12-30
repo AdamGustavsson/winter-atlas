@@ -30,7 +30,7 @@ assert.equal(sweep(point(1),58),before,'paused samples are ignored')
 const cross=sweep(point(1,8),58.2)
 assert.ok(cross.finished)
 assert.ok(Math.abs(cross.elapsed-58.15)<1e-8)
-assert.equal(sweep(point(6),59),cross,'finish time and marks lock on crossing')
+assert.equal(sweep(point(6),59),cross,'marks lock on crossing')
 assert.equal(judgeRun(line)(point(-40),0).practice,true,'mid-run takeover')
 assert.equal(judgeRun(line)(start,0).score,0,'retry starts clean')
 for(const d of [-8,8]){
@@ -64,6 +64,27 @@ for(const hz of [20,30,60,120]){
  assert.equal(run(hz,{crash:true}).score,78,'one fall, no credit for the missed landing')
  assert.ok(run(hz,{slow:true}).score<98)
 }
+// Identical arcs and skids at two paces. A stop costs the same
+// whether the athlete starts again straight away or waits on the spot.
+function traverse(pace,wait){
+ const judge=judgeRun(line)
+ judge(start,0)
+ let score,t=0
+ for(let k=1;k<=401;k++){
+  const p={...point(2*k-801),speed:pace,course:yaw+.45*Math.sin(k*.07),edge:.4*Math.sign(Math.cos(k*.07)),slip:k>90&&k<112?.6:0}
+  t+=2/pace
+  score=judge(p,t)
+  if(k===190&&wait){
+   judge({...p,speed:0},t+.01)
+   judge({...p,speed:0},t+=wait)
+  }
+ }
+ assert(score.finished)
+ return score.marks
+}
+assert.deepEqual(traverse(5,0),traverse(22,0))
+assert.deepEqual(traverse(5,8),traverse(22,1))
+assert.equal(traverse(12,0)[3]-traverse(12,4)[3],30)
 // A rapid stick wiggle on a straight descent must never score as carving.
 for(const hz of [20,30,60,120]){
  const judge=judgeRun({start:[0,0,0],finish:[0,100,0]})
@@ -134,5 +155,35 @@ for(const [[x,z,a],gate] of [[line.start,startGate],[line.finish,endGate]]){
   assert(contact&&contact.nx*u+contact.nz*v<-.6)
   const [b,c,d,e]=gate.nets[0]
   assert(gates(...point(s*(b+d)/2,(c+e)/2),.01)>2001)
+ }
+}
+
+// At 36 km/h a steep roll can give a grab enough airtime without the
+// horizontal velocity needed to spin. Use the actual release hint and
+// replay without checking it to catch accidental simulation changes.
+{
+ const h=(x,z)=>2000-.12*z-6*Math.min(1,Math.max(0,z/6))
+ const entry={x:0,z:-11,yaw:0,speed:10,mountain:true}
+ assert.equal(freeRun(entry,h,()=>Infinity).dropAhead(true),null)
+ assert.equal(freeRun({...entry,mountain:false},h).dropAhead(true),null)
+ for(const hz of [20,30,60,120]){
+  const run=freeRun(entry,h),blind=freeRun(entry,h)
+  const forecast=run.dropAhead(true)
+  assert(forecast.type==='grab'&&!forecast.spin&&!forecast.double)
+  assert(Math.abs(forecast.travel-11.6)<.2)
+  let early=0,release=0,grab=0
+  for(let i=0;i<3*hz;i++){
+   const keys={jump:!release,push:!!release}
+   const r=run(1/hz,keys).rider
+   assert.deepEqual(r,blind(1/hz,keys).rider)
+   if(r.load>.99&&!release){
+    const cue=run.dropAhead(false)
+    if(cue?.type==='approach')early++
+    if(cue?.type==='grab')release=(i+1)/hz
+   }
+   grab=Math.max(grab,Math.abs(r.air?.kick||0))
+  }
+  assert(early/hz>.35&&release>1&&release<1.12)
+  assert.equal(grab,1)
  }
 }

@@ -1,7 +1,12 @@
+// A short pop needs speed. A steep drop can give the same clearance
+// and time for a grab even at a lower horizontal speed.
+export const canKick=j=>j.speed>=10&&j.duration>=.9&&j.peak>.93||
+ j.mountain&&j.speed>=6&&j.duration>=1.2&&j.peak>1.6&&j.drop>=4
+
 // A safety grab with the other leg kicked straight. This is a pose on
 // the already cleared flight. The player can commit just after the lip.
 export function kickPose(j,t){
- if(!j.kick||j.rail||j.butter||!(j.speed>=10&&j.duration>=.9&&j.peak>.93))return
+ if(!j.kick||j.rail||j.butter||!canKick(j))return
  const rise=Math.min(.44,j.duration*.39)
  const open=Math.min(j.duration*.58,Math.max(rise,j.release??Infinity))
  const free=Math.min(.82*j.duration,j.duration-.18)-(.58*j.duration-open)

@@ -1,5 +1,5 @@
 import {skiPop,popFlight} from '../skiPop.js'
-import {airPose} from '../airs.js'
+import {airPose,spinSlip,trimSpin} from '../airs.js'
 import {readFileSync as file} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
@@ -33,8 +33,26 @@ function checkFace(line,h,{px,pz,jumps,dist}){
   }
  }
 
- assert(slot>=60&&Number.isFinite(nearest)&&nearest>150,'Stay inside the rock ribs and away from the pistes')
- assert(jumps.length===3&&jumps.every(j=>j.drop>20)&&jumps.filter(j=>j.peak>6).length>=2)
+ if(line.id==='pourrie-west'){
+  // Winding back across the face brings this separate line closer to
+  // the lower piste. Keep the high track inside the western couloir.
+  console.log('West clearance',nearest,'gully',slot)
+  assert(nearest>80&&Number.isFinite(nearest))
+  assert(slot>=6)
+  assert.equal(jumps.length,6)
+  assert(jumps[0].layout&&jumps[2].trick==='grab'&&jumps[3].withGrab&&jumps[5].withGrab)
+  assert(jumps.every(j=>j.drop>14)&&jumps.filter(j=>j.peak>6).length>=3)
+  assert(jumps[3].drop>26&&jumps[3].peak>8)
+ }else if(line.id==='pourrie-ridge'){
+  console.log('Ridge clearance',nearest,'gully',slot)
+  assert(jumps.length===4&&jumps[0].layout&&jumps[0].peak>14&&jumps[0].drop>23)
+  assert(jumps.every(j=>j.drop>20))
+  assert(nearest>100)
+ }else{
+  assert(slot>=60&&Number.isFinite(nearest)&&nearest>150,'Stay inside the rock ribs and away from the pistes')
+  assert(jumps.length===4&&jumps.every(j=>j.drop>20)&&jumps.filter(j=>j.peak>6).length>=2)
+  assert(jumps[3].trick==='720'&&jumps[3].duration>2&&jumps[3].peak>4)
+ }
  const i=Math.floor(dist.at(-1)),a=px[i]-fx,b=pz[i]-fz
  assert(a*Math.sin(yaw)+b*Math.cos(yaw)>6&&Math.abs(a*Math.cos(yaw)-b*Math.sin(yaw))<.1,'Stop beyond the finish arch')
 }
@@ -43,6 +61,12 @@ for(const key of ['brevent','montets']){
  const data=decode(gunzipSync(file(new URL('../dist/ski/'+key+'.dat',import.meta.url))).buffer),s={...data,data},h=(x,z)=>localHeight(s,x,z)
  const lines=mountainLines(key),before=data.field.slice()
  const {x,z,n,field}=data
+ const natural=lines.flatMap(line=>line.features.filter(f=>!f.trim))
+ if(key==='brevent'){
+  assert.equal(natural.length,11)
+  trimLips(data,[{features:natural}],h)
+  assert(data.field.every((v,i)=>v===before[i]),'West, ridge and the last east drop use natural takeoffs')
+ }
  trimLips(data,lines,h)
  let changed=0
  for(let k=0;k<field.length;k+=4){
@@ -67,7 +91,20 @@ for(const key of ['brevent','montets']){
   assert(airPose(arc,arc.duration-.01).flip< -6.27)
   assert.equal(take(false).trick,'straight')
   assert.equal(take(true,true).kick,true)
-  assert.equal(take(true,false,1).trick,'360')
+  assert.equal(take(false,false,1).trick,'360')
+  assert.equal(take(true,true,1).trick,'360')
+  for(const direction of [-1,1]){
+   const spin=take(true,false,direction)
+   assert.equal(spin.trick,'720')
+   assert.equal(spin.duration,arc.duration)
+   assert(Math.abs(spinSlip(spin))<.5)
+   const end=airPose(spin,spin.duration-.0001)
+   assert(Math.abs(end.spin-4*Math.PI*direction-spinSlip(spin))<.0001)
+   assert(Math.abs(end.spin)>Math.PI*3.8)
+   const spot=spinSlip(spin)
+   for(let i=1;i<=50;i++)trimSpin(spin,i/60,1/60,-direction,0)
+   assert((spinSlip(spin)-spot)*direction<-.1)
+  }
   for(const hz of [20,30,60,120]){
    const jump=skiPop()
    for(let i=0;i<hz;i++){
@@ -102,7 +139,16 @@ for(const key of ['brevent','montets']){
      assert(Math.abs(j.y+j.vy*t-4.905*t*t-y)<.001)
      count++
     }
-    if(line.competition)assert.equal(new Set(jumps.map(j=>j.trick)).size,2)
+    if(line.competition){
+     const {skier}=line.competition
+     assert.deepEqual(jumps.map(j=>j.trick),skier.tricks.map(t=>t.trick))
+     assert.equal(new Set(jumps.map(j=>j.trick)).size,line.id==='pourrie-west'?4:3)
+     for(const jump of jumps){
+      const start=Math.round(jump.time*10),end=start+Math.ceil(jump.duration*10)
+      for(let i=start;i<end;i++)assert(Math.abs(10*(dist[i+1]-dist[i])-jump.speed)<1e-6)
+      assert(Math.abs(10*(dist[end+1]-dist[end])-jump.speed)<1)
+     }
+    }
    }
   }
   assert.equal(mountainLine(line,h,()=>Infinity).jumps.length,0)

@@ -459,7 +459,8 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  const jumps=line.jumps??(lane&&style!=='racer'?trailAirs(sx,sz,skids,snow,blocked,lane,Math.random,above.rails,style):[])
  if(run.mountain)for(const jump of jumps){
   const n=Math.round(jump.time*10)
-  for(let i=n-3;i<=n+Math.ceil(jump.duration*10)+3;i++){
+  const extra=run.competition?0:3
+  for(let i=n-extra;i<=n+Math.ceil(jump.duration*10)+extra;i++){
    const r=(i-n)*jump.speed*.1
    sx[i]=jump.x+r*Math.sin(jump.yaw);sz[i]=jump.z+r*Math.cos(jump.yaw)
   }
@@ -496,7 +497,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  lean=lean.map((a,i)=>lerp(a,-across*.62*S(pace[i],.3,4.5),skid[i]))
  // On the straights, a racer folds into a tuck.
  const tuck=ease(dist.map((s,i)=>(1-S(i,skids-22,skids-10))*(style==='racer'?S(at(speed,s),8,14)*(1-S(Math.abs(lean[i]),.32,.68)):
-   (style==='jibber'?.12:style==='mountain'?.18:.65)*S(at(speed,s),13,18)*(1-S(Math.abs(lean[i]),.24,.5)))),9)
+   (run.competition?.skier.tuck??(style==='jibber'?.12:style==='mountain'?.18:.65))*S(at(speed,s),13,18)*(1-S(Math.abs(lean[i]),.24,.5)))),9)
  // Both cameras use the exact same turns, traffic decisions and clock.
  // Only compute the second camera if the skier switches perspective.
  // The hips cross the skis on gentle bends even when the head stays
@@ -555,12 +556,14 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   for(let i=1;i<N;i++)way[i]=way[i-1]+Math.atan2(Math.sin(way[i]-way[i-1]),Math.cos(way[i]-way[i-1]))
   way=ease(way,24)
   if(run.park)way=way.map(a=>a+.28)
-  // Cross to the opposite side for the last grab. The skier reads
-  // against the snowy apron instead of the dark rib behind the lip.
+  // Cross to the opposite side for the grab and the ridge's eagle.
+  // Keep the skier against the snowy apron, clear of the rock rib.
   const orbit=(i,t,d)=>S(i/10,t-3,t+.6)*(1-S(i/10,t+d,t+d+3))
   const close=run.competition&&jumps.find(j=>j.withGrab)
+  const double=run.competition&&jumps.find(j=>j.trick==='720')
   if(run.mountain)for(const jump of jumps){
-   const angle=jump===close?-.62:.88
+   const reverse=jump===close||run.id==='pourrie-ridge'&&jump.trick==='spread eagle'
+   const angle=reverse?-.62:jump===double?1.24:.88
    way=way.map((a,i)=>a+angle*orbit(i,jump.time,jump.duration))
   }
   const trail=i=>back-(close?2*orbit(i,close.time,close.duration):0)+(run.competition?5.15*S(i,skids-75,skids-15)-1.4*S(i,35,54)*(1-S(i,140,183)):0)
@@ -587,6 +590,12 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
    }
   }
   const tx=ease(sx,9),tz=ease(sz,9),ty=ease(feet.map(v=>v+(run.park?.95:1.15)),run.park||run.mountain?3:7),low=yaw.map((_,i)=>brisk*S(i,skids-26,skids+2)),base=ease(feet.map(v=>v+(run.park?2.65:3.9)),12).map((v,i)=>v-(run.competition?.7:2.3)*low[i])
+  // For a double rotation swing below the skier so the arc clears the
+  // skyline. Solve terrain and sightline clearance after this dip.
+  if(double){
+   const {time:t,duration:d}=double
+   for(let i=0;i<base.length;i++)base[i]-=6.6*S(i/10,t-1.42,t+.75)*(1-S(i/10,t+d-.74,t+d+1.6))
+  }
   const need=base.map((v,i)=>{
    let up=Math.max(0,h(cx[i],cz[i])+2.5-.9*low[i]-v,above(cx[i],cz[i],2.6)+1.8-v)
    // Well over the heads of those just overtaken.

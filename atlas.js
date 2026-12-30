@@ -5,6 +5,7 @@ import {iceClimbFilm,iceClimbProfile,iceClimbLabels} from './iceClimb.js'
 import {nordicFilm,nordicProfile,nordicLabels} from './nordic.js'
 import {addTranslations} from './i18n.js'
 import {mountainLines} from './bigMountain.js'
+import {contestants} from './contestants.js'
 addTranslations(nordicLabels)
 addTranslations(iceClimbLabels)
 addTranslations(storyLabels)
@@ -136,7 +137,7 @@ function relief(ground,x,z,span){
  ctx.strokeStyle='#fff';ctx.fillStyle='#ff6337';ctx.lineWidth=2;ctx.beginPath();ctx.arc(w/2,h/2,6,0,2*Math.PI);ctx.fill();ctx.stroke()
  return canvas
 }
-export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,changeRoute,routeInputs}){
+export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,changeRoute,routeInputs,chooseSkier}){
  let opened='',context=0,group=-1,topic=null,returnTo=null,linesReady=false
  const drawer=$('drawer'),scroll=$('scroll'),query=$('query'),catalog=[],tabs=[...document.querySelectorAll('header [data-section]')]
  const sections={flights:'Choose a flight',places:'Explore',areas:'Pistes & lifts',panel:'Touring & off-piste',films:'Experiences',find:'Search atlas'}
@@ -248,10 +249,15 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
  // Direct park playback, with the full selection also in each piste list.
  const big=node('div','')
  $('majorAreas').previousElementSibling.before(node('h3','',pair('Big mountain','Grand ski')),big)
+ const eventName='Aiguilles Open · Aiguille Pourrie'
+ const pick=pair('La Flégère · Choose a skier','La Flégère · Choisir un skieur')
+ const tags=contestants.map(c=>[c.first,c.last,c.country,c.line,c.id].join(' ')).join(' ')
+ big.append(row(eventName,pick,'play',add(eventName,pick,'flight',chooseSkier,'freeride competition '+tags)))
  for(const key of ['brevent','montets']){
   const i=areaIndex(regions.findIndex(([k])=>k===key))
   for(const line of mountainLines(key)){
-   const sub=joinLabels(destinations[i][0],pair(line.competition?'Freeride competition':'Big mountain',line.competition?'Compétition de freeride':'Grand ski'))
+   if(line.competition)continue
+   const sub=joinLabels(destinations[i][0],pair('Big mountain','Grand ski'))
    const watch=add(line.name,sub,'flight',()=>area().visit(i,true,line.id,'follow'),'freeride backcountry big mountain '+line.id)
    big.append(row(line.name,sub,'play',watch,''))
   }

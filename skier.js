@@ -1273,7 +1273,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const windup=press*(jump?.sign||0)
   // Wind the shoulders against a loaded spin. Once airborne the
   // eyes lead the turn, settling on the landing before the skis.
-  const coil=preload*(r.edge||0)+(jump?.trick==='360'?jump.sign*jump.load:0)
+  const coil=preload*(r.edge||0)+(jump?.trick==='360'||jump?.trick==='720'?jump.sign*jump.load:0)
   const angle=Math.abs(jump?.spin||0)
   const spot=angle&&!r.stabilize?jump.sign*S(angle,0,1.35)*clamp(2*Math.PI-angle,0,1)*(1-(landing?.brace||0)):0
   const unwind=.24*spot*(1-Math.max(Math.abs(grab),Math.abs(kick)))-.31*coil

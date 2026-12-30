@@ -1,5 +1,6 @@
 import {courseObstacles} from './competitionCourse.js'
 import {createHud} from './competitionHud.js'
+import {skierPicker} from './skierPicker.js'
 import {createSite} from './competitionSite.js'
 import {createSnowfall} from './snowfall.js'
 import {snowPicker} from './snowPicker.js'
@@ -1198,7 +1199,7 @@ resorts=skiValley({tracks:marks,snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,s
    if(direct||still.matches){fly=0;state=view.slice();draw()}
    else animate(view,1470)
  },
- ride(data,name,key){
+ async ride(data,name,key,enter=false){
    savedArea=location.hash.slice(1)
    rememberView(key)
    films.area=Promise.resolve(data)
@@ -1212,7 +1213,8 @@ resorts=skiValley({tracks:marks,snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,s
     if(!changes.length)changes.push([end/2,'Halfway'])
     areaStages.push(...changes,[finish,'Finish'])
    }else areaStages.push([Math.floor(end*.77),'Arrival'])
-   startFlight('area')
+   await startFlight('area')
+   if(enter&&touring&&flight===data&&flight.competition&&!manual)startRide()
  }
 })
 tiles=clipmap(scene,camera,sites,height,(frustum,reach)=>{forest(frustum,resorts.sectors,reach);homes(frustum,resorts.sectors)},resorts.sectors)
@@ -1415,8 +1417,19 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  directRoutes(direct)
  resize()
  if(link!==glideSlug&&link!==rideSlug&&link!==cloudRide)$('#load')?.remove()
- await resorts.init(link)
+ if(link==='aiguilles-open')chooseSkier()
+ else await resorts.init(link)
  if(link!==location.hash.slice(1))return
+ // A shared competition highlight opens paused on the approach. Consume
+ // the jump number once so subsequent skier choices start at the gate.
+ const url=new URL(location.href),air=Number(url.searchParams.get('air'))
+ if(touring&&flight.competition&&Number.isInteger(air)&&flight.jumps[air-1]){
+  if(playing)toggle()
+  progress=Math.max(0,flight.jumps[air-1].time-1.35)
+  marks.reset();place()
+  url.searchParams.delete('air')
+  history.replaceState(null,'',url)
+ }
  if(link===rideSlug||link===glideSlug||link===cloudRide){
   await pilot(link===cloudRide?cloudFilm.kind:link===rideSlug?speedFilm.kind:'paraglide')
   $('#load')?.remove()
@@ -1447,6 +1460,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  // Follow shared views even when the browser reuses the already open tab.
  addEventListener('hashchange',()=>{
   const link=location.hash
+  field.dismiss()
   stopTour();fly=0
   if(location.hash!==link)history.replaceState(null,'',location.pathname+location.search+link)
   resorts.clear();openLocation()
@@ -1695,7 +1709,7 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  if(!rescue)camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
- const kick=manual&&!manual.wing?skiLens(camera,own?manual.motion?.rider:null,manual.near,still.matches):0
+ const kick=manual&&!manual.wing?skiLens(camera,own?manual.motion?.rider:null,flight.competition?Math.min(own?.28:.4,manual.near):manual.near,still.matches):0
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
   // A fallen skier's helmet can descend below the normal crouch.
@@ -1930,7 +1944,7 @@ function positionLaunches(){
   pin.style.top=(1-pt.y)*H/2+'px'
  }
 }
-const ui=atlas({outing:goOuting,go,visit,fly:startFlight,pilot,launchView,views,area:()=>resorts,terrain:groundHeight,changeRoute:routeFocus,routeInputs})
+const ui=atlas({outing:goOuting,go,visit,fly:startFlight,pilot,launchView,views,area:()=>resorts,terrain:groundHeight,changeRoute:routeFocus,routeInputs,chooseSkier})
 function visit(j){
  resorts?.clear()
  focusTour(tourForView(j));directRoutes(j);ui.locationView(-1,j)
@@ -2027,12 +2041,28 @@ $('#meet').onclick=()=>{
  state=[...crowd.where(),p.range,best.a,pitch]
  following=state.slice(0,3);draw()
 }
-const eventHud=createHud()
+const field=skierPicker()
+function chooseSkier(){
+ const current=touring&&flight.competition?.skier
+ const view=current?flight.view:'follow'
+ const resume=current&&playing
+ if(resume)manual?pauseRide():toggle()
+ field.open(current,(skier,enter)=>{
+  if(current&&current===skier&&enter&&!manual)return startRide()
+  if(touring)stopTour()
+  resorts.init('brevent-'+view+'-'+skier.id,enter)
+ },()=>{
+  if(resume&&touring&&!playing)manual?pauseRide():toggle()
+  if(location.hash==='#aiguilles-open')rememberView('')
+ })
+}
+const eventHud=createHud(chooseSkier)
 const cycleSnow=snowPicker(({cm,buried,fall})=>{
  u.snowDay?.value.set(cm/45,buried,fall)
  if(snowfall)draw(true)
 })
 addEventListener('keydown',e=>{
+ if(field.visible)return
  if(e.target.id==='volume'||e.target.classList.contains('snowPick'))return
  if(e.code==='KeyP'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!$('#about').open){
   if(!e.repeat)cycleSnow()
@@ -2183,7 +2213,7 @@ let resting=0,lock=null
 function rest(on){
  clearTimeout(resting);document.body.classList.remove('resting')
  if(on)resting=setTimeout(()=>{
-  if(!touring||!playing||player.querySelector(':focus-visible'))return
+  if(!touring||!playing||player.querySelector(':focus-visible')||$('#eventCard :focus-visible'))return
   if(flight.story&&document.querySelector('header :focus-visible'))return
   document.body.classList.add('resting')
  },3500)
@@ -2216,11 +2246,11 @@ function place(request=true){
  if(sx!==undefined){
   const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
   anchor={x:sx,z:sz,yaw,speed,lean}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,air:flight.air?.(progress),elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,own:povView(),
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,air:flight.air?.(progress),elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,look:flight.competition?.skier.look,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
- if(flight.competition&&!manual)eventHud.update(anchor,progress,flight,null)
+ if(flight.competition&&!manual)eventHud.update(null)
  if(flight.view)$('#freeToggle').hidden=!anchor&&!flight.takeOver
  const stamp=clock(progress);if($('#elapsed').textContent!==stamp)$('#elapsed').textContent=stamp
  const current=stages.findLastIndex(([at])=>progress>=at)
@@ -2361,7 +2391,7 @@ function watchSkiPad(ride){
   frame=requestAnimationFrame(poll)
   if(!action||!document.hasFocus()||$('#about').open)return
   guide.input(2)
-  if(guide.command(action))return
+  if(field.visible||guide.command(action))return
   if(action==='pause')pauseRide()
   if(action==='retry')retryRide()
   if(action==='camera')switchCamera(povView()?'follow':'ski')
@@ -2425,7 +2455,7 @@ function skiStep(dt){
  const run=manual.advance(dt,keys)
  manual.motion=run
  manual.elapsed=run.elapsed
- if(flight.competition)eventHud.update(anchor,progress,flight,manual)
+ if(flight.competition)eventHud.update(manual)
  const pace=manual.wing?run.speed:run.rider.speed
  const speed=manual.wing&&run.ended?Math.round(run.distance)+' m':Math.round(pace*3.6)+' km/h'
  if($('#velocity').textContent!==speed)$('#velocity').textContent=speed
@@ -2436,7 +2466,9 @@ function skiStep(dt){
  if(!manual.wing)run.direction=manual.bearing(run.rider)
  deck.update(run,playing)
  if(manual.wing)return
- guide.update(run,keys,playing)
+ const checkLip=flight.competition&&!run.rider.crash&&!run.rider.air?.airborne&&
+  (!playing||keys.jump&&run.rider.load>=.99&&!keys.brake&&!keys.left&&!keys.right&&!keys.push)
+ guide.update(run,keys,playing,checkLip?manual.advance.dropAhead(!playing):undefined)
  const {x,z,view:yaw,crash}=run.rider
  state=run.state;roll=-run.rider.roll
  if(!povView()){
@@ -2471,7 +2503,7 @@ function skiStep(dt){
  }else{
   manual.back=manual.rise=undefined
  }
- crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman})
+ crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman,look:flight.competition?.skier.look})
 }
 function leaveRun(){
  manual.dropPad?.()

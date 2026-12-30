@@ -1,3 +1,4 @@
+import {contestants} from './contestants.js'
 import {launch} from './airs.js'
 
 // Survey coordinates, direction, target approach speed and nominal height
@@ -8,11 +9,31 @@ const routes={
   // Summit, dogleg in the upper slot, a gap between the rock ribs,
   // then the roll off the eastern shoulder. Short straight sections
   // protect each takeoff and landing inside the narrow gullies.
-  ['Aiguille Pourrie · Aiguilles Open','pourrie',[-1306,-7132],[
+  ['Aiguille Pourrie · Couloir Est','pourrie',[-1306,-7132],[
    [-1258,-7032,1.41,13,25,18,45,[[-1298,-7116],[-1290,-7110],[-1289,-7098],[-1286,-7079],[-1280,-7052]]],
    [-1068,-6976,1.07,18,27,38,53,[[-1172,-7016],[-1132,-7007]]],
-   [-926,-6910,.22,14,29,25,62,[[-986,-6959],[-950,-6944]]]
-  ],[[-890,-6791],[-875,-6777],[-846,-6772],[-821,-6750],[-750,-6723],[-692,-6688],[-668,-6640]]],
+   [-926,-6910,.22,14,29,25,62,[[-986,-6959],[-950,-6944]]],
+   [-805,-6742,.80,18,24.4,19,54,[[-890,-6791],[-875,-6777],[-846,-6772]]]
+  ],[[-739,-6698],[-711,-6696],[-692,-6688],[-668,-6640]]],
+  // The western line doubles back across
+  // the rock band and rejoins the same finish on the lower apron.
+  ['Aiguille Pourrie · Couloir Ouest','pourrie-west',[-1306,-7132],[
+   [-1332,-7088,-0.95,15,16,17,51,[[-1313,-7113]]],
+   [-1364,-7032,1.08,12.5,21,16,34,[[-1385,-7046]]],
+   [-1312,-6976,0.23,15,25.5,23,36,[[-1323,-7016],[-1319,-7008]]],
+   [-1305.5,-6922.5,-0.275,12.5,28,12,37],
+   [-1216,-6816,0.54,16,27,19,43,[[-1301,-6869],[-1231,-6832]]],
+   [-892,-6760,1.1,17,20,20,51,[[-1169,-6780],[-1103,-6771],[-1050,-6766],[-1013,-6765],[-964,-6760]]]
+  ],[[-821,-6720],[-750,-6700],[-692,-6688],[-668,-6640]]],
+  ['Aiguille Pourrie · La Crête','pourrie-ridge',[-1306,-7132],
+   [
+    [-1303,-7085.5,1.3,16.1,25.5,12,51,[[-1319,-7120],[-1323,-7108]]],
+    [-1104,-7062,0.475,16,28,21,52,[[-1244,-7082],[-1217,-7088],[-1202,-7113],[-1188,-7095],[-1176,-7104],[-1157,-7096],[-1129,-7092]]],
+    [-1066,-6932,0.39,21,26.5,23,48,[[-1070,-6988],[-1075,-6969]]],
+    [-916,-6852,0.305,18,27.5,24,55,[[-1020,-6884],[-985,-6887],[-946,-6888]]]
+   ],
+   [[-893,-6789],[-868,-6772],[-846,-6755],[-817,-6750],[-795,-6734],[-772,-6737],[-722,-6721],[-692,-6688],[-668,-6640]]
+  ],
   ['Le Chamois · Cornu','chamois-face',[-1554,-6590],[[-1484,-6400,.3,19,21]],
    [[-1392,-6230],[-1381,-6125],[-1410,-5970],[-1390,-5790]]]
  ],
@@ -36,6 +57,7 @@ export function insideFinish(x,z){
 }
 export function mountainLines(key){
  return (routes[key]||[]).map(([name,id,start,hits,runout],i)=>{
+  const event=contestants.find(skier=>skier.id===id)
   const points=[start],path=[0],features=[]
   function append([x,z]){
    const [u,v]=points.at(-1)
@@ -45,7 +67,8 @@ export function mountainLines(key){
    const X=sin(yaw),Z=cos(yaw)
    approach.forEach(append)
    append([x-entry*X,z-entry*Z])
-   features.push({x,z,yaw,speed,drop,lip:path.at(-1)+entry})
+   const trim=!event||id==='pourrie'&&features.length<3
+   features.push({x,z,yaw,speed,drop,lip:path.at(-1)+entry,trim})
    append([x+exit*X,z+exit*Z])
   }
   runout.forEach(append)
@@ -56,7 +79,7 @@ export function mountainLines(key){
    return points[j].map((p,k)=>mix(p,points[j+1][k],(d-path[j])/(path[j+1]-path[j])))
   }
   function centre(d){
-   if(id==='pourrie'){
+   if(event){
     // Round each corner continuously, preserving the tight S below
     // the summit and the tangent throughout each ballistic section.
     const r=min(11,d,length-d)
@@ -71,7 +94,7 @@ export function mountainLines(key){
    const f=max(0,min(32,d,length-d)),a=at(d-f),b=at(d),c=at(d+f)
    return b.map((x,k)=>(a[k]+2*x+c[k])*.25)
   }
-  const competition=id==='pourrie'?{start:[...start,atan2(points[1][0]-start[0],points[1][1]-start[1])],finish:[...runout.at(-1),finishYaw]}:null
+  const competition=event?{skier:event,start:[...start,atan2(points[1][0]-start[0],points[1][1]-start[1])],finish:[...runout.at(-1),finishYaw]}:null
   return {mountain:true,competition,id,name,length,features,drop:hits[0][4],centre,points,level:3,width:6,grade:'Freeride',levels:new Set([3]),parts:[[-110-i,name,3,6,points]]}
  })
 }
@@ -79,7 +102,8 @@ export function mountainLines(key){
 // Shave only small proud snow samples on the last four metres of the
 // in-run. No raised jumps, reshaped cliffs or edits downhill of the lip.
 export function trimLips({x,z,n,field},lines,height){
- for(const {features} of lines)for(const {x:a,z:b,yaw} of features){
+ for(const {features} of lines)for(const {x:a,z:b,yaw,trim} of features){
+  if(!trim)continue
   const u=sin(yaw),v=cos(yaw),apex=height(a,b),slope=(height(a-5*u,b-5*v)-apex)/5
   for(let i=(a-x)/2-3;i<=(a-x)/2+3;i++)for(let j=(b-z)/2-3;j<=(b-z)/2+3;j++){
    const dx=x+2*i-a,dz=z+2*j-b,d=dx*u+dz*v
@@ -143,11 +167,35 @@ export function mountainLine(line,h,blocked,random=Math.random){
   if(!skids&&d>lengthM-38&&pace.at(-1)**2>9.9*(lengthM-d))skids=dist.length-1
   d=min(lengthM,d+pace.at(-1)*.1)
  }
+ // Lock both ends of each flight. Two close lips can share a short
+ // approach, so join them with one continuous velocity curve instead
+ // of letting one launch correction move the preceding landing.
+ let landed=0
+ function connect(a,b){
+  const span=b-a
+  for(let i=a+1;i<b;i++){
+   const t=(i-a)/span
+   dist[i]=mix(dist[a],dist[b],S(t,0,1))+span*.1*t*(1-t)*((1-t)*pace[a]-t*pace[b])
+  }
+  for(let i=a+1;i<b;i++)pace[i]=(dist[i+1]-dist[i-1])*5
+ }
  for(const [k,j] of jumps.entries()){
   const frame=dist.findIndex(d=>d>=j.lip),correction=j.lip-dist[frame]
-  for(let i=0;i<dist.length;i++)dist[i]+=correction*S(i,frame-24,frame-4)*(1-S(i,frame+40,frame+66))
+  if(competition){
+   const end=frame+Math.ceil(j.duration*10)
+   for(let i=frame;i<=end;i++){
+    dist[i]=j.lip+(i-frame)*j.speed*.1
+    pace[i]=j.speed
+   }
+   if(landed&&frame-landed>32)connect(landed,landed+16)
+   connect(frame-landed>32?frame-16:landed,frame)
+   landed=end
+  }else for(let i=0;i<dist.length;i++)dist[i]+=correction*S(i,frame-24,frame-4)*(1-S(i,frame+40,frame+66))
   const spin=k%2?!firstSpin:firstSpin
-  Object.assign(j,{time:frame/10,trick:spin?'360':'backflip',layout:!spin,withGrab:k===2,butter:false,sign:random()<.5?-1:1})
+  const style=competition?.skier.tricks[features.findIndex(f=>abs(f.lip-j.lip)<4)]
+  const trick=style?.trick??(spin?'360':'backflip')
+  Object.assign(j,{time:frame/10,trick,layout:style?!!style.layout:!spin,withGrab:style?!!style.grab:k===2,butter:false,sign:random()<.5?-1:1})
  }
+ if(landed)connect(landed,Math.min(landed+16,dist.length-1))
  return {dist,pace,skids:skids||dist.length-10,X:px,Z:pz,px,pz,speed,jumps}
 }

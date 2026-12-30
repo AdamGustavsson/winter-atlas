@@ -766,3 +766,75 @@ body:has(#soundPanel:not([hidden])) #snowNote{top:calc(var(--edge) + 144px)}
  #snowNote{top:calc(var(--edge) + 154px)}
  body.cinema:has(#soundPanel:not([hidden])) #snowNote{top:calc(var(--edge) + 238px)}
 }
+
+/* The Aiguilles Open starting field. Portraits use the same gear as the run. */
+#startList{color:var(--paper);width:min(754px,100vw - 32px);max-width:100%;max-height:calc(100dvh - 26px);border:1px solid #cce4ff3d;border-radius:22px;padding:24px;
+ background:linear-gradient(145deg,#1b3148,#101e30 65%);box-shadow:0 24px 80px #06182877;font:500 14px/1.2 var(--sans);overscroll-behavior:contain}
+#startList::backdrop{background:#04152987;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+#startList .fieldTitle{display:flex;align-items:center;gap:12px}
+#startList .fieldTitle i{width:44px;height:40px;display:grid;place-items:center;background:#e83f25;clip-path:polygon(0 0,100% 0,84% 100%,0 100%)}
+#startList .fieldTitle i svg{width:28px;height:26px;stroke:none}
+#startList .fieldTitle b{font:italic 950 16px/1.15 "Helvetica Neue",Arial,sans-serif;letter-spacing:.02em}
+#startList .fieldTitle small{display:block;color:#bcd1e1;font-size:12px;margin-top:3px}
+#startList .dismiss{margin-left:auto;width:40px;height:40px;border-radius:50%;background:#c9e6ff14}
+#startList .dismiss:hover,#startList .watch:hover{background:#e2ebff28}
+#startList h2{font:750 clamp(23px,4vw,32px)/1.13 var(--sans);margin:22px 0 16px;letter-spacing:-.03em}
+#startList .field{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#startList .contestant{--top:#34767e;--bottom:#17354c;position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden;gap:0;
+ background:#203549;border:2px solid #c5e1fc26;border-radius:14px;text-align:left;white-space:normal;isolation:isolate}
+#startList .SWE{--top:#536aa7;--bottom:#182e51}
+#startList .USA{--top:#9d5354;--bottom:#341f34}
+#startList .contestant:hover{border-color:#f8feff94}
+#startList .contestant[aria-checked=true]{border-color:#ffa275;background:#2c4255;box-shadow:0 0 0 1px #ffa275}
+#startList .portrait{display:block;position:relative;overflow:hidden;height:clamp(155px,28vh,212px);background:linear-gradient(160deg,var(--top),var(--bottom))}
+#startList .portrait::before{content:"";position:absolute;inset:0;background:linear-gradient(112deg,transparent 58%,#ffffff18 58%,#ffffff18 69%,transparent 69%,transparent 72%,#ffffff12 72%,#ffffff12 78%,transparent 78%)}
+#startList .bib{position:absolute;top:-11%;right:3%;color:#ffffff38;font:italic 900 clamp(96px,15vw,126px)/1.2 Arial,sans-serif;letter-spacing:-.08em}
+#startList .portrait img{position:absolute;height:97%;bottom:0;left:50%;transform:translateX(-50%);filter:drop-shadow(3px 4px 8px #0814214d)}
+#startList .country{display:inline-flex;align-items:center;gap:6px;position:absolute;bottom:10px;left:10px;padding:4px 7px;background:#081929e8;border-radius:5px;font:800 11px/1.2 var(--sans);letter-spacing:.07em}
+#startList .nation,#eventCard .nation{width:20px;height:auto;stroke:none;border-radius:2px}
+#startList .fieldText{padding:14px 12px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#startList .riderName{font-size:clamp(15px,2.6vw,20px);letter-spacing:-.03em;font-weight:600;line-height:1.15;margin-bottom:3px}
+#startList .riderName b{font-weight:800}
+#startList .fieldLine{font-size:13px;font-weight:650;color:#ffb48c}
+#startList .fieldText small{font-size:12px;color:#d4e4f2;font-weight:500}
+#startList .contestant i{position:absolute;right:11px;top:11px;width:23px;height:23px;border:1.5px solid #ffffff9e;background:#1122367d;display:grid;place-items:center;border-radius:50%}
+#startList .contestant i svg{display:none;stroke-width:2.5;stroke:var(--ink)}
+#startList .contestant[aria-checked=true] i{background:#ffad82;border-color:transparent}
+#startList .contestant[aria-checked=true] i svg{display:block}
+#startList .fieldActions{display:flex;gap:12px;margin-top:22px}
+#startList .fieldActions button{height:48px;flex:1;font-size:15px}
+#startList .watch{background:#e2ebff14;border:1px solid #cce4ff40}
+#startList .enter{background:#ffab80;color:var(--ink)}
+#startList .enter:hover{background:#ffc2a3}
+@media(max-width:645px) and (min-height:471px){
+ #startList{width:min(440px,100vw - 20px);padding:16px;border-radius:17px}
+ #startList h2{margin:18px 0 12px}
+ #startList .field{grid-template-columns:100%;gap:9px}
+ #startList .contestant{flex-direction:row;align-items:center}
+ #startList .portrait{width:30%;height:clamp(94px,15.8dvh,126px);flex:none}
+ #startList .portrait img{height:100%}
+ #startList .bib{font-size:68px}
+ #startList .country{bottom:5px;left:5px;font-size:9px;padding:3px 5px}
+ #startList .country svg{width:15px}
+ #startList .fieldText{padding:8px 8px 8px 12px;gap:4px}
+ #startList .fieldText small{font-size:11px}
+ #startList .contestant i{width:19px;height:19px;right:6px;top:7px}
+ #startList .contestant i svg{width:16px;height:16px}
+ #startList .riderName{font-size:clamp(15px,4.6vw,18px)}
+ #startList .fieldActions{margin-top:16px;gap:8px}
+ #startList .fieldActions button{font-size:13px;gap:5px}
+}
+@media(max-width:340px){#startList .enter svg{display:none}}
+@media(max-height:470px){
+ #startList{padding:12px 16px;max-height:calc(100dvh - 12px)}
+ #startList .fieldTitle{margin-bottom:9px}
+ #startList h2{position:absolute;left:48%;top:20px;margin:0;font-size:18px}
+ #startList .portrait{height:clamp(75px,32vh,142px)}
+ #startList .bib{font-size:78px}
+ #startList .fieldText{padding:8px;gap:2px}
+ #startList .riderName{font-size:16px}
+ #startList .fieldActions{margin-top:10px}
+ #startList .fieldActions button{height:40px}
+ #startList .fieldText small{font-size:11px}
+ #startList .country{font-size:9px;bottom:4px;left:4px}
+}

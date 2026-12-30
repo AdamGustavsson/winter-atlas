@@ -36,26 +36,32 @@ export function skiPop(){
   },
   reset(){heldTime=charge=releasing=load=pop=0;lock=true},
   get longHold(){return heldTime>=1-1e-8},
+  get heldTime(){return heldTime},
   get busy(){return charge>0||pop>0},
   get load(){return load},
   get pop(){return pop}
  }
 }
 
-export function popFlight(x,z,yaw,v,charge,turn,push,snow,solid,glacier,edge=turn,mountain=false,layout=false){
+export const canDouble=j=>j.mountain&&j.speed>=13&&j.duration>=1.75&&j.peak>=3.25&&j.drop>=12
+export function popFlight(x,z,yaw,v,charge,turn,push,snow,solid,glacier,edge=turn,mountain=false,longHold=false){
  // Vertical impulse in m/s above the departure tangent. Tapping on a
  // planar slope gives a small hop. More lift needs time under load.
  const impulse=1.85+2.7*charge
  const j=launch(x,z,yaw,v,snow,solid,0,null,impulse,mountain)
  if(!j)return null
+ if(mountain&&!glacier)j.mountain=true
  // A long preload asks for a layout. Require an open, high arc with
  // time to extend and spot the landing. Steering and grab take priority.
- if(mountain&&layout&&!glacier&&!push&&abs(turn)<=.5&&j.duration>=1.55&&j.peak>=2.6&&j.drop>=10)
+ if(mountain&&longHold&&!glacier&&!push&&abs(turn)<=.5&&j.duration>=1.55&&j.peak>=2.6&&j.drop>=10)
   return {...j,manual:true,layout:true,sign:1,trick:'backflip',withGrab:false,butter:false,kick:false}
  const spin=!glacier&&abs(turn)>.5&&v>=10&&j.duration>=.9&&j.peak>.93
  // More load, stronger steering and a planted takeoff edge all help
  // the skier build yaw momentum before losing contact with the snow.
  const sign=turn<0?-1:1
  const rate=spin?9.49*(.84+.16*charge)*(.92+.08*abs(turn))*(.97+.03*max(0,edge*sign)):0
- return {...j,manual:true,rate,sign,trick:spin?'360':'straight',withGrab:false,butter:false,kick:push&&!glacier}
+ // Keep rotating through the first turn only with a deliberate long
+ // preload and room to finish two. Push still requests the 360 grab.
+ const double=spin&&longHold&&!push&&canDouble(j)&&rate*(j.duration-.26)>4*Math.PI
+ return {...j,manual:true,rate,sign,trick:double?'720':spin?'360':'straight',withGrab:false,butter:false,kick:push&&!glacier}
 }

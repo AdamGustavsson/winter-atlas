@@ -481,7 +481,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   draw()
  }
  let woman=Math.random()<.5
- function skiRun(view){
+ function skiRun(view,enter=false){
   const run=skiTrack(selected,active?.descents)
   if(!run||!active?.data)return
   const h=(x,z)=>localHeight(active,x,z)
@@ -491,8 +491,11 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above,wall,style:riderStyle(run)})
   // Every other ride is a woman's. Who goes first is left to chance.
   // The skis are drawn from the men's or the women's range.
-  path.view=view;path.woman=woman=!woman;path.skis=drawSkis(woman)
-  ride(path,run.name,active.key+'-'+view+'-'+run.id)
+  const skier=run.competition?.skier
+  path.view=view
+  path.woman=skier?.woman??(woman=!woman)
+  path.skis=skier?.skis??drawSkis(woman)
+  return ride(path,run.name,active.key+'-'+view+'-'+run.id,enter)
  }
  function nearView(direct=false){
   if(!selected)return
@@ -608,7 +611,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   else if(liftId)selectLift(selected.id,direct)
   else frame(direct)
  }
- async function init(hash){
+ async function init(hash,enter=false){
   const n=destinations.findIndex(a=>a[1]===hash)
   if(n>=0)return visit(n,true)
   const run=hash.match(/^([a-z]+)-(piste|snow|ski|follow)-([a-z0-9-]+)$/)
@@ -617,7 +620,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    if(!liftRegions.includes(k))return
    const play=run[2]==='ski'||run[2]==='follow'
    await visit(areaIndex(k),true,run[3],play?'piste':run[2])
-   if(play&&active?.key===run[1]&&(selected?.id===run[3]||skiTrack(selected,active.descents)?.id===+run[3]))skiRun(run[2])
+   if(play&&active?.key===run[1]&&(selected?.id===run[3]||skiTrack(selected,active.descents)?.id===+run[3]))return skiRun(run[2],enter)
    return
   }
   const m=hash.match(/^([a-z]+)-(cabin|lift|ride|base|top|pylon)-(\d+)$/)

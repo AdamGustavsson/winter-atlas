@@ -19,7 +19,7 @@ function atlasLink(rel, href) {
  document.head.append(link)
  return link
 }
-const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=story9b')
+const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=field14')
 document.documentElement.style.visibility = 'hidden'
 sheet.onload = sheet.onerror = () => { document.documentElement.style.visibility = '' }
 atlasLink('icon', inInstagram ? 'data:,' : 'atlas-192.png')
@@ -206,7 +206,7 @@ if (!inInstagram) {
 <p>Choose Fly → Sea of clouds. Watch the red wing cross its own shadow, or select Fly to take over above Chamonix. Look for three circling Alpine choughs. Bank gently with them and listen for the rising variometer. The lift and cloud cover are simulated. Press H for a clear view and H again to restore the controls.</p>
 <h3>Snow and big mountain skiing</h3>
 <p>Choose snow in Settings or use the snowflake beside Sound during a run. Press P to cycle. Deep snow buries the grooming, slows the skis and makes turns wider. Free skiing responds immediately. Reopen a piste for a newly planned descent.</p>
-<p>Choose Pistes → Big mountain → Aiguille Pourrie to watch the Aiguilles Open. Enter event starts at the gate. Ski between the finish pads. Open Controls or press ? for keyboard, gamepad and touch help. The contest and ski lines are fictional. Only small patches just before takeoff are trimmed, by up to 20 cm. The natural landing slopes are unchanged.</p>
+<p>Open Pistes → Big mountain → Aiguilles Open and choose a skier. Watch the run or ski it yourself. Use Skiers to switch lines. The event scores line, control, turns, flow and air out of 20 each. There is no time bonus. Finish between the red pads. Open Controls or press ? for keyboard, controller and touch help. Pause on the approach to check the next lip. Hold Jump for one second on a big drop, then release straight for a backflip or tap a turn at release for a 720. The landing must be clear and the jump high enough. The event and its skiers are fictional.</p>
 <p>In Experiences, choose Ten more steps for a fictional Grands Mulets story, <a href="iceClimbSources.txt" target="_blank" rel="noopener">ice climbing at Bérard</a> or the Nordic loop at Bois du Bouchet. Choose Ski the loop, then J or Stride to change technique.</p>
 <h3>The ski areas</h3><p>Open Pistes to browse each ski area by lift or piste. Choose a lift for the line, carrier, stations where modelled and a flight. Choose a named piste for the whole run or a close-up. Trace highlights the selected run. On longer descents, press Ski 1st person for the skier’s view or Ski 3rd person to watch from behind. The turns and speeds are simulated. The piste map colours all runs by difficulty. The map uses historical data, with no opening or safety information.</p>
 <p>The four ski areas and Bérard valley stream © IGN LiDAR HD ground samples at 2 m near the runs and cables and 4 m farther away. Station and carrier designs, tower heights, sag, trail widths, snowmaking, fencing, grooming and movement are illustrations. Trees and roof heights are derived from IGN surface returns. Mapped lift and piste geometry and chalet locations are adapted from © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Area data and notes</a></p>
@@ -248,7 +248,7 @@ if (!inInstagram) {
 <p>Choisissez Voler → Mer de nuages. Regardez la voile rouge passer devant son ombre ou sélectionnez Voler pour prendre les commandes au-dessus de Chamonix. Repérez les trois chocards qui tournent dans l’ascendance. Virez doucement avec eux et écoutez le variomètre. L’ascendance et la couverture nuageuse sont simulées. Appuyez sur H pour masquer ou rétablir les commandes.</p>
 <h3>Les domaines skiables</h3>
 <p>Choisissez la neige dans les réglages ou touchez le flocon à côté du son pendant une descente. La touche P change les conditions. La poudreuse recouvre le damage, ralentit les skis et élargit les virages. Le ski libre réagit immédiatement. Rouvrez la piste pour une nouvelle descente.</p>
-<p>Dans Pistes → Grand ski → Aiguille Pourrie, regardez l’Aiguilles Open. Participer vous place au départ. Passez entre les protections sous l’arche d’arrivée. Utilisez Commandes ou ? pour découvrir le clavier, la manette et les commandes tactiles. La compétition et les lignes sont fictives. Seules certaines bosses juste avant les sauts sont arasées de 20 cm au maximum. Les réceptions restent naturelles.</p>
+<p>Dans Pistes → Grand ski → Aiguilles Open, choisissez un skieur. Regardez sa ligne ou prenez le départ. Utilisez Skieurs pour changer de ligne. Ligne, contrôle, virages, fluidité et sauts valent chacun 20 points. Le temps ne rapporte aucun point. Passez entre les protections rouges à l’arrivée. Ouvrez Commandes ou appuyez sur ? pour les commandes au clavier, à la manette et à l’écran. En pause, vérifiez le prochain saut. Sur une grosse barre, maintenez Saut une seconde puis relâchez tout droit pour un salto ou tournez brièvement en relâchant pour un 720. Il faut assez de hauteur et une réception dégagée. La compétition et les skieurs sont fictifs.</p>
 <p>Dans Expériences, découvrez Encore dix pas, une fiction aux Grands Mulets, <a href="iceClimbSources.txt" target="_blank" rel="noopener">la cascade de glace de Bérard</a> ou la boucle nordique du Bois du Bouchet. Choisissez Skier la boucle, puis J pour changer de pas.</p>
 <p>Dans Pistes, choisissez un domaine, puis une remontée ou une piste. Vous pouvez voir la ligne, les sièges ou cabines et les gares modélisées, ou lancer un survol. Pour les pistes nommées, choisissez une vue d’ensemble ou un gros plan. Tracé met en évidence la piste sélectionnée. Sur les longues descentes, touchez Ski 1ʳᵉ pers. pour voir la piste à la première personne ou Ski 3ᵉ pers. pour observer le skieur de dos. Les virages et les vitesses sont simulés. Le plan des pistes indique leur difficulté par couleur. Ces données historiques ne renseignent ni sur l’ouverture des pistes ni sur leur sécurité.</p>
 <p>Dans les quatre domaines et le vallon de Bérard, le relief © IGN LiDAR HD se charge à la demande, avec un pas de 2 m près des pistes et des câbles et de 4 m ailleurs. Les gares, les véhicules, la hauteur des pylônes, la flèche des câbles, la largeur des pistes, les enneigeurs, les clôtures, le damage et les mouvements sont des illustrations. Les hauteurs des arbres et des toits proviennent des relevés de surface de l’IGN. Les remontées, les pistes et les emplacements des chalets sont adaptés des données © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a> sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Données des domaines et notes</a></p>
@@ -290,7 +290,7 @@ function atlasScript(src) {
  script.src = src
  document.head.append(script)
 }
-if (!inInstagram) atlasScript('app.js?v=rise10')
+if (!inInstagram) atlasScript('app.js?v=field14')
 if (inInstagram || atlasAndroid || atlasIOS) {
  atlasScript('mobile.js?v=2')
 }

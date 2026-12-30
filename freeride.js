@@ -1,3 +1,4 @@
+import {checkDrop} from './skiLookahead.js'
 import {day,groomed,powderDrag} from './snowDay.js'
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
@@ -110,7 +111,14 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   x=jump.x+overrun*sin(yaw);z=jump.z+overrun*cos(yaw)
   lean=brace=edge=check=head=bank=hold=drift=slip=pressure=impact=0;stroke=1
  }
- return function advance(delta,{left,right,push,brake,jump:held,cancelJump}){
+ // Run only for a competition hint. Never change the trajectory,
+ // advance the simulation clock or consume a random choice.
+ advance.dropAhead=paused=>{
+  if(!start.mountain||airborne||crash||speed<4||jump&&elapsed-takeoff<jump.duration+.48)return null
+  return checkDrop({x,z,yaw,speed,edge,drift,brace,check,soft,support,gear},height,snow,solid,paused,jumpControl.heldTime)
+ }
+ return advance
+ function advance(delta,{left,right,push,brake,jump:held,cancelJump}){
   const turn=max(-1,min(1,(left||0)-(right||0)))
   const braking=Number(brake||0)
   if(cancelJump)jumpControl.reset()
