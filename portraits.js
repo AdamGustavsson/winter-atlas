@@ -7,7 +7,7 @@ const bell=x=>exp(-x*x)
 const profiles={
  // cheek width, jaw width, eye centres, brow, iris, hair, wool, stripe
  guide:[79,64,32,0x684d41,0x77989a,0xb0a294,0xc58a13,0x263542],
- her:  [73,51,31,0x704132,0x589583,0xb96b32,0x197479,0xf5c985],
+ her:  [73,54,31,0x704132,0x589583,0xb96b32,0x197479,0xf5c985],
  him:  [77,60,32,0x422624,0x976440,0x422623,0xa33725,0xf0b568]
 }
 const rgb=c=>[(c>>16)/255,(c>>8&255)/255,(c&255)/255]
@@ -52,7 +52,7 @@ function sculpt(name){
    return p.clone().addScaledVector(a,w*cos(2*PI*u)).addScaledVector(b,w*sin(2*PI*u)).toArray()
   })
  }
- const rings=[[-114,2,49,47],[-110,23,70,23],[-99,her?34:42,78,-24],[-83,jaw-4,79,-53],
+ const rings=[[-114,2,49,47],[-110,23,70,23],[-99,her?38:42,78,-24],[-83,jaw-4,79,-53],
   [-63,jaw+4,79,-81],[-35,width-3,81,-102],[-16,width,81,-109],[6,width-2,79,-110],
   [28,width-1,85,-106],[55,width-3,79,-99],[79,61,62,-76],[98,22,18,-34]]
  function section(y){
@@ -64,7 +64,10 @@ function sculpt(name){
  }
  function relief(x,y){
   const a=abs(x),e=a-eye
-  return -8*bell(e/22)*bell(y/13)+5*bell(e/26)*bell((y-14)/9)
+  // Prominent zygoma, hollow below it and a heavier brow on Marcel.
+  const age=old?3*bell((e-10)/22)*bell((y+24)/11)-6*bell((e-16)/15)*bell((y+52)/18)
+   +3*bell(e/24)*bell((y-12)/9)-2*bell(e/17)*bell((y+12)/4):0
+  return age-8*bell(e/22)*bell(y/13)+5*bell(e/26)*bell((y-14)/9)
    +7*bell((e-6)/21)*bell((y+25)/16)+5*bell(a/29)*bell((y+66)/17)
    +2*bell(a/23)*bell((y+94)/11)-bell(a/19)*bell((y+81)/5)
    +(old?21:her?15:18)*bell(x/11)*bell((y+18)/27)
@@ -76,7 +79,7 @@ function sculpt(name){
   const [w,f,b]=section(y)
   return mix((f+b)/2,f,max(0,1-(x/w)**2)**.36)+relief(x,y)
  }
- sheet(180,154,0,old?0xd08963:her?0xf2b292:0xd2916d,(u,v)=>{
+ sheet(180,154,0,old?0xbd7553:her?0xf2b292:0xd2916d,(u,v)=>{
   const y=mix(-114,98,v),[w,f,b]=section(y),a=(u-.5)*2*PI,x=w*sin(a),d=cos(a)
   return [x,y,mix((f+b)/2,f,Math.sign(d)*abs(d)**.72)+relief(x,y)*S(d,.05,.6)]
  })
@@ -90,7 +93,7 @@ function sculpt(name){
    const q=rnd(),h=rnd()*4,dy=old?5:3
    const c=color(rgb(brow),rgb(old?0xf5e2c6:0x9e603a),rnd()*(old?.68:.34))
    lock(()=>c,old?1.12:.9,t=>{
-    const f=q+.18*t,x=k*(12+36*f),y=14+6*sin(PI*f)-4*f+h+dy*t
+    const f=q+.18*t,x=k*(12+36*f),y=(old?10+3*sin(PI*f)+1.4*f:14+6*sin(PI*f)-4*f)+h+dy*t
     return [x,y,front(x,y)+1]
    },4)
   }
@@ -128,9 +131,20 @@ function sculpt(name){
   const a=(u-.5)*.37-.39
   return [(width+22)*sin(a),45+21*v,-12+117*cos(a)]
  })
- // Collar and neck.
- ball(0x99573e,1,0,-133,-22,58,66,59)
- ball(old?0x22344a:her?0x153844:0x462626,4,0,-155,-13,94,49,99)
+ // The gaiter hugs the neck. The top hem dips under the chin, a few
+ // diagonal folds gather in front and the bottom disappears into the shell.
+ ball(her?0xd29473:0x99573e,1,0,-133,-22,her?49:55,66,57)
+ const cloth=rgb(old?0x233349:her?0x153844:0x462626)
+ sheet(96,64,4,(u,v)=>cloth.map(c=>c*(.65+.35*S(v,.12,.55))),(u,v)=>{
+  const a=2*PI*u,x=sin(a),z=cos(a),front=S(z,-.4,.95)
+  const top=(her?-78:-86)-28*front+6*x+3*sin(3*a+.3)
+  const y=mix(-224,top,v),tuck=1-S(v,.08,.74),hem=1-S(v,0,.34)
+  const seam=3*bell((v-.96)/.03)-8*S(v,.975,1)
+  const fold=5*bell((v-.78+.14*x)/.084)+6*bell((v-.52-.12*x)/.10)
+   +3*bell((v-.32+.05*sin(3*a))/.07)
+  const radius=60+11*tuck-16*hem+fold*(.4+.6*front)+seam+1.6*sin(5*a+2*v)
+  return [x*radius,y,-21-30*tuck-30*hem+z*(radius+5+7*front)]
+ })
  if(old){
   const stick=(a,b,r,c,kind)=>lock(c,r,t=>[17+(a+(b-a)*t)*.49,-64-(a+(b-a)*t)*.22,79+(a+(b-a)*t)*.84],2,kind,1)
   stick(0,24,4.2,0xc58b46,7);stick(24,78,4,0xfff6e8,7);stick(78,81,4.05,0xff6730,8);stick(81,87,3.8,0x675955,7)
@@ -146,12 +160,21 @@ const geometry={}
 const fragment=`
  varying vec3 p,n,base;varying float id;
  uniform vec3 iris,mode;
- uniform float role,blink,smile,glance,light,clock;
+ uniform float role,blink,smile,glance,light,clock,inhale;
  uniform bool smoking,shadowView;
  float sq(float x){return x*x;}
  float spot(vec2 v){return exp(-dot(v,v));}
  float rnd(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float ink(float d,float w){float f=max(.24,fwidth(d)*.62);return 1.-smoothstep(w-f,w+f,abs(d));}
+ float mottling(vec2 q){
+  vec2 i=floor(q),w=smoothstep(vec2(0.),vec2(1.),fract(q));
+  return mix(mix(rnd(i),rnd(i+vec2(1.,0.)),w.x),
+             mix(rnd(i+vec2(0.,1.)),rnd(i+1.),w.x),w.y);
+ }
+ // A fine groove with a lit edge, tapering into the surrounding skin.
+ float crease(float d,float width){
+  return ink(d,width)-.39*ink(d+1.35*width,width*.82);
+ }
  void main(){
   if(shadowView||(!smoking&&id>6.5))discard;
   bool old=role<.5,her=abs(role-1.)<.1;
@@ -176,21 +199,32 @@ const fragment=`
     c=mix(c,vec3(.215,.15,.125),clamp(stubble,0.,1.)*(.44+.4*grain));
    }
    if(old){
-    c*=1.-.18*spot(vec2((a-29.+(y+65.)*.26)/1.6,(y+69.)/7.));
+    // Uneven exposure below the goggles, sun spots and wind-chapped skin.
+    vec2 skin=p.xy+vec2(.13,.25)*p.z;
+    float blotch=mottling(skin*.18),fine=mottling(skin*.69);
+    float exposed=(1.-mask)*(.42+.58*min(1.,cheeks+nose));
+    float wear=(1.-.57*mask)*(.26+.74*smoothstep(-81.,-33.,y));
+    c+=vec3(.075,-.021,-.016)*exposed+vec3(.032,.025,.019)*mask;
+    c*=1.+(.14*(blotch-.5)+.16*(fine-.5)+.05*(grain-.5))*wear;
+    c-=vec3(.115,.092,.063)*smoothstep(.75,.95,mottling(skin*.31))*wear;
+    float side=sign(x),wobble=.41*sin(x*.32)+.28*side;
+    float bag=y+14.2-.014*sq(e.x)+wobble;
+    c*=1.-.30*crease(bag,.62)*spot(vec2(e.x/18.,0.))-.16*spot(vec2(e.x/17.,(bag-2.)/3.));
+    c*=1.-.19*crease(a-5.-.15*(y-16.)+.55*sin(.41*y+side),.58)*spot(vec2(0.,(y-18.)/9.));
+    c*=1.-.21*crease(a-33.+.42*(y+59.)+wobble,.76)*spot(vec2(0.,(y+58.)/13.));
+    c*=1.-.19*spot(vec2((a-27.+(y+65.)*.26)/1.6,(y+69.)/9.));
     c*=1.-.13*spot(vec2(x/15.,(y+77.)/2.1));
     for(int i=0;i<3;i++){
      float b=float(i);
-     c*=1.-.21*ink(y-27.-b*4.+cos(x*.13)+.002*x*x,.32)*spot(vec2(x/36.,0.));
-     c*=1.-.28*ink(y+3.+(e.x-15.)*(.03+.35*b)+sin(e.x*.44)*.48,.46)*spot(vec2((e.x-25.)/8.,0.));
+     c*=1.-.29*crease(y-24.-b*5.+cos(x*.13+b)+.002*x*x+wobble,.53)*spot(vec2(x/36.,0.));
+     c*=1.-.39*crease(y+3.+(e.x-15.)*(-.09+.39*b)+sin(e.x*.44+side)*.62,.57)*spot(vec2((e.x-25.)/10.,0.));
     }
    }
    // Cheek fold, lower lid and outer corner.
    c*=1.-(old?.27:.1)*spot(vec2((a-28.+.52*(y+57.)+sq((y+57.)*.13))/1.8,(y+57.)/16.));
    c*=1.-(old?.25:.12)*ink(y+10.-.012*e.x*e.x-smile*2.,.54)*spot(vec2(e.x/15.,0.));
    float w=her?16.:15.,u=e.x/w,B=max(0.,1.-u*u);
-   // Marcel closes one eye for a beat as the others finish laughing.
-   float wink=old && x>0.?1.-smoothstep(.055,.21,abs(clock-15.35)):0.;
-   float mid=.9*u+1.6*smile-1.,opening=(1.-max(wink,blink))*(old?.72:1.)*(1.-.25*smile);
+   float mid=.9*u+1.6*smile-1.,opening=(1.-blink)*(old?.60:1.)*(1.-.25*smile);
    float hi=mid+(6.*opening+1.)*B,lo=mid+(1.-4.7*opening)*B;
    float extent=1.-smoothstep(.94,1.05,abs(u));
    c*=1.-.2*ink(y-hi-3.5,old?.84:.55)*extent;
@@ -208,12 +242,14 @@ const fragment=`
    c=mix(c,vec3(.14,.059,.044),.93*extent*ink(y-hi,her?1.18:.86));
    c*=1.-.24*extent*ink(y-lo,.55);
    // Lift the mouth corners before showing a sliver of upper teeth.
-   float m=x/(22.+5.7*smile),lip=max(0.,1.-m*m),line=-66.+(1.7+5.9*smile)*m*m+1.2*m;
-   float h=y-line,open=(old?2.45:her?3.5:2.9)*smile*lip;
-   vec3 lips=her?vec3(.74,.306,.27):vec3(.59,.225,.18);
-   c=mix(c,lips,.95*(1.-smoothstep(-.6,1.,abs(h+1.)-(5.2+open-.9*cos(x*.35))*lip))*step(abs(m),1.));
+   float m=x/(old?25.:22.+5.7*smile),lip=max(0.,1.-m*m);
+   float line=old?-66.-1.55*m*m+.65*m+.36*cos(.37*x)+1.9*spot(vec2((x-17.)/6.,0.)):
+     -66.+(1.7+5.9*smile)*m*m+1.2*m;
+   float h=y-line,open=(her?3.5:2.9)*smile*lip;
+   vec3 lips=old?vec3(.53,.235,.168)+.08*(grain-.5):her?vec3(.74,.306,.27):vec3(.59,.225,.18);
+   c=mix(c,lips,.95*(1.-smoothstep(-.6,1.,abs(h+1.)-((old?3.4-.8*inhale:5.2)+open-.9*cos(x*.35))*lip))*step(abs(m),1.));
    if(abs(m)<1.){
-    c=mix(c,vec3(.19,.048,.045),ink(h,open+.65*sqrt(lip)));
+    c=mix(c,vec3(.19,.048,.045),ink(h,open+(old?.93:.65)*sqrt(lip)));
     if(h<open-.27&&h>-.36*open&&open>1.3)c=vec3(.95,.86,.75)*(.96-.09*ink(mod(x,7.),.3));
     c+=.11*spot(vec2(x/13.,(h+open+3.1)/1.1));
    }
@@ -227,6 +263,10 @@ const fragment=`
    float a=atan(p.x,p.z+12.)*145.,v=p.y*2.;
    float stitch=cos(a+abs(sin(v)));
    c*=.94+.14*stitch+.065*cos(a*.5)+.12*sin(v+abs(cos(a)))+.29*(grain-.5);
+   if(y<0.){
+    c*=.81+.12*smoothstep(-160.,-116.,y)+.09*sin(.28*y+.046*x);
+    c*=1.-.33*smoothstep(-132.,-106.,y);
+   }
    shine=.018;
   }
   if(id>5.5&&id<6.5){
@@ -243,7 +283,8 @@ const fragment=`
   rgb+=shine*pow(max(0.,dot(N,normalize(key+V))),24.);
   rgb+=vec3(.22,.18,.13)*pow(1.-abs(N.z),3.)*max(0.,N.y+.35);
   rgb*=mix(vec3(.46,.51,.7),vec3(1.),min(1.,mode.x+mode.y+mode.z));
-  if(id>7.5)rgb=vec3(1.,.36+.13*sin(clock*2.),.06);
+  if(id>7.5)rgb=mix(vec3(.74,.16,.045),vec3(1.,.63+.05*sin(clock*26.),.16),inhale);
+  if(id>6.5&&id<7.5&&p.z>145.)rgb+=vec3(.5,.16,.025)*inhale;
   gl_FragColor=vec4(rgb,1.);
  }`
 
@@ -273,13 +314,19 @@ function smoke(uniforms){
 export function portrait(name,u,extra,lamp){
  const uniforms={mode:u.mode,light:lamp,shadowView:extra.shadowView??{value:false},
   role:{value:Object.keys(profiles).indexOf(name)},iris:{value:new T.Vector3(...rgb(profiles[name][4]))},
-  clock:{value:0},blink:{value:0},smile:{value:0},glance:{value:0},smoking:{value:false}}
+  clock:{value:0},inhale:{value:0},blink:{value:0},smile:{value:0},glance:{value:0},smoking:{value:false}}
  const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:`
-  attribute vec3 pigment;attribute float part;uniform float smile;
+  attribute vec3 pigment;attribute float part;uniform float smile,role;
   varying vec3 p,n,base;varying float id;
   void main(){
    p=position;n=normal;base=pigment;id=part;
    vec3 face=position;
+   // Keep the painted features in sculpt space as Léa’s jaw curves up.
+   if(role==1.&&part<.5){
+    float lower=max(0.,-p.y-5.);
+    face.y+=.00175*lower*lower;
+    n.y/=1.-.0035*lower;
+   }
    if(part<3.){
     float cheek=exp(-dot((vec2(abs(p.x),p.y)-vec2(31.,-42.))/26.,(vec2(abs(p.x),p.y)-vec2(31.,-42.))/26.));
     face.y+=smile*(cheek*2.7-2.*(1.-smoothstep(-117.,-72.,p.y)));
@@ -299,6 +346,7 @@ export function portrait(name,u,extra,lamp){
   const beat=(time+uniforms.role.value*1.28)%4.13
   uniforms.blink.value=1-S(abs(beat-.87),.016,.115)
   uniforms.smile.value=smile;uniforms.glance.value=glance
+  uniforms.inhale.value=action.inhale
   uniforms.clock.value=time;uniforms.smoking.value=smoking
   if(plume)plume.visible=smoking
  }}

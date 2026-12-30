@@ -1,3 +1,40 @@
+import {drawStart,drawLength,drawPhase} from './conversation.js'
+
+// Air through a small opening, then a deeper intake. Moving noise
+// resonances keep the breath unvoiced even at faster playback rates.
+function drawSamples(hz,rate){
+ const pcm=new Float32Array(Math.ceil(hz*drawLength/rate))
+ let seed=3391,flutter=0,coal=0
+ function band(){
+  let low=0,mid=0
+  return (noise,f,damping)=>{
+   const k=2*Math.sin(Math.PI*f/hz)
+   low+=k*mid
+   mid+=k*(noise-low-damping*mid)
+   return mid
+  }
+ }
+ const throat=band(),mouth=band(),air=band()
+ for(let i=0;i<pcm.length;i++){
+  const t=i*rate/hz,u=t/drawLength
+  const n=(seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1
+  flutter+=.004*(n-flutter)
+  const flow=drawPhase(t)
+  const open=Math.min(1,u*u*1.7)
+  const low=throat(n,415+220*open,.45)
+  const mid=mouth(n,1270-490*open+100*Math.sin(6*u),.32)
+  const high=air(n,Math.min(hz*.14,3160-560*u),.44)
+  coal=Math.abs(n)>.9994?.16:coal*Math.exp(-460/hz)
+  pcm[i]=flow*Math.tanh((.053*low+.074*mid+(.073-.049*u)*high)*
+   (.59+.47*open+.88*flutter)+coal*high)
+ }
+ return pcm
+}
+const draw={samples:drawSamples,gain:.285,pan:.025,cutoff:7400,start:drawStart}
+export function inhaleCue(scene){
+ if(scene?.bench&&scene.who===0&&scene.time>=drawStart&&scene.time<drawStart+drawLength)return draw
+}
+
 // The same take can cross a piste boundary, go over a lip and land
 // in powder. The load belongs to the ski opposite the bank direction.
 export function skiContact(rider,pan,firm){
@@ -34,6 +71,39 @@ export function texturePCM(hz,metal){
  return samples
 }
 
+// A damped vibration after a short impact. Frequency and decay are
+// independent of the playback clock, even at accelerated tour speeds.
+function ring(samples,hz,start,freq,decay,gain){
+ const w=2*Math.PI*freq/hz,r=Math.exp(-1/(hz*decay)),b=2*r*Math.cos(w)
+ const end=Math.min(samples.length,start+Math.floor(hz*decay*6))
+ let prev=0,v=gain*Math.sin(w)
+ for(let j=start;j<end;j++){
+  samples[j]+=v
+  const next=b*v-r*r*prev;prev=v;v=next
+ }
+}
+
+// Two carabiners swing into each other, rebound, then settle against
+// the webbing. A separate, much shorter tick comes from the gates.
+export function harnessPCM(hz){
+ const samples=new Float32Array(Math.round(hz*.65))
+ const body=[[1227,.024,.085],[2313,.049,.18],[3711,.035,.15],[5569,.021,.12],[8047,.009,.085]]
+ const gate=[[792,.011,.13],[1780,.009,.18],[4411,.013,.13],[6964,.008,.18]]
+ let seed=814
+ for(const [t,pitch,level,modes] of [
+  [0,1,.61,gate],[.026,1,1,body],[.041,.817,.76,body],[.078,.92,.57,gate],
+  [.134,.817,.55,body],[.153,1,.35,body],[.23,1,.33,gate],[.307,.817,.21,body],[.346,1,.17,gate]
+ ]){
+  const at=Math.round(hz*t)
+  for(const [freq,decay,gain] of modes)ring(samples,hz,at,freq*pitch,decay,gain*level)
+  for(let i=0;i<.012*hz;i++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0
+   samples[at+i]+=.3*level*(seed/2147483648-1)*Math.exp(-i/(hz*.002))
+  }
+ }
+ return samples
+}
+
 // A rigid heel excites the board and joists, then the toe settles.
 // Keep the five half-second slots used by the snow contact sheet.
 export function timberPCM(hz){
@@ -47,13 +117,7 @@ export function timberPCM(hz){
    const level=toe?.47+.11*random():1
    const modes=[[93,.064,.26],[183,.051,.21],[319,.034,.18],[493,.018,.12],[974,.01,.095],[1840,.006,.065]]
    for(const [freq,decay,gain] of modes){
-    const w=2*Math.PI*freq*pitch*(1+.024*random())/hz,r=Math.exp(-1/(hz*decay))
-    const b=2*r*Math.cos(w)
-    let prev=0,v=gain*level*Math.sin(w)
-    for(let j=start;j<start+Math.floor(hz*decay*6);j++){
-     samples[j]+=v
-     const next=b*v-r*r*prev;prev=v;v=next
-    }
+    ring(samples,hz,start,freq*pitch*(1+.024*random()),decay,gain*level)
    }
    // The hard shell ticks on impact. The tread drags briefly under load.
    let crack=0,rub=0

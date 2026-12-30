@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import {landscape,shelterSound,skiReturn} from '../acoustics.js'
-import {skiFoley,texturePCM,timberPCM} from '../skiAudio.js'
+import {skiFoley,texturePCM,timberPCM,harnessPCM,inhaleCue} from '../skiAudio.js'
+import {reaction,drawStart,drawLength} from '../conversation.js'
+import {tourPose} from '../motion.js'
 import {gate,requin,terracePoint} from '../requin.js'
-import {contactSide,joinLoop} from '../soundscape.js'
+import {contactSide,gearContact,joinLoop} from '../soundscape.js'
 
 const eye={x:0,y:1802,z:0}
 const flat=()=>1800,hill=x=>x>20?1832:1800
@@ -59,6 +61,50 @@ for(let i=0;i<5;i++){
  if(i)assert.notDeepEqual(hit,wood.subarray(0,12000))
 }
 console.log('Ramp, deck, snow, uninterrupted gait and five timber impacts passed')
+// Do not replay an impact while seated, standing up, jumping directly
+// to the break or switching from one member of the party to the next.
+for(const own of [true,false])for(const member of [0,1,2]){
+ const sample=wait=>{
+  const pause={seat:true,bench:true,wait,remaining:94-wait,part:11,seed:member}
+  const tour=tourPose({kind:'stand',rest:true,pause})
+  const gear={member,wait,sit:tour.sit,x:2,y:1801,z:2}
+  return mix(0,{own,tour,gear}).gear
+ }
+ let previous,hits=0
+ for(let t=12;t<84;t+=.2){
+  const next=sample(t)
+  if(gearContact(previous,next))hits++
+  previous=next
+ }
+ assert.equal(hits,1)
+ assert.equal(gearContact(null,sample(22)),false)
+ assert.equal(gearContact(sample(14),sample(21)),false)
+ assert.equal(gearContact(sample(22),sample(21)),false)
+ assert.equal(gearContact({...sample(18),sit:.7,member:99},sample(18.5)),false)
+}
+const ring=harnessPCM(24000)
+const energy=a=>a.reduce((n,x)=>n+x*x,0)/a.length
+assert(ring.every(x=>Math.abs(x)<.95))
+assert(energy(ring.slice(0,2400))>energy(ring.slice(4800,9600))*4)
+assert(energy(ring.slice(4800,9600))>1e-5&&energy(ring.slice(-1200))<1e-8)
+console.log('Harness contact, seat timing, rattle decay and seek suppression passed')
+const scene={time:drawStart+.52,who:0,bench:true,roles:['guide','her','him']}
+const cue=inhaleCue(scene)
+assert.equal(reaction(scene,0).inhale,1)
+assert.equal(reaction(scene,1).inhale,0)
+assert.equal(reaction({...scene,bench:false},0).inhale,0)
+for(const other of [null,{bench:false},{who:1},{who:2},{time:drawStart-.01},{time:drawStart+drawLength}]){
+ assert.equal(inhaleCue(other&&{...scene,...other}),undefined)
+}
+for(const rate of [.5,1,2,4]){
+ const pcm=cue.samples(24000,rate)
+ assert.equal(pcm.length,Math.ceil(24000*drawLength/rate))
+ assert(pcm.every(x=>Math.abs(x)<.95))
+ const window=Math.floor(.08*24000/rate)
+ const body=energy(pcm.slice(6*window,12*window))
+ assert(body>.0005&&energy(pcm.slice(0,window))<body*.01&&energy(pcm.slice(-window))<body*.01)
+}
+console.log('Terrace inhale, camera cuts and playback rates passed')
 for(const metal of [false,true]){
  const pcm=texturePCM(24000,metal)
  const peak=pcm.reduce((n,x)=>Math.max(n,Math.abs(x)),0)

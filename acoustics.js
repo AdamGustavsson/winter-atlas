@@ -305,13 +305,19 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
  // Leave the sound of the latch clear of skis passing the base.
  // Keep the first-person skier's own edges at full level.
  edge.gain*=1-.62*smooth(.06,.3,bullwheel.gain)
- const brake={gain:0},contacts={gain:0}
+ const brake={gain:0},contacts={gain:0},gear={gain:0}
  let rush=0,underfoot={gain:0}
  if(rider){
   // The rider is separate from instanced traffic. Use speed along the
   // ski track, independent of orbit velocity, frame time and replay rate.
   const {own,x,z}=rider,walking=rider.tour&&rider.tour.kind!=='ski',speed=walking?0:rider.speed,turn=limit(Math.abs(rider.lean)*1.75),slide=limit(rider.skid)
   const direction=own?0:pan(eye,rx,rz,x,z)
+  if(rider.gear){
+   const {member,sit,wait,x,y,z}=rider.gear
+   const near=own&&member===2
+   Object.assign(gear,{member,sit,wait,gain:near?.44:.36*fade(24,dist(eye,x,y,z)),
+    pan:near?.12:pan(eye,rx,rz,x,z),cutoff:near?11500:9200})
+  }
   const kind=rider.tour?.kind
   if(!still&&!rider.air?.airborne&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
    const reach=own?1:.76*fade(40,Math.hypot(x-eye.x,z-eye.z))
@@ -366,7 +372,7 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
  const finch={gain:perches.length?.23*trees*fade(95,clear)*(1-night)*(1-.75*rush):0,perches,
   locate:p=>({pan:bearingTo(p),gain:fade(93,Math.hypot(x-p.x,z-p.z))})}
  return {
-  arve,finch,contacts,underfoot,
+  arve,finch,contacts,gear,underfoot,
   wind:{gain:windGain,cutoff:1800+10000*open*(1-.72*trees)+3600*rush,speed:.9+.14*alpine+.26*rush},
   spruce:{gain:.45*trees},valley:{gain:.43*valley*(1-.65*arve.gain),pan:bearing*.35,cutoff:2900},
   bell:{gain:.35*valley,pan:bearing},ice:{gain:.62*ice,pan:icePan*.74,reflect:()=>iceReturn(eye,height),bearingTo},

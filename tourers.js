@@ -1061,6 +1061,14 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   drawMember(figure,one,o,sceneTime,now)
   return true
  }
+ // One person at a time reaches the bench. Follow the actual gear
+ // loop at the waist, including on the two skiers ahead of the camera.
+ function benchGear(figure,tour){
+  const p=tour?.pause
+  if(!rider?.harness||!p?.bench||!p.seat||p.wait>=p.remaining||p.wait>=rider.gear?.wait)return
+  const waist=figure.parts.rack.matrix.elements,root=figure.group.position
+  rider.gear={member:p.seed,wait:p.wait,sit:tour.sit,x:root.x+waist[12],y:root.y+waist[13],z:root.z+waist[14]}
+ }
  function drawMember(figure,one,o,sceneTime,now){
   const y=height(o.x,o.z),lamp=shade(one,o.x,y,o.z,now);one.next=Math.min(one.next,now+.3)
   const tour=tourPose(o),face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
@@ -1068,6 +1076,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   if(rider?.scene&&one.followed===false)tour.portrait=reaction(rider.scene,one.k)
   figure.update({air:o.air,x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
    dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour},camera.position,lamp,sceneTime)
+  if(one.followed===false)benchGear(figure,tour)
   if(tour.line)thread(figure,tour.line,camera.position)
  }
  // Keep the selected stretch and its clock without starting film playback.
@@ -1157,6 +1166,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const night=sunk>.3
   const meeting=following&&held&&!party&&!rider&&held.ids.some(shown)
   const everyone=meeting?[]:participants??people
+  if(rider)rider.gear=null
   if(party&&tracks?.cut)restoreDescent(sceneTime)
   if(!party&&!meeting)for(const f of friends)f.update(null)
   cords.count=0
@@ -1246,6 +1256,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    riderLight.next=Math.min(riderLight.next,now+.2)
    rider.stabilize=rider.own&&still.matches
    guest.update(rider,eye,lamp,sceneTime,camera)
+   benchGear(guest,rider.tour)
    if(rider.tour?.line)thread(guest,rider.tour.line,eye)
   }else if(meeting){
    drawMeeting(time,now);moving=true
