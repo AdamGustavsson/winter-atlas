@@ -37,6 +37,7 @@ export function fallMotion({time:t,sign,hard,severity,scrape=0,rise=1.16,duratio
  const seat=.555+.11*(.77-severity)-.028*scrape
  const catchAt=seat-.045-.035*scrape
  const push=duration-rise
+ const recovery=hard?(t-rise)/push:-1
  const hit=(.55+.45*severity)*pulse(t,0,.103,hard?.39:.34)
  const weight=hard?ease(0,.165)*(1-ease(rise+.45*push,duration)):pulse(t,0,.16,.6)
  const down=hard?ease(.119,seat)*(1-ease(rise-.01,rise+.55*push)):0
@@ -45,7 +46,7 @@ export function fallMotion({time:t,sign,hard,severity,scrape=0,rise=1.16,duratio
  const bounce=hard?severity*(1-.38*scrape)*pulse(t,seat-.03,seat+.075,seat+.235):0
  const skid=hard?ease(seat-.095,rise+.03)*(1-ease(rise+.08,rise+.55*push)):0
  return {
-  sign,hit,weight,down,plant,brace,bounce,skid,
+  sign,hit,weight,down,plant,brace,bounce,skid,recovery,
   drop:.24*weight+.08*hit+.88*down+.35*brace-.066*bounce,
   lateral:sign*(.09*weight+.13*hit+.91*down-.098*brace),
   back:.057*hit+.25*down-.082*brace,

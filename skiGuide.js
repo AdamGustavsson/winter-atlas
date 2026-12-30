@@ -5,7 +5,8 @@ const devices=[pair('Keyboard','Clavier'),pair('Touch','Tactile'),pair('Gamepad'
 const moves=[
  [pair('Turn','Tourner'), 'A D', '← →', pair('Left stick / D-pad','Stick gauche / croix')],
  [pair('Push off','Pousser'), 'W', pair('↑ Push','↑ Pousser'),pair('Right trigger','Gâchette droite')],
- [pair('Brake','Freiner'), 'S', pair('↓ Brake','↓ Freiner'),pair('Left trigger','Gâchette gauche')],
+ [pair('Brake','Freiner'), 'S', pair('↓ Brake','↓ Freiner'),pair('Left trigger','Gâchette gauche'),
+  pair('After a fall, hold Brake to shorten the slide and stay planted as you get up.','Après une chute, freinez pour raccourcir la glissade et rester en place en vous relevant.')],
  [pair('Jump','Sauter'),'J',pair('Jump','Saut'),pair('Lower button · A / ×','Bouton du bas · A / ×'),
   pair('Hold for half a second, then release. Tap for a small hop.','Maintenez une demi-seconde, puis relâchez. Un appui bref donne un petit saut.')],
  [pair('Kick grab','Grab tendu'),'J + W',pair('Slide up','Glissez vers le haut'),pair('Jump + push','Saut + poussée'),
@@ -25,7 +26,7 @@ const moves=[
 const nordicMoves=[
  [pair('Change lane','Changer de trace'),'A D','← →',moves[0][3]],
  [pair('Drive the stride','Accélérer'),'W',moves[1][2],moves[1][3]],
- moves[2],
+ moves[2].slice(0,4),
  [pair('Change stride','Changer de pas'),'J',pair('Stride','Pas'),moves[3][3],
   pair('Cycle through classic, skating and double poling. Release Push to glide.','Alternez pas alternatif, patinage et poussée simultanée. Relâchez pour glisser.')],
  ...moves.slice(7)

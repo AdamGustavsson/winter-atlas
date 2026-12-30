@@ -123,13 +123,29 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
      if(crash.hard)dt=crash.time-crash.duration
      crash=slide=null
     }else if(crash.hard){
-     const next=slideStep(slide,crash.time,dt)
-     const u=x+next.dx,v=z+next.dz,h=height(u,v)
-     if(Number.isFinite(h)&&Math.abs(h-height(x,z))<.5&&solid(u,v,.32)<=h+.45){
-      x=u;z=v;speed=next.speed
-     }else speed=slide.vx=slide.vz=0
+     // Keep the trajectory independent of the turning skis.
+     const slope=speed?grade(atan2(slide.vx,slide.vz),1.8):0
+     const next=slideStep(slide,crash.time,dt,slope,braking,crash.rise)
+     if(speed){
+      const u=x+next.dx,v=z+next.dz,h=height(u,v)
+      if(Number.isFinite(h)&&Math.abs(h-height(x,z))<.5&&solid(u,v,.32)<=h+.45){
+       x=u;z=v;speed=next.speed
+      }else speed=slide.vx=slide.vz=0
+     }
      yaw=next.yaw;slide.view=next.view
-     pressure=1+1.4*crash.severity*exp(-crash.time*14)
+     if(crash.time>=crash.rise){
+      // Both skis are now fixed. Solve the support over the full rise
+      // once, then transfer weight gradually from hand to bindings.
+      // Otherwise the last pre-impact bump reloads the knees on exit.
+      const duration=crash.duration-crash.rise,u=(crash.time-crash.rise)/duration
+      if(slide.load==null){
+       const patch=contactPatch(height,x,z,yaw,0,support,duration)
+       support=patch.support
+       slide.load=snowForces(gear,patch,0,0,soft,0,0,0,0).load
+      }
+      pressure=1+(slide.load-1)*u*u*(3-2*u)
+      brace+=(braking-brace)*(1-exp(-11*dt))
+     }else pressure=1+1.4*crash.severity*exp(-crash.time*14)
      lean*=exp(-dt*12);bank*=exp(-dt*10)
      dip+=(.12+Math.atan(grade(yaw,7))-dip)*(1-exp(-5*dt))
      continue
@@ -221,7 +237,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    else if(!pivot&&speed<.4&&Math.abs(turn)>.15&&Math.abs(slip)<.1){
     pivot={base:yaw,delta:Math.sign(turn)*.19,turning:0}
    }
-   let rate=forces.rate
+   let rate=planted?0:forces.rate
    if(pivot){
     const t=min(1,pivot.turning+dt/.29)
     rate=dt>0?(t-pivot.turning)*pivot.delta/dt:0

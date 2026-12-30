@@ -310,7 +310,8 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
   const {own,x,z}=rider,walking=rider.tour&&rider.tour.kind!=='ski',speed=walking?0:rider.speed,turn=limit(Math.abs(rider.lean)*1.75),slide=limit(rider.skid)
   const direction=own?0:pan(eye,rx,rz,x,z)
   const kind=rider.tour?.kind
-  if(!still&&!rider.air?.airborne&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
+  // The rock and steel approach has its own two-person contact track.
+  if(!still&&!rider.air?.airborne&&!rider.tour?.climb&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
    const reach=own?1:.76*fade(40,Math.hypot(x-eye.x,z-eye.z))
    // A walking boot lands at π/2 and every half-cycle thereafter.
    // In free skiing both tips touch at 19% of the push animation.

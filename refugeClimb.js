@@ -36,11 +36,22 @@ function stepAt(n,k){
  const t=Math.max(0,n-a-.5)
  return {a,t,air:sin(PI*t)**2}
 }
+// One clock for the feet, the hands and the sounds of each climber.
+// Jules slows as he transfers his grip onto the landing. Lou pauses
+// briefly lower down before committing to the second half of the flight.
+export function climbProgress(t,partner){
+ const rock=t<40,s=t-(rock?34:40)
+ if(rock)return 1+1.08*s+(partner?5.72+.095*sin(s*1.63):.08*sin(s*1.83))
+ const pace=partner?7.69+.081*sin(s*1.55)-.25*ease((s-5.3)/1.33)
+  :1.12+.09*sin(s*1.46)-.24*ease((s-3.31)/1.15)+.15*ease((s-9.85)/1.54)
+ return pace+1.74*s
+}
 export function arrival(t,partner,height){
  if(!(t>=34&&t<52))return null
  const rock=t<40,elapsed=t-(rock?34:40)
- const cadence=rock?1.08:1.74
- const n=elapsed*cadence+(rock?1+(partner?5.72:0):1.12+(partner?6.94:0))
+ const n=climbProgress(t,partner)
+ const dt=rock&&t>39.999?-.001:.001
+ const cadence=(climbProgress(t+dt,partner)-n)/dt
  const pitch=rock?.21:muletsStairs.run
  function rockAt(i,side){
   const pt=world(-16.06+pitch*i+side*.82,0,-5.58-.039*sin(i*.88)-side)

@@ -1,4 +1,5 @@
 import {iceClimbEffects,iceClimbMix} from './iceClimbAudio.js'
+import {refugeSteps} from './refugeAudio.js'
 import {spindriftMix,spindriftNoise} from './snowAudio.js'
 import {finishApplause} from './eventAudio.js'
 import {climbTone} from './soaring.js'
@@ -383,7 +384,7 @@ function mixer(ctx,warn,diagnostics){
   foreground={node,at,offset,rate,cue}
  }
  const skis=skiFoley(ctx,voice,asset,joinLoop)
- const breathe=summitBreath(ctx,voice,asset)
+ const breathe=summitBreath(ctx,voice,asset),steps=refugeSteps(ctx,voice)
  const foley=rescueFoley(ctx,voice,asset)
  let door
  let cracking=false
@@ -474,7 +475,7 @@ function mixer(ctx,warn,diagnostics){
    variometer();rescueEffects();climbing();finish();wheels.update([]);tows.update([]);traffic.update()
    lastCallTime=undefined
    closeUp({})
-   skis();foley();breathe()
+   skis();foley();breathe();steps()
    lastContact=null
    // Do not resume a half-finished footfall or a queued bird reply.
    // Keep the ice and its delayed return on the same suspended clock.
@@ -490,7 +491,7 @@ function mixer(ctx,warn,diagnostics){
    },310)
   }
  }
- return {render,active,level,breathe}
+ return {render,active,level,breathe,steps}
 }
 
 export function soundControl(draw,environment){
@@ -580,7 +581,7 @@ export function soundControl(draw,environment){
  window.addEventListener('pagehide',()=>audio?.active(false))
  window.addEventListener('pageshow',()=>{next=0;sync()})
  sync()
- let nearby=false,listener,summit=false
+ let nearby=false,listener,closeSound=false
  const velocity={x:0,y:0,z:0}
  return (now,camera,surfaceY,touring,playing,settled,rate,rescueTime,avalancheTime,glideTime,birds,motion,wing,frameStart,climbTime,sceneTime=now*.001,competition)=>{
   if(paused!==(touring&&!playing)){
@@ -590,13 +591,14 @@ export function soundControl(draw,environment){
   const slam=doorCloses(frameStart,rescueTime)
   const cue=rescueTime===undefined?undefined:rescueCue(rescueTime)
   const skip=!slam&&!cue&&(nearby||!settled)&&now<next
-  if(skip&&!summit)return nearby
+  if(skip&&!closeSound)return nearby
   const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure,grooming,pilot,evening}=environment()
   // Check frameStart on each story frame so even a short seek cancels
   // the cue. Leave the landscape mix on its regular, slower cadence.
   const story=touring?rider?.storyTime:undefined
-  summit=story>=110&&story<128
+  closeSound=story>=110&&story<128||story>=33.5&&story<52
   audio.breathe(story,rate,frameStart)
+  audio.steps(story,rate,frameStart,camera,height)
   if(skip)return nearby
   const basis=camera.matrixWorld.elements
   const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night,grooming})

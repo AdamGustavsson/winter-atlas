@@ -60,6 +60,11 @@ export function skiHit(solid,x,z,u,v,floor,yaw,scale=1,length=180,down=0){
  return null
 }
 
+// Constant part of the snow resistance in m/s² for a slide with drag
+// proportional to speed. Set both edges just before the push to standing.
+const dragRate=2.5,setLead=.08
+const stopForce=(pace,time)=>dragRate*pace/Math.expm1(dragRate*time)
+
 // Resolve in the wall frame. Only the incoming normal component decides
 // whether a hip brushes the obstacle or the skier leaves their feet.
 export function resolveHit({nx,nz},speed,yaw,scale,side){
@@ -88,7 +93,7 @@ export function resolveHit({nx,nz},speed,yaw,scale,side){
  const pace=hypot(vx,vz)
  // Solve the constant part of snow drag so even the longest skid
  // spends its momentum before the skier pushes upright.
- const friction=max(.94,2.5*pace/Math.expm1(2.5*(crash.rise-.08)))
+ const friction=max(.94,stopForce(pace,crash.rise-setLead))
  const turnTime=.78+.12*scrape+.06*min(0,load)
  return {speed:pace,yaw,crash,slide:{vx,vz,yaw,turn:course-yaw+sign*.2,turnTime,friction}}
 }
@@ -126,21 +131,42 @@ export function landingFall(yaw,speed,jump,slip,after,turn,brake){
  // Lateral speed has already gone into snow shear. Carry the remaining
  // velocity into the skid and let snow friction slow it over distance.
  const pace=speed
- const friction=2.5*pace/Math.expm1(2.5*(rise-.08))
+ const friction=stopForce(pace,rise-setLead)
  return {speed:pace,crash,slide:{vx:pace*sin(yaw),vz:pace*cos(yaw),course:yaw,friction,
   yaw:yaw+slip,lookFrom:yaw,view:yaw,turn:-sign*.19,turnTime:.71}}
 }
 
-export function slideStep(slide,t,dt){
+export function slideStep(slide,t,dt,grade=0,brake=0,rise){
  const pace=hypot(slide.vx,slide.vz)
- const drag=exp(-2.5*dt)
- const decay=pace?max(0,drag-(1-drag)*slide.friction/(2.5*pace)):0
- const dx=slide.vx*dt*(1+decay)*.5,dz=slide.vz*dt*(1+decay)*.5
- slide.vx*=decay;slide.vz*=decay
+ let dx=0,dz=0,speed=0
+ if(pace){
+  // The hip starts dragging before the skier can dig in an edge.
+  // Restore braking authority progressively as the low hand plants.
+  const u=min(1,max(0,(t-.5*dt-.19)/.34)),plant=u*u*(3-2*u)
+  const scale=hypot(1,grade),gravity=9.81*grade/scale
+  // Gravity resists an uphill recoil. On the way down it extends
+  // the skid until the edges bite, without restarting a stopped slide.
+  const pull=min(gravity,.75*(dragRate*pace+slide.friction))
+  let resistance=slide.friction-pull+max(0,pull)*plant
+  if(plant&&rise){
+   // Carry momentum from a steep pitch onto a flatter runout.
+   const left=max(1e-8,rise-setLead-(t-dt))
+   resistance+=plant*max(0,stopForce(pace,left)-slide.friction)
+  }
+  resistance+=4.9*plant*max(0,min(1,brake))/scale
+  // Integrate dv/dt = -2.5v - resistance only until the first stop.
+  // Distance is along the slope. Project it back to the map once.
+  const drag=exp(-dragRate*dt)
+  speed=max(0,pace*drag-(1-drag)*resistance/dragRate)
+  const travel=speed?dt:Math.log1p(dragRate*pace/resistance)/dragRate
+  const step=(pace-speed-resistance*travel)/(dragRate*pace*scale)
+  dx=slide.vx*step;dz=slide.vz*step
+  slide.vx*=speed/pace;slide.vz*=speed/pace
+ }
  // Turn the boots while there is still momentum to carry them.
  // Peak yaw speed early, then settle to rest as the hip plants.
  const q=min(1,t/slide.turnTime),turned=q*q*(6-8*q+3*q*q)
  const look=min(1,t/1.16),from=slide.lookFrom??slide.yaw
- return {dx,dz,speed:pace*decay,yaw:slide.yaw+slide.turn*turned,
+ return {dx,dz,speed,yaw:slide.yaw+slide.turn*turned,
   view:from+(slide.yaw-from+slide.turn)*look*look*(3-2*look)}
 }
