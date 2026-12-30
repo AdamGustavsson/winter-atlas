@@ -1670,7 +1670,7 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  if(!rescue)camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
- const portrait=touring&&filmKind==='outing'&&!manual&&crowd?.rider?.scene
+ const portrait=portraitShot()
  const lens=portrait?2*1.48*Math.tan(camera.fov*Math.PI/360)/portrait.size:1
  if(camera.zoom!==lens){camera.zoom=lens;camera.updateProjectionMatrix()}
  if(own){
@@ -1897,7 +1897,17 @@ function go(i,frame=views[i]){
  animate(frame)
 }
 buttons=[...document.querySelectorAll('#landmarks button')]
-function zoom(k){fly=0;state[3]=clamp(state[3]*k,4.2,26000);if((active>=0&&active!==5||resorts?.active&&state[3]>160)&&state[3]<2500)state[1]=clamp(state[1],height(state[0],state[2]),height(state[0],state[2])+state[3]*.11);draw(true)}
+function portraitShot(){return touring&&filmKind==='outing'&&!manual&&crowd?.rider?.scene}
+function zoom(k){
+ fly=0
+ // Close-ups start inside the map's minimum orbit. Keep the shot's
+ // original radius and head height as the limit when zooming back in.
+ const portrait=portraitShot()
+ state[3]=clamp(state[3]*k,portrait?framed[3]:4.2,26000)
+ if(!portrait&&(active>=0&&active!==5||resorts?.active&&state[3]>160)&&state[3]<2500)
+  state[1]=clamp(state[1],height(state[0],state[2]),height(state[0],state[2])+state[3]*.11)
+ draw(true)
+}
 function pan(dx,dy){
  let a=state[4],m=state[3]/H*.87,c=Math.cos(a),s=Math.sin(a)
  state[0]=clamp(state[0]+m*(dx*c+dy*s),-11240,12600)
@@ -1918,7 +1928,8 @@ surface.onpointermove=e=>{
  }
  if(pointers.size===2){
  let o=[...pointers.values()].find(k=>k!==e),dis=t=>Math.max(1,Math.hypot(o.clientX-t.clientX,o.clientY-t.clientY))
- pan(dx*.5,dy*.5);zoom(dis(b)/dis(e));return
+ if(!portraitShot())pan(dx*.5,dy*.5)
+ zoom(dis(b)/dis(e));return
  }
  if(e.shiftKey||e.buttons===2)pan(dx,dy)
  else{state[4]-=dx*.005;state[5]=clamp(state[5]+dy*.004,.02,1.56)}draw(true)

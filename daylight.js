@@ -46,7 +46,7 @@ float away(vec2 q){return 2.*span.x*span.y/(span.y+span.x-(texture2D(depth,q).r*
 export function nightlight(renderer,camera,houses){
  let target=null
  const offs=new T.Vector3(),turn=new T.Matrix3()
- const uniforms={image:{value:null},depth:{value:null},span:{value:new T.Vector2()},lens:{value:new T.Vector4()},turn:{value:turn},
+ const uniforms={focusDistance:{value:0},image:{value:null},depth:{value:null},span:{value:new T.Vector2()},lens:{value:new T.Vector4()},turn:{value:turn},
   night:{value:0},dawn:{value:0},moon:{value:new T.Vector3(0,1,0)},count:{value:0},
   lamp:{value:Array.from({length:LAMPS},()=>new T.Vector4())},beam:{value:Array.from({length:LAMPS},()=>new T.Vector3())}}
  const veil=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:screen,fragmentShader:`
@@ -141,10 +141,12 @@ export function nightlight(renderer,camera,houses){
  // in front of the focal plane so the wool, hair and face keep clean edges.
  const portrait=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
   depthTest:false,depthWrite:false,uniforms,vertexShader:screen,fragmentShader:`
-  varying vec2 at;uniform sampler2D image;${distance}
+  varying vec2 at;uniform sampler2D image;uniform float focusDistance;${distance}
   void main(){
    vec3 col=texture2D(image,at).rgb;
-   float d=away(at),blur=smoothstep(1.68,3.8,d);
+   // Keep the head sharp. As the camera pulls back, depth of field
+   // grows and distant points spread over fewer pixels.
+   float blur=smoothstep(1.14,2.57,away(at)/focusDistance)*min(1.,1.48/focusDistance);
    if(blur>.01){
     vec2 stepUV=vec2(lens.y/lens.x,1.)*.011*blur;
     float weight=1.;
@@ -152,7 +154,7 @@ export function nightlight(renderer,camera,houses){
     for(int i=1;i<=24;i++){
      arm=mat2(-.73737,.67549,-.67549,-.73737)*arm;
      vec2 q=at+stepUV*arm*sqrt(float(i)/24.);
-     float w=smoothstep(1.68,2.1,away(q));
+     float w=smoothstep(1.14,1.42,away(q)/focusDistance);
      col+=w*texture2D(image,q).rgb;weight+=w;
     }
     col/=weight;
@@ -172,7 +174,10 @@ export function nightlight(renderer,camera,houses){
   uniforms.image.value=target.texture;uniforms.depth.value=target.depthTexture
   uniforms.span.value.set(camera.near,camera.far)
   const t=Math.tan(camera.fov*Math.PI/360)/camera.zoom;uniforms.lens.value.set(t*camera.aspect,t,0,0)
-  if(close&&!(night>0)){renderer.render(portrait,flat);return}
+  if(close&&!(night>0)){
+   uniforms.focusDistance.value=camera.focus
+   renderer.render(portrait,flat);return
+  }
   turn.setFromMatrix4(camera.matrixWorld);uniforms.night.value=night;uniforms.dawn.value=dawn;uniforms.moon.value.copy(moon)
   const on=S(night,.12,.5);eyes.copy(camera.matrixWorld).invert()
   // The nearest lamps light the snow. The rest are only seen.

@@ -1275,6 +1275,8 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    // Track a little below the eyes so the mouth, collar and hat stay in frame.
    const target=new V().setFromMatrixPosition(head.matrix).add(actor.group.position)
    target.y-=.036
+   // The viewer can orbit or dolly while the film clock is paused.
+   camera.focus=camera.position.distanceTo(target)
    camera.lookAt(target);camera.updateMatrixWorld()
   }
   casting=moving

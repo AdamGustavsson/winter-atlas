@@ -178,7 +178,8 @@ console.log(report)
 // falls, and the camera stands behind them with all of them in the picture.
 {
  const pass=(x,z)=>3000-.3*Math.abs(z)-.0004*x*x,up=[],down=[];for(let z=-700;z<=0;z+=20)up.push([0,z]);for(let z=0;z<=700;z+=20)down.push([0,z])
- const hill=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height:pass,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:up,kind:'skin'},{points:down}]}],draw(){}})
+ const camera=new T.PerspectiveCamera()
+ const hill=tourers({scene:new T.Scene(),camera,u,extra:{},air:'',height:pass,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:up,kind:'skin'},{points:down}]}],draw(){}})
  for(const woman of [true,false]){
   const trip=hill.depart(0,99,woman),top=trip.chapters.filter(c=>c[1]==='rest'),film=outing(trip,{view:'follow',height:pass})
   assert.equal(top.length,1,'one rest at the top')
@@ -190,6 +191,20 @@ console.log(report)
    assert.equal(scene.roles[scene.who],name)
    assert.equal(live.rider.tour.portrait.name,woman?'her':'him')
    assert.equal(live.rider.tour.portrait.smoking,false)
+   // Pull back along the optical axis with the clock stopped, then
+   // return to the exact shot. Focus must follow the same head.
+   const paused=99+at+offset
+   camera.position.fromArray(live.shot)
+   hill.ride({...live.rider,woman});hill.update(()=>true,paused)
+   const distance=camera.focus
+   assert(distance>1&&distance<2,'initial portrait focus on '+name+' at '+distance)
+   camera.translateZ(3)
+   hill.update(()=>true,paused)
+   assert(Math.abs(camera.focus-distance-3)<.001,'paused portrait lost focus on '+name)
+   camera.position.fromArray(live.shot)
+   hill.update(()=>true,paused)
+   assert(Math.abs(camera.focus-distance)<.001)
+   hill.ride(null)
    film.view='ski'
    const first=film.frame(at+offset,.46)
    assert(!first.rider.scene&&!first.rider.tour.portrait)
