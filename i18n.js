@@ -1,6 +1,8 @@
 // English labels are also the source strings. Names and survey identifiers
 // stay intact, and formatted labels can provide a whole phrase per language.
 const fr={
+ 'Sea of clouds':'Mer de nuages','Paragliding · Last light over Chamonix':'Parapente · Dernières lueurs sur Chamonix',
+ 'Over the inversion':'Au-dessus de la mer de nuages','Follow the shadow':'Suivre l’ombre','The glory':'La gloire','The last light':'Les dernières lueurs',
  'Fly':'Voler','Watch':'Voir','Watch flyover':'Voir le survol','Choose a flight':'Choisir un vol','Settings':'Réglages',
  'Paragliding':'Parapente','Speed flying':'Speed riding','Watch massif flyover':'Survol du massif',
  'Take the controls or watch a film.':'Pilotez ou regardez le film.',

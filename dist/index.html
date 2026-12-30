@@ -19,7 +19,7 @@ function atlasLink(rel, href) {
  document.head.append(link)
  return link
 }
-const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=mobile1')
+const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=glory1')
 document.documentElement.style.visibility = 'hidden'
 sheet.onload = sheet.onerror = () => { document.documentElement.style.visibility = '' }
 atlasLink('icon', inInstagram ? 'data:,' : 'atlas-192.png')
@@ -191,6 +191,8 @@ if (!inInstagram) {
 <p>Tap the speaker or press M to listen. Adjust the volume under the speaker. Choose Pylon on a chairlift to hear each grip roll over the wheels. The atlas combines OpenAI Sound effects with edits from <a href="https://freesound.org/people/andriiperevodchyk/sounds/519459/">Passing Chairlift Tower</a> by andriiperevodchyk (CC0). Pausing a flight also pauses its sound.</p>
 <p>With headphones, turn beside the Arve to follow the current by ear. Listen for birds answering each other in Montenvers forest and for the echo of cracking ice beside the séracs. On a climb, compare the light tap of a pole with the crunch of boots in snow.</p>
 <p>On a button lift, watch a skier pick up the tow at Base. Listen for the spring as the grip passes a Pylon. These sounds use edited recordings by <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Sound credits</a></p>
+<h3>Sea of clouds</h3>
+<p>Choose Fly → Sea of clouds. Watch the red wing cross its own shadow, or select Fly to take over above Chamonix. Look for three circling Alpine choughs. Bank gently with them and listen for the rising variometer. The lift and cloud cover are simulated. Press H for a clear view and H again to restore the controls.</p>
 <h3>The ski areas</h3><p>Open Pistes to browse each ski area by lift or piste. Choose a lift for the line, carrier, stations where modelled and a flight. Choose a named piste for the whole run or a close-up. Trace highlights the selected run. On longer descents, press Ski 1st person for the skier’s view or Ski 3rd person to watch from behind. The turns and speeds are simulated. The piste map colours all runs by difficulty. The map uses historical data, with no opening or safety information.</p>
 <p>The four ski areas and Bérard valley stream © IGN LiDAR HD ground samples at 2 m near the runs and cables and 4 m farther away. Station and carrier designs, tower heights, sag, trail widths, snowmaking, fencing, grooming and movement are illustrations. Trees and roof heights are derived from IGN surface returns. Mapped lift and piste geometry and chalet locations are adapted from © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Area data and notes</a></p>
 <p>Panoramic Mont Blanc cabins are shown as a static study of the summer lift. The Grands Montets summit line is a preview based on published designs for 2027–28. Station and livery details are approximate. <a href="ski/sources.txt?v=3">Cabin and station references</a></p>
@@ -225,6 +227,8 @@ if (!inInstagram) {
 <p>Touchez le haut-parleur ou appuyez sur M pour écouter. Le curseur sous le haut-parleur règle le volume. Sur un télésiège, choisissez Pylône pour entendre chaque pince franchir les galets. L’atlas associe des effets créés avec OpenAI Sound à des extraits retravaillés de <a href="https://freesound.org/people/andriiperevodchyk/sounds/519459/">Passing Chairlift Tower</a> par andriiperevodchyk (CC0). La mise en pause d’un survol suspend aussi le son.</p>
 <p>Avec un casque, tournez la vue au bord de l’Arve pour suivre le courant à l’oreille. Dans la forêt du Montenvers, écoutez les oiseaux se répondre. Au pied des séracs, guettez l’écho de la glace qui craque. En montée, comparez le léger bruit des bâtons au crissement des pas dans la neige.</p>
 <p>Au départ d’un téléski, regardez le skieur prendre sa perche. Dans la vue Pylône, écoutez le ressort vibrer au passage de la perche sur les galets. Ces sons utilisent des extraits retravaillés d’enregistrements de <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) et de <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Crédits sonores</a></p>
+<h3>Mer de nuages</h3>
+<p>Choisissez Voler → Mer de nuages. Regardez la voile rouge passer devant son ombre ou sélectionnez Voler pour prendre les commandes au-dessus de Chamonix. Repérez les trois chocards qui tournent dans l’ascendance. Virez doucement avec eux et écoutez le variomètre. L’ascendance et la couverture nuageuse sont simulées. Appuyez sur H pour masquer ou rétablir les commandes.</p>
 <h3>Les domaines skiables</h3>
 <p>Dans Pistes, choisissez un domaine, puis une remontée ou une piste. Vous pouvez voir la ligne, les sièges ou cabines et les gares modélisées, ou lancer un survol. Pour les pistes nommées, choisissez une vue d’ensemble ou un gros plan. Tracé met en évidence la piste sélectionnée. Sur les longues descentes, touchez Ski 1ʳᵉ pers. pour voir la piste à la première personne ou Ski 3ᵉ pers. pour observer le skieur de dos. Les virages et les vitesses sont simulés. Le plan des pistes indique leur difficulté par couleur. Ces données historiques ne renseignent ni sur l’ouverture des pistes ni sur leur sécurité.</p>
 <p>Dans les quatre domaines et le vallon de Bérard, le relief © IGN LiDAR HD se charge à la demande, avec un pas de 2 m près des pistes et des câbles et de 4 m ailleurs. Les gares, les véhicules, la hauteur des pylônes, la flèche des câbles, la largeur des pistes, les enneigeurs, les clôtures, le damage et les mouvements sont des illustrations. Les hauteurs des arbres et des toits proviennent des relevés de surface de l’IGN. Les remontées, les pistes et les emplacements des chalets sont adaptés des données © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a> sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Données des domaines et notes</a></p>
@@ -264,7 +268,7 @@ function atlasScript(src) {
  script.src = src
  document.head.append(script)
 }
-if (!inInstagram) atlasScript('app.js?v=fly-summit1')
+if (!inInstagram) atlasScript('app.js?v=glory2')
 if (inInstagram || atlasAndroid || atlasIOS) {
  atlasScript('mobile.js?v=2')
 }

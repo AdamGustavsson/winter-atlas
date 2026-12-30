@@ -85,6 +85,17 @@ for(const [i,track] of tracks.entries()){
   assert.ok(q.d>p.d&&q.d-p.d<8.5)
   grades=Math.max(grades,Math.abs((q.y-p.y)/(q.d-p.d)))
   distance+=Math.hypot(q.d-p.d,q.y-p.y)
+  // Abutments can overlap a DEM bank. Leave both running rails clear,
+  // but preserve low terrain under the interior of a viaduct.
+  if(p.type===1){
+   for(const side of [-1,0,1]){
+    const x=p.x-Math.sin(p.a)*side,z=p.z+Math.cos(p.a)*side
+    assert.ok(onTrack(x,z))
+    assert.ok(railHeight(x,z,p.y+5)<p.y-.25,'Buried bridge at '+p.d)
+    if(track.points[j-2]?.type===1&&q.type===1)
+     assert.equal(railHeight(x,z,p.y-15),p.y-15,'Filled bridge at '+p.d)
+   }
+  }
   if(p.type===0&&track.points[j-2]?.type===0&&q.type===0){
    assert.ok(onTrack(p.x,p.z))
    for(const side of [-1,0,1]){

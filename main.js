@@ -1,3 +1,5 @@
+import {cloudFilm,cloudRide,isGlide} from './inversion.js'
+import {skyShader,aerialPerspective} from './atmosphere.js'
 import heightSheets from './heightSheets.json' with {type:'json'}
 import {unpackHeight} from './heightSheets.js'
 import {rideSlug,glideSlug,rideControls} from './rideControls.js'
@@ -259,47 +261,18 @@ u.west={value:west}
 westLayer=west.h
 u.mode={value:new V(1,0,0)}
 lighting=sunlight(renderer,scene,camera,u,profile.shadow)
+u.windClock={value:0}
 const sky=new T.Mesh(new T.SphereGeometry(68000,48,32),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:u,vertexShader:`
 varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}
-`,fragmentShader:`
-varying vec3 dir;uniform sampler2D grain;uniform vec3 mode;
-void main(){
- vec3 d=normalize(dir);float y=max(.001,d.y);
- vec3 c=mix(vec3(.89,.936,.985),vec3(.11,.35,.59),1.-exp(-y*6.8));
- float sunset=mode.z;
- c=mix(c,mix(vec3(1.,.749,.617),vec3(.136,.205,.415),1.-exp(-y*5.4)),sunset);
- vec2 p=d.xz/(y+.067);float clouds=texture2D(grain,p*vec2(.014,.032)).b;
- vec3 sun=${sunAim};
- float s=max(0.,dot(d,sun));
- c+=${sunUp}*vec3(1.,.74,.53)*(.29*pow(s,9.)+.52*pow(s,180.)+.65*pow(s,1600.)+smoothstep(.99993,.99999,s));
-
- clouds=mix(clouds,texture2D(grain,p*vec2(.026,.05)+.37).b,.48);
- c+=.16*smoothstep(.55,.88,clouds)*exp(-2.*y)*smoothstep(.006,.1,y);
- gl_FragColor=vec4(c,1.);}
-`}))
+`,fragmentShader:skyShader}))
 sky.frustumCulled=false;sky.renderOrder=100;scene.add(sky)
 // lighting and haze shared by terrain and structures
 const air=`
 vec3 sunDir(){return ${sunAim};}
 vec3 skyLight(){return mix(vec3(.497,.659,.854),vec3(.344,.415,.619),mode.z);}
 vec3 sunLight(){return ${sunTint};}
-vec3 atmosphere(vec3 c,vec3 ray,float dist,vec3 v,vec3 sun){
- // integrate height-dependent extinction through broken valley haze
- float fog=0.;
- // Two samples are plenty for the thin air over nearby ground.
- int airSteps=dist<1200.?2:6;
- for(int j=0;j<airSteps;j++){
- vec3 q=cameraPosition+ray*((float(j)+.5)/float(airSteps));
- float f=texture2D(grain,q.xz/13000.+q.y*.00008).b;
- fog+=exp(-max(0.,q.y-1150.)*.00145)*(.23+smoothstep(.41,.78,f)*1.47)*6./float(airSteps);
- }
- float haze=1.-exp(-dist*(.000011+fog*.000006)-pow(dist/34000.,3.));
- vec3 mist=mix(vec3(.67,.8,.94),vec3(.885,.93,.975),smoothstep(10000.,33000.,dist));
- mist=mix(mist,mix(vec3(.655,.56,.675),vec3(1.,.749,.617),smoothstep(4500.,32000.,dist)),mode.z);
- c=mix(c,mist,haze);
- c+=${sunUp}*pow(max(dot(-v,sun),0.),10.)*vec3(.24,.16,.12)*smoothstep(0.,9000.,dist);
- return c;
-}
+vec3 airNoise(vec2 p){return texture2D(grain,p).rgb;}
+${aerialPerspective('airNoise')}
 `
 const joints=`
 vec2 rnd2(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
@@ -425,6 +398,7 @@ void wallSamples(vec3 pos,vec2 weights,out vec4 side,out vec4 front,out vec4 chi
  chip=weights.x*texture(materials,vec3(a*4.37+.31,13.))+weights.y*texture(materials,vec3(d*4.37+.31,13.));
 }
 vec3 grainAt(vec2 p){return mapDetail(p,0.);}
+${aerialPerspective('grainAt')}
 vec3 triplanar(vec3 p,vec3 n,float sheet){
  vec3 blend=pow(abs(n),vec3(3.));
  blend/=max(.001,dot(blend,vec3(1.)));
@@ -665,7 +639,14 @@ void main(){
  // Open snow on the dome needs none of the granite below.
  bool stony=dome*tex.b<.97;
  if(!stony)snow=1.;
- if(stony&&(rockWeight>0.||rockNear>0.)){
+ // Skip the wall projections where they cannot change the surface.
+ // Zero rockWeight means zero peak and no large seam offset. At up >= .85
+ // the lower bound on lies (.6926) exceeds the widest snow threshold (.681).
+ // Alpine stone still needs the two horizontal samples where cliff is zero.
+ else if(rockWeight==0.&&up>=.85&&(alpineDetail==0.||cliff==0.)){
+  if(alpineDetail>0.&&rockNear>0.)crag=mix(grainAt(p/23.),grainAt(p/7.),.42);
+  snow=mix(snow,1.,rockNear);
+ }else if(rockWeight>0.||rockNear>0.){
  // Blend colours and joint masks on two stationary vertical projections.
  float side=smoothstep(.35,.65,abs(even.x)/(abs(even.x)+abs(even.z)+.001));
  vec2 wall=world.xy,otherWall=world.zy;
@@ -716,7 +697,7 @@ void main(){
  vec2 A=slabs(w/vec2(10.,27.)),B=slabs((w+17.)/vec2(3.4,10.));vec3 g1=grainAt(wall/vec2(31.,47.)).rgb,g2=grainAt(wall/vec2(6.3,7.1)).rgb;
  float px=fwidth(wall.x)+fwidth(wall.y),near=1.-smoothstep(.5,2.2,px);
  float cut=smoothstep(0.,.035+px*.05,A.x),cut2=mix(1.,smoothstep(0.,.05+px*.1,B.x),near*step(.55,B.y));
- slab=mix(slab,vec2(mix(.4,1.,cut)*mix(.55,1.,cut2),.4+.22*A.y+.14*B.y+.35*(g1.b-.5)),sheer);
+ slab=mix(slab,vec2(mix(.57,1.,cut)*mix(.68,1.,cut2),.4+.22*A.y+.14*B.y+.35*(g1.b-.5)),sheer);
  // wind packs snow into the joints; the open crack stays dark along one edge
  float seam=smoothstep(.02,.05,A.x)*(1.-smoothstep(.09+.10*g2.b,.15+.10*g2.b+px*.05,A.x));
  plaster=max(plaster,.95*seam*drift*(1.-smoothstep(1.5,6.,px)*.5));
@@ -762,8 +743,13 @@ void main(){
     float rim=smoothstep(.0,.034,.5-max(abs(patchUV.x-.5),abs(patchUV.y-.5)));
     side=mix(side,textureLod(mn,patchUV,2.4).rg-.502,rim);
    }
-   float turn=floor(atan(side.y,side.x)*2.54648+.5)/2.54648;
-   vec2 f=vec2(dot(p-vec2(4800.,1300.),vec2(-sin(turn),cos(turn)))+turn*57.,world.y);
+   // Two continuous planes cut across the glacier. Changing projection
+   // at every bend of the wall produces seams down the full height of it.
+   vec2 along=vec2(.79,-.613);
+   vec2 block=p-vec2(4800.,1300.);
+   float crosscut=dot(block,vec2(-along.y,along.x));
+   vec2 f=vec2(dot(block,along),world.y);
+   f+=vec2(.64*sin(f.y*.38+crosscut*.22),.48*sin(f.x*.23)-.16*crosscut);
    float foot=9.;
    if(band>.99&&dist<1600.){
     vec2 q=macroUV(sheetPos)*2048.;ivec2 c0=ivec2(clamp(q,vec2(0.),vec2(2046.)));vec2 w=clamp(q-vec2(c0),0.,1.);
@@ -774,25 +760,28 @@ void main(){
     foot=mix(texture2D(fracture,i).g*25.5-depth,9.,smoothstep(1000.,1600.,dist));
    }
    ribs=mapDetail(f/vec2(9.,11.),6.);
-   vec3 chips=mapDetail(f/vec2(5.3,6.1)+.3,3.);
+   vec3 chips=mapDetail(vec2(crosscut+.38*world.y,f.y+.21*f.x)/vec2(6.8,4.1)+.3,3.);
    // Each wall is broken into flat, angular faces that catch the light differently.
-   vec2 plate=slabs((f+vec2(.22*f.y,.3*f.x))/vec2(4.6,6.));
+   vec2 plate=slabs((f+vec2(.32*f.y,-.35*f.x)+.57*(chips.rg-.5))/vec2(3.2,2.1));
    flute=.5+.35*(ribs.b-.5)+.35*(chips.b-.5);
-   sheet=mix(.15,.5,away)*(plate.y-.5);
+   sheet=mix(.34,.5,away)*(plate.y-.5);
    float years=world.y+.9*(chips.r-.5)+.05*p.x-.07*p.y;
    sheet+=(.08*sin(years*2.9)+.06*sin(years*7.1+2.))*(1.-smoothstep(60.,260.,dist));
-   sheet-=.12*(1.-smoothstep(.01,.03+.08*rockPixel,plate.x))*(1.-smoothstep(90.,260.,dist));
-   float rim=.8+.9*(chips.b-.5)+.5*(plate.y-.5);
-   float wall=smoothstep(.29,.38,1.-even.y);
+   sheet-=.26*(1.-smoothstep(.005,.032+.07*rockPixel,plate.x))*(1.-smoothstep(90.,260.,dist));
+   float rim=.86+1.6*(chips.b-.5)+.79*(plate.y-.5);
+   float wall=smoothstep(.27,.42,1.-even.y);
    float soft=.05+.09*smoothstep(60.,700.,dist)+.4*smoothstep(700.,1600.,dist);
    broken=wall*smoothstep(rim-soft,rim+soft,depth)*smoothstep(.35-soft,.35+soft,foot-.8*(ribs.g-.5))*smoothstep(1.4+.7*away,2.4+.9*away,foot+depth);
    dust=broken*(1.-smoothstep(rim+.1,rim+1.3+chips.r,depth));
    // One steady direction, light and shade for each face, free of vertical streaks.
-   float steady=broken*max(band,argIce)*.8;
-   n=normalize(mix(n,vec3(cos(turn)*.94,.34,sin(turn)*.94),steady));
+   float steady=broken*max(band,argIce)*.96;
+   n=normalize(mix(n,normalize(vec3(side.x,.34*length(side)+.0001,side.y)),steady));
    if(band>0.)light=mix(light,dot(mode,textureLod(iceLights,vec3(macroUV(sheetPos),1.),2.4).rgb),steady);
    b.b=mix(b.b,max(.42,.98-.035*depth),steady);
-   n=normalize(n+broken*fr.r*.26*vec3(plate.y-.5,.6*(fract(plate.y*7.3)-.5),fract(plate.y*3.7)-.5));
+   // The old ice fractures across the wall. Add fine fluting in its own
+   // vertical plane so the detail does not pull down from the snow cap.
+   vec3 cleave=vec3(along.x,0.,along.y)*(ribs.r-.5)+vec3(0.,chips.g-.5,0.);
+   n=normalize(n+broken*fr.r*(.32*vec3(plate.y-.5,.6*(fract(plate.y*7.3)-.5),fract(plate.y*3.7)-.5)+.57*cleave));
    blue=mix(blue,broken*.14,fr.r);
    // Light travels through the ice, so even a deep slot is not black.
    b.b=mix(b.b,.36+.64*b.b,fr.r);
@@ -872,7 +861,7 @@ void main(){
  }
  // At close range the visible canopy is geometry. Preserve clearings and
  // allow cold snow under the branches instead of projecting summer trees.
- wind*=.84*(1.-.96*piste);
+ wind*=.84*(1.-.96*piste)*(1.-fr.r*broken);
  float local=1.-smoothstep(490.,1670.,dist);
  forest*=1.-.86*local;
  snow=mix(snow,max(snow,smoothstep(.56,.82,up)),trees*local);
@@ -926,6 +915,7 @@ void main(){
  veins=mix(veins,ribs,.65*fr.r);
  vec3 fine=mix(strata,powder,snow);
  fine=mix(fine,veins,blue);
+ fine=mix(fine,ribs,fr.r*broken);
  vec3 tangent=normalize(cross(n,abs(n.z)<.88?vec3(0.,0.,1.):vec3(1.,0.,0.)));
  vec2 slopeFine=(fine.rg-.502)*nearMix*mix(.94,.31,snow-.31*blue)*(1.-near);
  n=normalize(n+tangent*slopeFine.x+cross(tangent,n)*slopeFine.y);
@@ -942,7 +932,7 @@ void main(){
  drifts*=.83*(1.-.965*piste)*(1.+.22*alpineDetail-.45*shelter);
  float comb=0.;
  if(near>.01){
-  vec2 s=driftSlopes(p,drifts)+rippleSlopes(p,dist)*(.45+.55*carved)*(1.-.93*piste)-banks.xy*.98*wind;
+  vec2 s=driftSlopes(p,drifts)+rippleSlopes(p,dist)*(.38+.45*carved)*(1.-.87*piste)-banks.xy*.98*wind;
   n=normalize(n+vec3(s.x,0.,s.y)*near*(1.-softSnow*mix(.72,.49,carved)));
  }
  // Piste width is a distance field. The tiller's broad passes and fine
@@ -950,6 +940,7 @@ void main(){
  float track=(grooming-.204)*51.;
  vec2 da=dFdx(offset.xz),db=dFdy(offset.xz);
  vec2 dr=vec2(dFdx(track),dFdy(track));
+ vec2 dh=vec2(dFdx(offset.y),dFdy(offset.y));
  if(piste>.001&&dist<390.){
   // At junctions the distance to either edge can be nearly constant.
   // Fade the comb out there instead of stretching it into broad stripes.
@@ -966,10 +957,18 @@ void main(){
   // Broken ridges, granules and a shallow seam at the edge of a tiller pass.
   // Keep the subtle ambient contrast in shadow when the sun is behind a ridge.
   vec3 grains=mapDetail(p/vec2(4.6,4.1),1.)-.5;
-  float wear=smoothstep(.26,.76,grainAt(p/92.).r+grains.b*.32);
-  float relief=ribs*(1.-.72*wear);
-  comb=piste*(1.-smoothstep(105.,390.,dist))*(.049*relief+.013*streaks+.016*groom*fade-.042*fade*pow(.5+.5*groom,14.)+.102*grains.b);
-  n=normalize(n+vec3(slopeT.x,0.,slopeT.y)*.036*(relief+.22*streaks)*piste);
+  vec3 rut=grainAt(p/92.)-.5;
+  // Repeated traffic wears out the tiller's teeth first. Polished patches
+  // and the windrows along their edges retain a different sky response.
+  float wear=smoothstep(-.18,.21,rut.r+grains.b*.29+.08*groom);
+  float relief=ribs*(1.-.88*wear);
+  float pass=pow(.5+.5*groom,14.)*fade;
+  vec2 old=vec2(0.);
+  if(dist<95.&&fade>0.)old=oldTurns(track,world.y,p,dr,dh,grains.g)*fade*(1.-smoothstep(41.,95.,dist));
+  comb=piste*(1.-smoothstep(105.,390.,dist))*(.058*relief+.019*streaks+.018*groom*fade
+       -(.054+.05*grains.g)*pass+.16*grains.b+.073*rut.b-.045*wear+old.x);
+  vec2 scuff=grains.rg*(.035+.15*wear+.09*pass);
+  n=normalize(n+vec3(scuff.x,0.,scuff.y)*piste+vec3(slopeT.x,0.,slopeT.y)*(.04*(relief+.22*streaks)+old.y)*piste);
  }
  // A handful of paired, fading ski impressions on the open snow shelf.
  float tracks=0.;
@@ -993,7 +992,7 @@ void main(){
  float cuts=0.;
  if(near>.01&&cutWindow.z>0.)cuts=near*skiRelief(p,dist,piste,da,db,calm,n,comb);
  vec2 slope=(mix(detail.rg-.5,rock.rg-.5,cliff)+.48*(grit.rg-.5))*(1.-.75*rockWeight*rockNear);
- n=normalize(n+vec3(slope.x,0.,slope.y)*(.096+.86*cliff+.27*blue+.41*forest));
+ n=normalize(n+vec3(slope.x,0.,slope.y)*(1.-fr.r*broken)*(.096+.86*cliff+.27*blue+.41*forest));
  vec3 sun=${sunAim};
  n=normalize(n+vec3(crag.r-.5,(crag.b-.5)*.5,crag.g-.5)*1.7*summitFine*(1.-.88*snow)*(1.-.6*sheer));
  float bareWall=wallMix*(1.-snow);
@@ -1003,7 +1002,7 @@ void main(){
  if(near>.01&&light>.02&&flatSun>.02&&dist<420.){
   vec3 along=sun-calm*flatSun;float run=length(along.xz);
   // The rise is eased, which gives the longer shadows of a low winter sun.
-  ridgeSun=mix(1.,driftSun(p,drifts,along.xz/max(run,.001),.36*flatSun/max(run,.12),fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),dist),near*(1.-smoothstep(150.,420.,dist)));
+  ridgeSun=mix(1.,driftSun(p,drifts,along.xz/max(run,.001),.68*flatSun/max(run,.12),fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),dist),near*(1.-smoothstep(150.,420.,dist)));
  }
  float ao=clamp(1.16*b.b-.09,.21+.13*rockWeight,1.);
  float lit=light*smoothstep(-.1,.12,nd);
@@ -1017,6 +1016,16 @@ void main(){
  stone=mix(stone,granite_*mix(.86,1.,peak),max(peak,rockWeight*.9));
  stone*=1.+alpineDetail*(.36*(grit.b-.5)+.24*(crag.b-.5))-.19*shelter;
  stone=mix(stone,faceStone,bareWall);
+ // Oxidised planes stand proud of darker, water-stained seams. Sample
+ // the packed wall cavity and displacement at a larger, metre-locked scale.
+ float mineral=cliff*(1.-bareWall)*(1.-snow)*(1.-fr.r)*rockWeight;
+ if(mineral>.004){
+  vec2 uv=vec2(.74*p.x-.67*p.y,-world.y+.18*p.x);
+  vec4 crust=texture(materials,vec3(uv/vec2(71.,116.)+.08*grit.rg,13.));
+  float stain=clamp(.65*(crust.a-.57)+1.4*(crust.b-.91)+.26*(slab.y-.5),-.48,.34);
+  stone*=1.+mineral*stain*vec3(1.05,.96,.78);
+  ao*=1.-mineral*(1.-slab.x)*.22;
+ }
  vec3 albedo=mix(stone,vec3(.97,.989,1.)*(.98+.04*detail.b),snow);
  albedo=mix(albedo,vec3(.255,.325,.35)*(.55+detail.b),forest);
  albedo=mix(albedo,vec3(.84,.91,.98)*(.40+.89*photo),urban*(.88-.49*local));
@@ -1029,15 +1038,15 @@ void main(){
  }
  if(fr.r>.001){
   vec3 iceTone=mix(mix(vec3(.75,.825,.855),vec3(.62,.735,.80),away),vec3(.56,.695,.775),smoothstep(1.,15.,depth));
-  iceTone*=1.02+.26*(flute-.5)+.22*sheet;
+  iceTone*=.97+.54*(flute-.5)+.46*sheet;
   iceTone=mix(iceTone,iceTone*vec3(.88,.84,.80),dust*(.6+.5*away));
   vec3 firn=vec3(.955,.975,.998)*(.985+.03*powder.b);
   albedo=mix(albedo,mix(firn,iceTone,broken),fr.r);
  }
  albedo*=1.+wind*(driftN.b-.5)*.23*(1.-near);
 
- albedo*=1.+(1.-bareWall)*(fine.b-.5)*nearMix*(.84-.68*snow+.39*blue)*(1.-near)*(1.-.75*fr.r*broken);
- albedo*=1.+(1.-bareWall)*etch*mix(.67,.34,snow)*(1.-.73*peak)*(1.-.8*near);
+ albedo*=1.+(1.-bareWall)*(fine.b-.5)*nearMix*(.84-.68*snow+.39*blue)*(1.-near)*(1.-fr.r*broken);
+ albedo*=1.+(1.-bareWall)*etch*mix(.67,.34,snow)*(1.-.73*peak)*(1.-.8*near)*(1.-fr.r*broken);
  albedo*=1.-local*(.14*cabinShade+.25*forestShade.r);
  albedo=mix(albedo,vec3(.39,.425,.443)*(.97+.21*powder.b+.06*detail.b),asphalt);
  albedo=mix(albedo,vec3(.112,.339,.396)*(.8+.41*detail.b),river);
@@ -1047,34 +1056,37 @@ void main(){
  }
  albedo*=1.-.22*(1.-visibilitySun)*openSun;
 
- vec3 ambient=mix(vec3(.497,.659,.854),vec3(.344,.415,.619),mode.z)*(.78+.22*n.y)*ao;
+ vec3 ambient=mix(vec3(.453,.563,.713),vec3(.344,.415,.619),mode.z)*(.78+.22*n.y)*ao;
  vec3 c=albedo*(ambient+${sunTint}*lit*pow(max(nd,0.),.64));
  // wrapped diffuse and backlit transmission approximate scattering through snow and ice
  float scatter=pow(max(0.,dot(-v,sun)),3.)*.25+.1;
  c+=vec3(.45,.84,1.)*scatter*light*(1.-max(0.,nd))*snow*(.54+blue);
  if(near>.01){
-  // Contrast is relative to the open slope, so exposure stays put while ridges read.
-  float key=clamp(max(nd,0.)/max(flatSun,.16),0.,1.7);
+  // Direct irradiance varies with incidence. Normalise micro relief against
+  // a wrapped term, avoiding blown highlights near the terminator.
+  float key=clamp((nd+.18)/(max(flatSun,0.)+.18),.0,1.42);
   float sunny=snowExposure(light,flatSun);
   vec3 sunTone=snowBeam(),shadeTone=snowShade();
-  float beam=sunny*ridgeSun*pow(key,1.6);
+  float beam=sunny*ridgeSun*(.56+.56*sqrt(max(flatSun,0.)))*key*(.85+.15*key);
   // Diffuse sky light also reveals the snow in deep valley shade.
   // Read the same world-space relief as sunlit snow, even with no direct beam.
-  float shadeDetail=(1.-smoothstep(.0,.44,sunny))*(1.-smoothstep(42.,170.,dist));
+  float shadeDetail=1.-smoothstep(42.,170.,dist);
   float textureLight=1.;
   if(shadeDetail>.001){
    float grainLight=mapDetail(p/2.2,1.).b-.5;
    float reliefLight=dot(n-calm,vec3(.62,.44,-.65));
-   textureLight+=shadeDetail*clamp(.65*reliefLight+.26*grainLight,-.19,.21);
+   textureLight+=shadeDetail*clamp(.57*reliefLight+.25*grainLight,-.19,.21);
   }
-  vec3 s=shadeTone*(.80+.20*n.y)*mix(.72,1.,ao)*textureLight+sunTone*beam;
+  // Overhanging branches and steep banks also block diffuse sky in shade.
+  float skyAccess=mix(.56,1.,ao)*(1.-local*(.16*cabinShade+.19*forestShade.r));
+  vec3 s=shadeTone*(.77+.23*n.y)*skyAccess*textureLight+sunTone*beam;
   // light leaks through the thin crests and tints the edge of each shadow
   s+=mix(vec3(.05,.17,.24),vec3(.22,.07,.12),mode.z)*sunny*(ridgeSun*(1.-ridgeSun)*2.2+.5*(1.-smoothstep(.0,.6,key)));
   // cold sheen towards the horizon, warm towards the sun
   float graze=pow(1.-clamp(dot(calm,v),0.,1.),4.);
-  s+=graze*(.10*shadeTone+.34*sunTone*sunny*pow(max(0.,dot(-v,sun)),2.));
+  s+=graze*(.08*shadeTone+.23*sunTone*sunny*pow(max(0.,dot(-v,sun)),2.));
   // a touch darker underfoot leaves room for the crystals to shine
-  s*=mix(.95,1.,smoothstep(20.,260.,dist));
+  s*=mix(.95-.049*piste*sunny,1.,smoothstep(20.,260.,dist));
   c=mix(c,s,near);
  }
  c+=vec3(1.,.92,.8)*spec*lit*.68*(1.-near);
@@ -1098,6 +1110,14 @@ void main(){
  c+=fr.r*vec3(.014,.036,.047)*(.45+.55*up);
  c+=vec3(.01,.05,.058)*blue*light+vec3(.022,.046,.060)*broken*fr.r*(.5+.5*light);
  c+=vec3(.022,.046,.060)*glace*(.5+.5*light);
+ // Sky visibility falls off down a slot, with longer wavelength light
+ // absorbed sooner. Keep the snow cap white and the deepest ice legible.
+ if(fr.r>.001){
+  float slot=fr.r*max(broken,smoothstep(.15,.83,crack));
+  float extinction=slot*(.13+.34*smoothstep(.2,12.,depth)+.12*(1.-ao));
+  c*=1.-extinction*vec3(1.16,.85,.68);
+  c+=vec3(.008,.04,.055)*slot*(1.-light);
+ }
  c-=max(c-.857,vec3(0.))*.65;
  c*=1.-cuts;
  if(near>.01){
@@ -1108,22 +1128,16 @@ void main(){
    c*=1.-light*.26*blown.y*vec3(1.,.72,.38);
    c=mix(c,mix(vec3(.90,.94,.99),vec3(.88,.72,.74),mode.z)*(.72+.28*light),blown.x*.62);
   }
-  float glint=dist<170.?sparkle(p,dist,n,normalize(v+sun))*(1.-smoothstep(70.,170.,dist)):0.;
-  c+=vec3(1.,.97,.92)*glint*near*light*ridgeSun*smoothstep(.03,.3,nd)*1.25;
+  // The sparkle lattice is horizontal. Fade the flashes alone on a
+  // foreshortened or near-vertical surface, leaving diffuse light smooth.
+  if(dist<170.&&light>0.&&nd>.03){
+   float glint=sparkle(p,dist,n,normalize(v+sun))*(1.-smoothstep(70.,170.,dist));
+   float footprint=max(length(da),length(db))/max(.002,dist*.0015);
+   float shape=smoothstep(.20,.64,abs(trueFace.y))*(.72-.56*smoothstep(2.,6.,footprint));
+   c+=vec3(1.,.97,.92)*glint*near*light*ridgeSun*smoothstep(.03,.3,nd)*shape;
+  }
  }
- // integrate height-dependent extinction through broken valley haze
- float fog=0.;
- for(int j=0;j<6;j++){
- vec3 q=cameraPosition+ray*((float(j)+.5)/6.);
- float f=grainAt(q.xz/13000.+q.y*.00008).b;
- fog+=exp(-max(0.,q.y-1150.)*.00145)*(.23+smoothstep(.41,.78,f)*1.47);
- }
- float haze=1.-exp(-dist*(.000011+fog*.000006)-pow(dist/34000.,3.));
- vec3 mist=mix(vec3(.67,.8,.94),vec3(.885,.93,.975),smoothstep(10000.,33000.,dist));
- mist=mix(mist,mix(vec3(.655,.56,.675),vec3(1.,.749,.617),smoothstep(4500.,32000.,dist)),mode.z);
- c=mix(c,mist,haze);
- c+=${sunUp}*pow(max(dot(-v,sun),0.),10.)*vec3(.24,.16,.12)*smoothstep(0.,9000.,dist);
-
+ c=atmosphere(c,ray,dist,v,sun);
  gl_FragColor=vec4(c,1.);
 }`})
 for(const s of sites)s.mat=material(s.uniforms)
@@ -1371,13 +1385,14 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  focusTour(tourForView(direct))
  directRoutes(direct)
  resize()
- if(link!==glideSlug&&link!==rideSlug)$('#load')?.remove()
+ if(link!==glideSlug&&link!==rideSlug&&link!==cloudRide)$('#load')?.remove()
  await resorts.init(link)
  if(link!==location.hash.slice(1))return
- if(link===rideSlug||link===glideSlug){
-  await pilot(link===rideSlug?speedFilm.kind:'paraglide')
+ if(link===rideSlug||link===glideSlug||link===cloudRide){
+  await pilot(link===cloudRide?cloudFilm.kind:link===rideSlug?speedFilm.kind:'paraglide')
   $('#load')?.remove()
  }else if(link===slug(speedFilm.title))startFlight(speedFilm.kind)
+ else if(link===slug(cloudFilm.title))startFlight(cloudFilm.kind)
  else if(link==='flight-over-chamonix')startFlight('paraglide')
  if(link==='avalanche-rescue')startFlight('avalanche')
  if(link==='glacier-rescue')startFlight('rescue')
@@ -1572,7 +1587,8 @@ if(debug)document.body.insertAdjacentHTML('beforeend','<output id="metrics" styl
 // A trackpad can send several events before the display presents one image.
 let highLines=[]
 const sound=soundControl(draw,()=>({
- height,night:sky24.night,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
+ pilot:touring&&flight.pilot,evening:touring&&flight.evening,
+ height,grooming:resorts.lane,night:sky24.night,canopy:u.canopy.value.image,sectors:resorts.sectors,people:crowd.meshes,
  traffic:vehicles.traffic,enclosure:touring&&filmKind===roadFilm.kind?T.MathUtils.smoothstep(progress,392,395):0,
  high:highLines,rail:trains.rail,still:still.matches,compact:profile.compact,rider:crowd.rider
 }))
@@ -1658,7 +1674,7 @@ function paint(now){
   // At a changeover the wearer bends to the bindings. The legs and
   // boots fill the lower frame here, so the lens can follow the hands.
   const bend=crowd?.rider?.tour?.kind==='change'?22*(1-side):0
-  const limit=T.MathUtils.degToRad((filmKind===speedFilm.kind?94:filmKind==='paraglide'?96:66)+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
+  const limit=T.MathUtils.degToRad((filmKind===speedFilm.kind?94:isGlide(filmKind)?96:66)+bend-15*side-camera.fov/2)-Math.abs(roll)*.6
   const base=Math.min(e,limit)
   lookDip=clamp(lookDip,-1.48-base,limit-base)
   const yaw=-a+lookYaw,pitch=base+lookDip
@@ -1676,7 +1692,7 @@ function paint(now){
  marks.begin(touring,sceneTime,camera.position)
  if(touring&&filmKind===speedFilm.kind)flight.tracks(marks)
  const effects=resorts.update(state,touring,sceneTime,touring&&!manual&&!flight.frame&&!rescue?cameraFrames()[Math.min(flight.length-1,Math.floor(progress*10)+75)]:null,filmKind,touring?progress/duration:0,changed,
-  touring&&(filmKind==='paraglide'||filmKind==='outing'&&tourRoute.outing===2)?['brevent']:
+  touring&&(isGlide(filmKind)||filmKind==='outing'&&tourRoute.outing===2)?['brevent']:
   (touring?filmKind==='outing'&&tourRoute.outing===11:routeInputs[11].checked&&!tourFocus&&!resorts.active)?passonSurveys:
   (touring&&flight.frame?tourRoute.outing>=7:backTours.includes(touring?filmKind:tourFocus))?(touring||d>3000?overviewSurveys:backSurveys):undefined,touring?flight:null,progress)
  const relaying=redrape(resorts.revision())
@@ -1690,15 +1706,17 @@ function paint(now){
  const trainMotion=trains.update(sceneTime,touring?filmKind:'',progress,location.hash.slice(1),still.matches)
  const refresh=wasStreaming||streaming
  lighting.update(state,touring,Math.max(0,camera.position.y-surfaceY),effects.cast||crowd.casting||movingCars||trainMotion||touring&&!!flight.railFilm,budget.shadowMs,refresh)
+ u.windClock.value=still.matches?0:touring?progress+(manual?.elapsed||0):now*.001
  u.riverTime.value=still.matches?0:sceneTime
  const eye=camera.position
  const byRiver=!still.matches&&eye.y<2000&&eye.x>-3450&&eye.x<2400&&Math.abs(eye.x+eye.z+3970)<2170
  ambient=(breeze(surfaceY)||byRiver||effects.animate||walking||movingCars||trainMotion)&&!touring
  const nearby=sound(now,camera,surfaceY,touring,playing,!fly&&!moving&&!ambient&&!streaming,touring?rate:1,
-  touring&&filmKind==='rescue'?progress:undefined,touring&&filmKind==='avalanche'?progress:undefined,touring&&filmKind==='paraglide'?manual?.motion?.time??progress:undefined,touring?flight.birds:undefined,filmKind==='paraglide'?manual?.motion:undefined,touring?flight.motion:undefined,frameStart)
+  touring&&filmKind==='rescue'?progress:undefined,touring&&filmKind==='avalanche'?progress:undefined,touring&&isGlide(filmKind)?manual?.motion?.time??(progress+(flight.offset||0)):undefined,touring?flight.birds:undefined,isGlide(filmKind)?manual?.motion:undefined,touring?flight.motion:undefined,frameStart)
  if(nearby&&!touring)ambient=true
  if(changed)labels()
- nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0)
+ if(rescue&&flight.clouds)flight.clouds(renderer,scene,camera,still.matches)
+ else nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0)
  if(rescue)flight.render(renderer)
  lastPaint=now
  const settle=!moving&&((phase==='idle')!==ambient)
@@ -1950,6 +1968,15 @@ $('#meet').onclick=()=>{
 addEventListener('keydown',e=>{
  if(e.target.id==='volume')return
  if(touring){
+  const clean=document.body.classList.contains('cleanFilm')
+  if(e.code==='KeyH'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!$('#about').open){
+   if(!e.repeat)document.body.classList.toggle('cleanFilm')
+   return
+  }
+  if(clean&&(e.key==='Escape'||e.key==='Tab')){
+   document.body.classList.remove('cleanFilm')
+   if(e.key==='Escape')return
+  }
   if(e.key.toLowerCase()==='v'&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&
      (e.target===seek||!['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName))&&!$('#about').open){
    switchCamera(povView()?'follow':'ski');return
@@ -2001,10 +2028,11 @@ let stage=-1
 const films={}
 const seek=$('#seek'),play=$('#play')
 function stopTour(){
- if(filmKind==='paraglide')camera.near=.6
+ if(isGlide(filmKind))camera.near=.6
  if(!touring)return
  if(filmKind===speedFilm.kind)camera.near=.6
  if(manual)leaveRun()
+ flight.release?.()
  if(flight.frameRescue&&location.hash==='#'+slug(flight.title))rememberView(beforeRescue)
  marks.reset()
  if(beforeTourRate!==null){setRate(beforeTourRate);beforeTourRate=null}
@@ -2020,7 +2048,7 @@ function stopTour(){
  if(location.hash==='#grands-mulets-flight'||location.hash==='#bosses-ridge')rememberView('Grands Mulets')
  if(location.hash==='#piton-nord-approach')rememberView('Piton Nord station')
  if(location.hash==='#icefall-approach'||location.hash==='#panoramic-crossing')rememberView('Icefall')
- document.body.classList.remove('cinema')
+ document.body.classList.remove('cinema','cleanFilm')
  setLighting(priorLight);nightfall(0)
  syncRoutes()
  state=prior;resize()
@@ -2078,7 +2106,7 @@ function rest(on){
  clearTimeout(resting);document.body.classList.remove('resting')
  if(on)resting=setTimeout(()=>{if(touring&&playing&&!$('#player').matches(':focus-within:has(:focus-visible)'))document.body.classList.add('resting')},3500)
 }
-const stir=()=>{if(touring&&!manual&&(flight.frameRescue||filmKind==='outing'))rest(playing)}
+const stir=()=>{if(touring&&!manual&&(flight.view||flight.frameRescue||filmKind==='outing'))rest(playing)}
 for(const type of ['pointermove','pointerdown','keydown','wheel'])addEventListener(type,stir,{passive:true})
 async function awake(on){
  if(!on){lock?.release?.().catch(()=>{});lock=null;return}
@@ -2195,7 +2223,7 @@ function startRide(){
  const wing=!!flight.takeOver
  if(!wing&&!anchor)return
  manual={wing,playing,rate,view:flight.view,start:wing?progress:skiCheckpoint(anchor,height)}
- if(wing)rememberView(filmKind==='paraglide'?glideSlug:rideSlug)
+ if(wing)rememberView(filmKind===cloudFilm.kind?cloudRide:isGlide(filmKind)?glideSlug:rideSlug)
  else manual.course=flight.course(progress)
  retryRide()
 }
@@ -2207,6 +2235,7 @@ function retryRide(){
  playing=true;rate=1;lastStep=0
  rest(false);awake(true);centerLook();skiControls();skiStep(0)
 }
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.body.classList.remove('cleanFilm')})
 function pauseRide(){
  if(manual.motion.ended)return retryRide()
  playing=!playing;lastStep=0
@@ -2229,7 +2258,7 @@ function skiStep(dt){
  if(!manual.wing)run.direction=manual.bearing(run.rider)
  deck.update(run,playing)
  if(manual.wing)return
- const {x,z,yaw}=run.rider
+ const {x,z}=run.rider,yaw=run.rider.course??run.rider.yaw
  state=run.state;roll=-run.rider.roll
  if(!povView()){
   // Follow the same free skier, lifting the camera over terrain and obstacles.
@@ -2249,17 +2278,18 @@ function leaveRun(){
  playing=manual.playing;rate=manual.rate;lastStep=0
  manual=null;held.clear();framed=null;centerLook();skiControls();place()
  const cinema=playing&&(filmKind==='outing'||!!flight.frameRescue)
- rest(cinema);awake(cinema)
+ rest(playing&&(cinema||flight.view));awake(cinema)
 }
 function toggle(){
  playing=!playing;lastStep=0;step=1/60;late=0;prev=0;times=[]
  play.textContent=playing?'Ⅱ':'▶';put(play,playing?'Pause flight':'Play flight','aria-label')
  if(playing&&progress>=duration){progress=0;marks.reset()}
- if(flight.frameRescue||filmKind==='outing'){rest(playing);awake(playing)}
+ if(flight.view||flight.frameRescue||filmKind==='outing')rest(playing)
+ if(flight.frameRescue||filmKind==='outing')awake(playing)
  moveUntil=0;draw()
 }
 async function pilot(kind){
- await startFlight(kind,kind==='paraglide'?20:0)
+ await startFlight(kind,kind===cloudFilm.kind?24:isGlide(kind)?20:0)
  if(touring&&filmKind===kind&&!manual)startRide()
 }
 async function startFlight(kind,pausedAt,startAt){
@@ -2276,16 +2306,16 @@ async function startFlight(kind,pausedAt,startAt){
   await resorts.prepare([],['montets'])
   if(touring||requestedView!==location.hash)return
   films.speedfly??=Promise.resolve(speedScene((x,z)=>crowd.snow(x,z,{x,z}),u,()=>still.matches))
- }else if(kind==='paraglide'){
+ }else if(isGlide(kind)){
   await resorts.prepare([],['brevent'])
   if(touring||requestedView!==location.hash)return
   const lift=resorts.sectors.find(s=>s.key==='brevent')?.scene?.paths.find(p=>p.id===4821092)
-  if(lift)films.paraglide??=Promise.resolve(paraglideScene(height,lift,(x,z)=>crowd.snow(x,z,{x,z}),profile.compact))
+  if(lift)films[kind]??=Promise.resolve(paraglideScene(height,lift,(x,z)=>crowd.snow(x,z,{x,z}),profile.compact,kind===cloudFilm.kind))
  }
  if(kind==='avalanche')films.avalanche??=Promise.resolve(avalancheScene(u.grain.value,profile.compact))
  if(kind==='rescue')films.rescue??=Promise.resolve(rescueScene(u.grain.value,profile.compact))
  const suffix={tour:'?v=wall2',mulets:'?v=ridge'}[kind]||''
- const data=kind==='paraglide'?await films[kind]:await (films[kind]??=fetch(kind+'.json'+suffix).then(r=>r.json()).catch(()=>{
+ const data=isGlide(kind)?await films[kind]:await (films[kind]??=fetch(kind+'.json'+suffix).then(r=>r.json()).catch(()=>{
   delete films[kind]
   return null
  }))
@@ -2304,8 +2334,8 @@ async function startFlight(kind,pausedAt,startAt){
  ui.close()
  priorLight=mode
  if(data.frameRescue){
-  beforeRescue=requestedView==='#'+slug(data.title)||[rideSlug,glideSlug].includes(requestedView.slice(1))?(kind===speedFilm.kind?'pas-de-chevre':''):requestedView.slice(1)
-  rememberView(data.title);setLighting(0)
+  beforeRescue=requestedView==='#'+slug(data.title)||[rideSlug,glideSlug,cloudRide].includes(requestedView.slice(1))?(kind===speedFilm.kind?'pas-de-chevre':''):requestedView.slice(1)
+  rememberView(data.title);setLighting(kind===cloudFilm.kind?2:0)
  }else if(!chosenLight)setLighting(kind==='blanche'||kind==='tour'||kind==='montenversTrain'?1:0)
  marks.reset()
  flight=data

@@ -65,8 +65,11 @@ function bake(){
      // Keep a full bilinear sample of valid heights beyond the fade.
      const weight=min(1,max(0,(9-Math.sqrt(dist))/(platform?3.5:5.8)))
      sheet[k]=h>>8;sheet[k+1]=h&255
-     sheet[k+2]=middle||p.type===1?0:Math.round(255*weight*weight*(3-2*weight))
-     sheet[k+3]=!middle&&dist<(platform?121:p.type===1?98:31)?255:0
+     const bridge=p.type===1,fade=weight*weight*(3-2*weight)
+     sheet[k+2]=middle||bridge?0:Math.round(255*fade)
+     // Alpha > 0 excludes trees. Above 128 the remaining range cuts
+     // intrusive banks at bridge ends without filling in the gorge.
+     sheet[k+3]=!middle&&dist<(platform?121:bridge?98:31)?128+(bridge?Math.round(127*fade):0):0
     }
    }
   }
@@ -91,9 +94,10 @@ export function railHeight(x,z,h){
  if(k<0)return h
  const a=x-u,b=z-v
  const blend=i=>(1-b)*((1-a)*sheet[i]+a*sheet[i+4])+b*((1-a)*sheet[i+4096]+a*sheet[i+4100])
- const weight=blend(k+2)/255
- if(!weight)return h
- return h+weight*((256*blend(k)+blend(k+1))*.1-h)
+ const cut=max(0,(blend(k+3)-128)/127),weight=blend(k+2)/255
+ if(!weight&&!cut)return h
+ const delta=(256*blend(k)+blend(k+1))*.1-h
+ return h+weight*delta+cut*min(0,delta)
 }
 export const railShader=`
 float railway(vec2 p,float h){
@@ -104,6 +108,8 @@ float railway(vec2 p,float h){
  vec3 tile=round(texelFetch(materials,ivec3(k%1024,k/1024,20),0).rgb*255.);
  if(tile.x<.5)return h;
  vec2 uv=tile.xy*33.+vec2(-33.,0.)+mod(a,32.)+.5;
- vec3 bed=textureLod(materials,vec3(uv/1024.,20.+tile.z),0.).rgb;
- return mix(h,dot(bed.rg,vec2(6528.,25.5)),bed.b);
+ vec4 bed=textureLod(materials,vec3(uv/1024.,20.+tile.z),0.);
+ float delta=dot(bed.rg,vec2(6528.,25.5))-h;
+ float cut=max(0.,(bed.a*255.-128.)/127.);
+ return h+bed.b*delta+cut*min(0.,delta);
 }`

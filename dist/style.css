@@ -672,3 +672,8 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #installGuide div{width:min(310px,100vw - 56px);padding:10px 13px;border-top:var(--border);font-size:15px;line-height:1.5}
 #installGuide p{margin:5px 0;color:#e4eff7}
 #installGuide small{color:var(--muted)}
+
+/* Unobstructed recording, including when paused or flying manually. */
+body.cinema.cleanFilm :is(#player,#skiControls,#restore,#steer,#rideInfo,header,.shade,#nextTransition){display:none}
+body.cinema.cleanFilm,body.cinema.cleanFilm *{cursor:none}
+.cinema.resting .shade{opacity:0}

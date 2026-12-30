@@ -368,10 +368,47 @@ function plume(scene,rand){
   }
  }
 }
+// A fractured slab with chipped corners. Deform the actual vertices so
+// the shadow silhouette agrees with the visible surface. Coincident
+// corners use the same local coordinates, keeping the hull watertight.
+function slabFragments(grain,count){
+ const g=new T.DodecahedronGeometry(1),{position:p,normal:n}=g.attributes
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  const r=.95+.15*sin(8*x+7*y+5*z)+.08*cos(4*z-7*x)
+  p.setXYZ(i,r*x+.19*y,r*y-.12*x*z,r*z+.14*x*y)
+ }
+ g.computeVertexNormals()
+ const a=new T.Vector3(),b=new T.Vector3()
+ for(let i=0;i<n.count;i++){
+  // Keep the broken planes legible under a softer rind of fresh snow.
+  a.fromBufferAttribute(n,i).lerp(b.fromBufferAttribute(p,i).normalize(),.54).normalize()
+  n.setXYZ(i,a.x,a.y,a.z)
+ }
+ const m=new T.MeshStandardMaterial({color:0xe5f0ff,roughness:.91})
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.grain={value:grain}
+  // Grain travels with the fragment as it tumbles. Keep its metre scale
+  // across different sizes and avoid a repeated patch on nearby blocks.
+  shader.vertexShader='varying vec3 crust;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   float radius=length(instanceMatrix[2].xyz)/1.33;
+   crust=position*radius+fract(float(gl_InstanceID)*vec3(.713,.491,.329));
+  `)
+  shader.fragmentShader='varying vec3 crust;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 q=vec2(crust.x+.69*crust.z,crust.y-.42*crust.z);
+   vec3 shell=texture2D(grain,q*vec2(.7,1.9)).rgb-.5;
+   vec3 grit=texture2D(grain,q*3.4+shell.xy*.09).rgb-.5;
+   diffuseColor.rgb*=clamp(.94+.39*shell.b+.21*shell.r+.26*grit.g,.61,1.12);
+  `)
+ }
+ return new T.InstancedMesh(g,m,count)
+}
 export function debris(scene,grain,compact){
  const field=snowfield(scene,grain),rand=randomSource(),clouds=plume(scene,rand),rubble=banks(scene),brush=looseSnow(scene)
  const count=compact?870:1750
- const blocks=new T.InstancedMesh(new T.DodecahedronGeometry(1),new T.MeshStandardMaterial({color:0xe1ecfc,flatShading:true}),count)
+ const blocks=slabFragments(grain,count)
  scene.add(blocks);blocks.castShadow=blocks.receiveShadow=true;blocks.frustumCulled=false
  const parts=Array.from({length:count},()=>{
   const x=rand()*2-1,k=rand(),r=.035+.49*rand()**3

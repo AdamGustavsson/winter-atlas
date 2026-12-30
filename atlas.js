@@ -1,3 +1,4 @@
+import {cloudFilm,cloudProfile} from './inversion.js'
 import {speedFilm,speedProfile} from './speedPath.js'
 import {flightFilm,flightProfile} from './flightPath.js'
 import {avalancheFilm,avalancheProfile} from './avalanche.js'
@@ -76,7 +77,7 @@ const otherTitles={2:'Glacier surface',7:'Beside the séracs',10:'Upper cabin',2
 const captions={7:'Séracs du Géant',8:'Téléphérique · Departure',9:'Chamonix to Plan',10:'Plan to Aiguille du Midi',23:'Chamonix to Plan',24:'Seasonal cabins · Static study',13:'Aiguille du Midi · West face',14:'Aiguille du Midi · West face',19:'Ski tour · Mont Blanc',20:'Ski tour · Mont Blanc'}
 const filmEntry=f=>[f.kind,f.title,f.sub,Math.floor(f.duration/60)+':'+String(f.duration%60).padStart(2,'0'),f.stages.length]
 const filmList=[
- ...[flightFilm,speedFilm,avalancheFilm,rescueFilm].map(filmEntry),
+ ...[cloudFilm,flightFilm,speedFilm,avalancheFilm,rescueFilm].map(filmEntry),
  ['tram','Aiguille du Midi','Cable car from Chamonix','1:36',7],
  ...railFilms.map(filmEntry),
  filmEntry(roadFilm),
@@ -370,23 +371,29 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
  }
  $('westFace').onclick=()=>showDetail(12)
  $('wholeWest').onclick=()=>showDetail(15)
- // The picker and the two terrain markers share a single launch action.
+ // Ground launches have map pins. The sunset flight starts in midair.
  const flights=$('flights')
  flights.append(node('p','','Take the controls or watch a film.'))
  for(const [film,name,mode,destination,icon] of [
   [flightFilm,'Planpraz','Paragliding','Bois du Bouchet','wing'],
-  [speedFilm,'Pas de Chèvre','Speed flying','Mer de Glace','speed']
+  [speedFilm,'Pas de Chèvre','Speed flying','Mer de Glace','speed'],
+  [cloudFilm,cloudFilm.title,'Paragliding',null,'wing']
  ]){
   const {kind}=film,time=filmList.find(f=>f[0]===kind)[3]
-  dedicatedFilms.add(kind)
-  const title=joinLabels('Fly',name),detail=joinLabels(mode,pair('To '+destination,'Vers '+destination))
-  const launch=add(title,detail,'flight',()=>pilot(kind),'fly freeride vol libre '+(kind==='paraglide'?'brévent chamonix':'grands montets'),icon)
-  const pin=row(name,mode,icon,launch,'')
-  const prefix=node('span','pinVerb','Fly')
-  pin.querySelector('.itemText').prepend(prefix)
-  put(pin,joinLabels(title,mode),'aria-label')
-  pin.className='launchPin';pin.dataset.launch=kind
-  $('launchPins').append(pin)
+  const airborne=film===cloudFilm
+  if(!airborne)dedicatedFilms.add(kind)
+  const title=joinLabels('Fly',name)
+  const detail=airborne?pair('Circle with the birds to gain height','Tournez avec les oiseaux pour monter'):
+   joinLabels(mode,pair('To '+destination,'Vers '+destination))
+  const launch=add(title,detail,'flight',()=>pilot(kind),'fly freeride vol libre '+(airborne?'inversion gloire glory oiseaux':kind==='paraglide'?'brévent chamonix':'grands montets'),icon)
+  if(!airborne){
+   const pin=row(name,mode,icon,launch,'')
+   const prefix=node('span','pinVerb','Fly')
+   pin.querySelector('.itemText').prepend(prefix)
+   put(pin,joinLabels(title,mode),'aria-label')
+   pin.className='launchPin';pin.dataset.launch=kind
+   $('launchPins').append(pin)
+  }
   const route=node('div','flightRoute'),heading=node('div','flightHeading')
   heading.innerHTML=svg(icon)
   const label=node('strong','',name)
@@ -397,7 +404,7 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
   put(start,title,'aria-label')
   start.onclick=launch
   watch.innerHTML=svg('play');watch.append(node('span','','Watch'),node('time','',time))
-  put(watch,joinLabels('Watch',name+' · '+time),'aria-label')
+  put(watch,joinLabels('Watch',joinLabels(name,time)),'aria-label')
   watch.onclick=()=>{close();fly(kind)}
   route.append(heading,start,watch);flights.append(route)
  }
@@ -459,4 +466,4 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
  }
  return {close,locationView,thumbs,player,updateRoutes,following,activity}
 }
-const profiles={paraglide:flightProfile,speedfly:speedProfile,avalanche:avalancheProfile,rescue:rescueProfile,"flight":[31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,28,28,28,27,27,26,26,26,26,26,26,26,25,25,24,24,24,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,17,16,15,13,13,13,13,13,14,14,14,14,14,15,15,16,16,17,17,18,18,18,19,18,18,17,15,13,11,9,8,8,7,7,6,6,5,5,5,5,4,4,4,3,3,3],"tour":[3,3,3,4,4,4,4,4,5,5,5,5,6,6,7,8,8,9,10,10,11,11,12,12,13,13,14,15,15,16,16,16,17,17,18,18,19,19,19,20,21,21,21,22,22,21,20,20,19,18,17,16,16,15,14,13,13,13,12,12,11,9,8,7,7,7,7,8,8,9,10,11,11,12,13,14,15,16,17,17,18,19,20,21,21,21,22,22,22,22,23,23,23,23,23,23,23,24,24,24,25,25,25,26,26,27,27,28,28,29,29,29,30,30,30,30,31,31,31,31],"mulets":[31,31,31,30,30,29,29,29,29,29,29,29,28,28,28,27,27,27,27,26,26,26,26,26,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,23,23,23,23,22,21,21,21,20,20,20,20,20,20,20,19,19,18,18,18,17,17,17,16,16,15,15,15,15,15,15,14,14,14,13,13,13,12,12,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,7,7,6,6,5,5,5,5,5,4,4,4,4,4,4,4,4,4,3,3],"tram":[31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,30,29,29,29,29,28,28,27,27,26,26,25,25,25,24,24,23,23,23,22,22,22,22,22,21,21,21,21,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,17,17,17,16,16,15,15,14,13,12,11,10,9,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3],"crochues":[10,10,10,10,9,9,8,8,7,6,6,6,5,5,4,4,3,3,3,4,5,5,6,7,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,10,10,11,12,12,13,13,14,15,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,23,23,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,26,26,26,26,26,27,27,27,28,28,28,28,28,28,28,29,29,29,29,29,29,29,30,30,31,31,31],"belvedere":[10,10,10,11,11,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,13,13,13,13,13,13,13,13,13,13,13,13,12,12,12,12,11,11,10,9,8,8,7,6,6,5,5,4,4,3,3,3,4,5,6,8,9,10,11,13,14,15,16,17,18,19,20,21,21,22,22,23,23,24,24,24,24,24,24,25,25,25,25,25,25,25,26,26,26,26,26,26,26,27,27,27,28,28,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31]}
+const profiles={inversion:cloudProfile,paraglide:flightProfile,speedfly:speedProfile,avalanche:avalancheProfile,rescue:rescueProfile,"flight":[31,31,31,31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,29,29,29,29,28,28,28,27,27,26,26,26,26,26,26,26,25,25,24,24,24,23,23,23,23,23,23,23,24,24,24,24,24,24,24,24,24,23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,17,16,15,13,13,13,13,13,14,14,14,14,14,15,15,16,16,17,17,18,18,18,19,18,18,17,15,13,11,9,8,8,7,7,6,6,5,5,5,5,4,4,4,3,3,3],"tour":[3,3,3,4,4,4,4,4,5,5,5,5,6,6,7,8,8,9,10,10,11,11,12,12,13,13,14,15,15,16,16,16,17,17,18,18,19,19,19,20,21,21,21,22,22,21,20,20,19,18,17,16,16,15,14,13,13,13,12,12,11,9,8,7,7,7,7,8,8,9,10,11,11,12,13,14,15,16,17,17,18,19,20,21,21,21,22,22,22,22,23,23,23,23,23,23,23,24,24,24,25,25,25,26,26,27,27,28,28,29,29,29,30,30,30,30,31,31,31,31],"mulets":[31,31,31,30,30,29,29,29,29,29,29,29,28,28,28,27,27,27,27,26,26,26,26,26,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,23,23,23,23,23,23,22,21,21,21,20,20,20,20,20,20,20,19,19,18,18,18,17,17,17,16,16,15,15,15,15,15,15,14,14,14,13,13,13,12,12,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,7,7,6,6,5,5,5,5,5,4,4,4,4,4,4,4,4,4,3,3],"tram":[31,31,31,31,31,31,31,31,31,31,31,30,30,30,30,30,30,30,30,30,29,29,29,29,28,28,27,27,26,26,25,25,25,24,24,23,23,23,22,22,22,22,22,21,21,21,21,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,17,17,17,16,16,15,15,14,13,12,11,10,9,8,7,7,6,6,6,6,5,5,5,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3],"crochues":[10,10,10,10,9,9,8,8,7,6,6,6,5,5,4,4,3,3,3,4,5,5,6,7,8,8,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,10,10,11,12,12,13,13,14,15,15,16,17,18,18,19,19,20,20,21,21,22,22,23,23,23,23,24,24,24,24,24,24,24,24,25,25,25,25,25,25,25,25,25,26,26,26,26,26,27,27,27,28,28,28,28,28,28,28,29,29,29,29,29,29,29,30,30,31,31,31],"belvedere":[10,10,10,11,11,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,14,14,14,14,14,13,13,13,13,13,13,13,13,13,13,13,13,12,12,12,12,11,11,10,9,8,8,7,6,6,5,5,4,4,3,3,3,4,5,6,8,9,10,11,13,14,15,16,17,18,19,20,21,21,22,22,23,23,24,24,24,24,24,24,25,25,25,25,25,25,25,26,26,26,26,26,26,26,27,27,27,28,28,28,28,28,28,29,29,29,29,29,29,30,30,30,31,31]}

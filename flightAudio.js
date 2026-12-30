@@ -1,4 +1,44 @@
-import {steps,S} from './flightPath.js'
+import {steps,S,L,poseTime,route,sailFlutter} from './flightPath.js'
+
+// Wide-band fabric and line hiss. Small rapid pressure changes disturb
+// the otherwise steady flow rather than retriggering a recording on a timer.
+export function sailNoise(hz){
+ const pcm=new Float32Array(3*hz)
+ let seed=8129,low=0,mid=0,high=0,pressure=0
+ for(let i=0;i<pcm.length;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0
+  const n=seed/2147483648-1
+  pressure+=.0018*(n-pressure)
+  low+=.032*(n-low)
+  mid+=.18*(n-mid)
+  high+=.72*(n-high)
+  pcm[i]=Math.tanh((.68*(mid-low)+.25*(high-mid))*(.54+22*Math.abs(pressure)))
+ }
+ return pcm
+}
+
+// Position a single source between the wingtips. Weight the faster
+// moving tip more heavily, including when a chase shot crosses the wing.
+export function sailMix(t,live,pilot,camera,evening){
+ if(t==null||!pilot)return {gain:0}
+ const r=live??route(t,()=>0),at=poseTime(t,r)
+ const loft=S(at,6.35,11.98)-S(at,169.55,175.25)
+ if(!loft)return {gain:0}
+ const movement=u=>Math.abs(sailFlutter(t+.03,u)-sailFlutter(t-.03,u))/.019
+ const a=movement(-.84),b=movement(.84),tip=3.8*(b-a)
+ const dx=pilot.x-camera.position.x+tip*Math.cos(r.yaw)
+ const dz=pilot.z-camera.position.z-tip*Math.sin(r.yaw)
+ const dy=pilot.y-camera.position.y+1+loft*6.4
+ const distance=Math.hypot(dx,dy,dz)
+ const matrix=camera.matrixWorld.elements
+ const pan=(dx*matrix[0]+dy*matrix[1]+dz*matrix[2])/Math.max(distance,4)
+ const speed=live?S(live.speed,3,15):.55
+ const pull=Math.min(1,Math.abs(r.bank)*1.6)
+ const crackle=(a*a+b*b)*.5
+ const near=1/(1+(distance/24)**2)
+ return {gain:Math.min(.44,loft*(.096+.28*crackle+.12*pull+.32*(1-loft))*(.68+.62*speed)*near),
+  pan:.92*pan,speed:.74+.42*speed+.16*pull,cutoff:L(1350,evening?8600:9500,near)}
+}
 
 // Drive the existing meadow, ridge and snow recordings from animation
 // time. A missed fourth stride is deliberately silent until touchdown.
