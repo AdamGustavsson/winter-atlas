@@ -165,7 +165,23 @@ function checkTraverse(trip){
   }
   assert.equal(passes.size,2)
  }
- for(const t of [rest,rest+42,rest+12]){
+ // The final portrait cuts back at +22. Hold the wide shot briefly,
+ // then get up in sequence and clear the common path onto the ramp.
+ const leave=trip.chapters[index+1][0]
+ assert(leave-rest<47)
+ for(let k=0;k<3;k++){
+  const rise=rest+26+4*k
+  const pose=tourPose(trip.at(rise,{},k))
+  assert(pose.sit>0&&pose.sit<1,'missed the rise from the bench')
+  assert.equal(tourPose(trip.at(rise+2,{},k)).sit,0)
+  assert.equal(trip.at(leave+.1,{},k).kind,'boot')
+ }
+ for(let t=rest+22;t<leave+32;t+=.1){
+  const trio=[0,1,2].map(k=>trip.at(t,{},k))
+  for(let i=0;i<3;i++)for(let j=0;j<i;j++)
+   assert(Math.hypot(trio[i].x-trio[j].x,trio[i].z-trio[j].z)>1.2,'crowded terrace exit')
+ }
+ for(const t of [rest,rest+24.5,rest+12]){
   for(const k of [0,1,2]){
    const o=trip.at(t,{},k),[x,z]=terracePoint([-1.55,1.55,0][k],requin.bench+.42)
    assert(o.rest&&o.pause.bench&&tourPose(o).sit===1)

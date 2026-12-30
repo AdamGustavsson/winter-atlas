@@ -475,7 +475,9 @@ function rests(list,height){
   const a=list[i-1],b=list[i],n=a.xs.length-1
   const down=height(b.xs[0],b.zs[0])-height(b.xs.at(-1),b.zs.at(-1)),up=height(b.xs[0],b.zs[0])-height(a.xs[0],a.zs[0])
   climb=a.kind==='ski'||a.kind==='rope'?0:up<-20?climb:climb+n*a.step
-  if(b.terrace){climb=0;b.view=-requin.angle;b.side=1;b.rest=72;continue}
+  // The normal boot changeover already includes time to sit and repack.
+  // Leave three seconds after the last portrait before Marcel rises.
+  if(b.terrace){climb=0;b.view=-requin.angle;b.side=1;b.rest=14;continue}
   if(b.night){climb=0;b.view=Math.atan2(b.night[0]-b.xs[0],b.night[1]-b.zs[0]);b.side=1;b.rest=130;continue}
   if(b.kind==='skin'||climb<250||b.kind!=='rope'&&down<80)continue
   climb=0
@@ -536,7 +538,8 @@ function journey(pieces,height,solid,onIce=false){
    if(s.legs.length)s.time+=KICK
    s.legs.push({a,b,r,v,stride,time,from:s.time,strides:Math.max(1,Math.round((b-a)/(Math.PI*.185*stride)))});s.time+=time
   }
-  clock+=s.rest||0;s.from=clock;s.gap=gap[s.kind]
+  // Leave the bench in quick succession, still single file on the ramp.
+  clock+=s.rest||0;s.from=clock;s.gap=s.terrace?4.5:gap[s.kind]
   if(s.glacier&&onSkis[s.kind])s.clocks=glacierClocks(s)
   clock+=s.time+34+(CROWD-1)*s.gap
   groups+=s.L/{skin:270,boot:110,ski:430,rope:1e9}[s.kind]
@@ -825,8 +828,9 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  }
  // Leave the changeover in single file on a slow boot track. Keep the
  // followed skier's clock (and every chapter boundary) unchanged.
+ const longWalk=(one,s)=>one.followed===false&&s.kind==='boot'&&!s.terrace&&s.from>0&&s.time>120
  function startOf(one,s){
-  const early=one.followed===false&&s.kind==='boot'&&s.from>0&&s.time>120?(2-one.k)*14:0
+  const early=longWalk(one,s)?(2-one.k)*14:0
   return s.from+one.k*s.gap-early
  }
  function place(one,time,o){
@@ -845,7 +849,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   // A fixed delay alone can give less than a metre on steep rock.
   // Aim for roughly four metres per climber, increasing the lead as
   // they step out of the changeover, then regroup on the upper apron.
-  const extra=one.followed===false&&s.kind==='boot'&&s.from>0&&s.time>120?
+  const extra=longWalk(one,s)?
    Math.min(s.time*.12,Math.max(0,4/s.legs[0].v-23))*(2-one.k)*
    S(elapsed,0,23*(2-one.k))*(1-S(elapsed,.5*s.time,s.time)):0
   const now=elapsed+advance+extra
@@ -908,7 +912,10 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    if(i===0)o.cover*=clamp(now/2,0,1)
    if(i===list.length-1)o.cover*=clamp((s.time-now)/2,0,1)
   }else{
-   const next=list[i+1],all=startOf(one,next)-startOf(one,s)-s.time,part=Math.min(11,all*.36)
+   const next=list[i+1],all=startOf(one,next)-startOf(one,s)-s.time
+   // On the way out the boots are still on and the skis are within reach.
+   // Preserve the full arrival sequence and shorten only the pickup.
+   const part=next.terrace&&wait>=all*.5?7:Math.min(11,all*.36)
    at(s,s.L,o);aside(one,i+1,step);o.x+=step.u;o.z+=step.w;o.d=s.L;o.left=all-wait;o.until=all-wait
    const from=heading(s,s.L),to=heading(next,0)
    // Even if there is a long queue for the rope, turning round only
@@ -926,7 +933,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
     if(wait<all*.5){
      delta=wrap(facing-from);turning=S(wait,part,part+4.5)
     }else{
-     base=facing;delta=wrap(to-base);turning=1-S(all-part-wait,.5,5)
+     base=facing;delta=wrap(to-base);turning=1-S(all-part-wait,.5,next.terrace?2:5)
     }
     if(wait<all-part){o.view=next.view;o.side=next.side}
     o.rest=wait>=part&&wait<all-part

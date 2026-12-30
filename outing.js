@@ -226,7 +226,7 @@ export function outing(trip,{view,height,snow=height,solid=()=>-1e9}){
    const hold=o.pause?.bench?S(min(o.pause.wait,o.pause.remaining),2,17):0
    // First show the gables and sign. Drift in towards the conversation,
    // then pull back as the guide heads out onto the glacier again.
-   const close=hold*S(o.pause?.wait??0,23,42)*(1-S(o.pause?.wait??0,66,87))
+   const close=hold*S(o.pause?.wait??0,23,42)*(1-S(o.pause?.wait??0,46,58))
    const aim=terracePoint(-.85*(1-close)/wide,requin.bench+.25)
    const [x,z]=terracePoint(lerp(4.5,1.35*sin(t/16),close),lerp(max(17+1.15*(wide-1),range+6),requin.bench+4.25*wide,close))
    const frame=[x,requin.deck+lerp(3.9,2.55+.48*(wide-1),close),z,
