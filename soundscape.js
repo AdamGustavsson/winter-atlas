@@ -4,7 +4,7 @@ import {avalancheMix,avalancheEffects} from './avalancheAudio.js'
 import {rescueFoley} from './rescueFoley.js'
 import {doorCloses,rescueCue,rescueMix} from './rescueAudio.js'
 import {trafficMix,trafficPlayer} from './trafficAudio.js'
-import {skiFoley} from './skiAudio.js'
+import {skiFoley,timberPCM} from './skiAudio.js'
 import {landscape} from './acoustics.js'
 import {buttonSample} from './buttons.js'
 import {wheelTrain} from './sheaves.js'
@@ -127,7 +127,7 @@ function mixer(ctx,warn,diagnostics){
  const rescueEffects=avalancheEffects(ctx,bus,asset)
  const wheels=passPlayer(ctx,voice,aim),tows=passPlayer(ctx,voice,aim,buttonSample)
  const traffic=trafficPlayer(ctx,bus,voice,asset,joinLoop)
- let sheet,clips,contacts,lastContact,bootIndex=0,poleIndex=0
+ let sheet,clips,contacts,timber,lastContact,bootIndex=0,poleIndex=0
  let mix={},on=false,lastTower=null,braking=false,volume=.72,stopTimer
  bus.gain.value=0
  bus.connect(ctx.destination)
@@ -238,6 +238,13 @@ function mixer(ctx,warn,diagnostics){
   node.src.start(ctx.currentTime+delay,offset,duration)
  }
  function footwork(target){
+  const wood=target.kind==='boot'&&target.wood
+  if(wood&&!timber){
+   const hz=24000,pcm=timberPCM(hz)
+   const buffer=ctx.createBuffer(1,pcm.length,hz)
+   buffer.copyToChannel(pcm,0)
+   timber={buffer}
+  }
   if(target.kind&&!contacts&&!pending.has('contacts')){
    pending.add('contacts')
    asset('contacts').then(sound=>{
@@ -247,12 +254,13 @@ function mixer(ctx,warn,diagnostics){
   }
   const side=contactSide(lastContact,target)
   lastContact=target
-  if(!side||!contacts)return
+  const sound=wood?timber:contacts
+  if(!side||!sound)return
   const boot=target.kind==='boot',both=target.kind==='push'
   function hit(sign,index,delay){
-   const adjust=t=>({gain:t.kind===target.kind?t.gain*(both?.76:1):0,
+   const adjust=t=>({gain:t.kind===target.kind?t.gain*(both?.76:wood?.83:1):0,
     pan:Math.max(-1,Math.min(1,(t.pan??0)+sign*target.width)),cutoff:boot?9800:12500})
-   shot('contacts',target,contacts,.91+Math.random()*.16,{offset:index*.5,duration:.5,delay,adjust})
+   shot('contacts',target,sound,.91+Math.random()*.16,{offset:index*.5,duration:.5,delay,adjust})
   }
   hit(side,boot?bootIndex++%5:5+poleIndex++%2,0)
   if(both)hit(-side,5+poleIndex++%2,.024)

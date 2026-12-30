@@ -1,3 +1,5 @@
+import {terraceFloor} from './requin.js'
+import {footfall} from './motion.js'
 import {skiContact} from './skiAudio.js'
 import {trailGrooming} from './mottets.js'
 import {nearestArve} from './arve.js'
@@ -249,6 +251,8 @@ function skiers(eye,rx,rz,people,sectors){
    if(Math.abs(x-eye.x)>radius||Math.abs(z-eye.z)>radius)continue
    const d=dist(eye,x,y,z)
    if(d>=radius)continue
+   // The background walking loop is a snow scuff.
+   if(mesh===people?.boot&&terraceFloor(x,z,null)!==null)continue
    // The skier transforms use YXZ. Read the lean across the fall line
    // independently of heading and scale. Edges bite harder in a turn.
    const lean=out===edge?limit(Math.abs(Math.atan2(m[k-11],m[k-7]))*1.9):0
@@ -317,6 +321,13 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
     elapsed:rider.tour.elapsed,gain:reach*rider.tour.go*(kind==='boot'?.54:.38)})
    else Object.assign(contacts,{kind:'push',phase:rider.stroke,
     gain:.52*reach*(1-slide)*(1-smooth(.13,.45,Math.abs(rider.lean)))})
+   if(kind==='boot'){
+    // Sample the planted boot, which crosses the ramp lip before the hips.
+    const k=Math.floor(contacts.phase)%2?1:-1
+    const lead=.29*(rider.tour.stride??1)*footfall(rider.tour.phase,k).lead
+    const X=Math.sin(rider.yaw),Z=Math.cos(rider.yaw)
+    contacts.wood=terraceFloor(x+lead*X+k*.115*Z,z+lead*Z-k*.115*X,null)!==null
+   }
    contacts.pan=direction
    contacts.width=own?.27:.08
   }

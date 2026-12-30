@@ -34,6 +34,41 @@ export function texturePCM(hz,metal){
  return samples
 }
 
+// A rigid heel excites the board and joists, then the toe settles.
+// Keep the five half-second slots used by the snow contact sheet.
+export function timberPCM(hz){
+ const samples=new Float32Array(Math.round(hz*2.5))
+ let seed=127
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1)
+ for(let i=0;i<5;i++){
+  const pitch=1+.075*random(),settle=.078+.02*random()
+  for(const toe of [false,true]){
+   const start=Math.round((.5*i+(toe?settle:0))*hz)
+   const level=toe?.47+.11*random():1
+   const modes=[[93,.064,.26],[183,.051,.21],[319,.034,.18],[493,.018,.12],[974,.01,.095],[1840,.006,.065]]
+   for(const [freq,decay,gain] of modes){
+    const w=2*Math.PI*freq*pitch*(1+.024*random())/hz,r=Math.exp(-1/(hz*decay))
+    const b=2*r*Math.cos(w)
+    let prev=0,v=gain*level*Math.sin(w)
+    for(let j=start;j<start+Math.floor(hz*decay*6);j++){
+     samples[j]+=v
+     const next=b*v-r*r*prev;prev=v;v=next
+    }
+   }
+   // The hard shell ticks on impact. The tread drags briefly under load.
+   let crack=0,rub=0
+   for(let j=0;j<hz*.19;j++){
+    const t=j/hz
+    crack+=.68*(random()-crack);rub+=.118*(crack-rub)
+    const grit=.31*Math.exp(-t/.009)+.074*Math.exp(-(((t-.026)/.018)**2))
+    samples[start+j]+=level*((crack-rub)*grit+rub*.66*Math.exp(-t/.047))
+   }
+  }
+ }
+ for(let j=0;j<samples.length;j++)samples[j]=Math.tanh(samples[j])
+ return samples
+}
+
 export function skiFoley(ctx,voice,asset,joinLoop){
  const cache=[]
  let last,at,loop,hit,echo,coat,breathing,breath,waiting,effort=0,rest=0
