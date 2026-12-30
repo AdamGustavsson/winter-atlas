@@ -1114,7 +1114,11 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     group.add(f.mesh)
    }
    const f=faces[act.name]
-   f.mesh.visible=true;f.pose(all[key].matrix,act)
+   // Use the same moving rim as the jacket mesh for the tucked knit.
+   const [rim,right,front]=coatRing(1)
+   const up=v().crossVectors(front,right).normalize()
+   basis.makeBasis(right.normalize(),up,front.normalize()).setPosition(rim)
+   f.mesh.visible=true;f.pose(all[key].matrix,act,basis)
   }
   // The skier's-eye view is the helmet camera's, so only its shadow is seen.
   if(!secured)absent.push('rack','web-1','web1')

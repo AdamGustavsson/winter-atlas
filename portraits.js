@@ -138,12 +138,12 @@ function sculpt(name){
  sheet(96,64,4,(u,v)=>cloth.map(c=>c*(.65+.35*S(v,.12,.55))),(u,v)=>{
   const a=2*PI*u,x=sin(a),z=cos(a),front=S(z,-.4,.95)
   const top=(her?-78:-86)-28*front+6*x+3*sin(3*a+.3)
-  const y=mix(-224,top,v),tuck=1-S(v,.08,.74),hem=1-S(v,0,.34)
+  const y=mix(-196,top,v),tuck=1-S(y,-165,-112)
   const seam=3*bell((v-.96)/.03)-8*S(v,.975,1)
   const fold=5*bell((v-.78+.14*x)/.084)+6*bell((v-.52-.12*x)/.10)
    +3*bell((v-.32+.05*sin(3*a))/.07)
-  const radius=60+11*tuck-16*hem+fold*(.4+.6*front)+seam+1.6*sin(5*a+2*v)
-  return [x*radius,y,-21-30*tuck-30*hem+z*(radius+5+7*front)]
+  const radius=60-5*tuck+fold*(.4+.6*front)+seam+1.6*sin(5*a+2*v)
+  return [x*radius,y,-21-6*tuck+z*(radius+4+5*front)]
  })
  if(old){
   const stick=(a,b,r,c,kind)=>lock(c,r,t=>[17+(a+(b-a)*t)*.49,-64-(a+(b-a)*t)*.22,79+(a+(b-a)*t)*.84],2,kind,1)
@@ -312,11 +312,11 @@ function smoke(uniforms){
  return plume
 }
 export function portrait(name,u,extra,lamp){
- const uniforms={mode:u.mode,light:lamp,shadowView:extra.shadowView??{value:false},
+ const uniforms={collar:{value:new T.Matrix4()},mode:u.mode,light:lamp,shadowView:extra.shadowView??{value:false},
   role:{value:Object.keys(profiles).indexOf(name)},iris:{value:new T.Vector3(...rgb(profiles[name][4]))},
   clock:{value:0},inhale:{value:0},blink:{value:0},smile:{value:0},glance:{value:0},smoking:{value:false}}
  const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:`
-  attribute vec3 pigment;attribute float part;uniform float smile,role;
+  attribute vec3 pigment;attribute float part;uniform float smile,role;uniform mat4 collar;
   varying vec3 p,n,base;varying float id;
   void main(){
    p=position;n=normal;base=pigment;id=part;
@@ -332,6 +332,14 @@ export function portrait(name,u,extra,lamp){
     face.y+=smile*(cheek*2.7-2.*(1.-smoothstep(-117.,-72.,p.y)));
     face.z+=smile*2.*cheek;
    }
+   // The neck and knit bend between two joints. Seat the lower folds
+   // inside the rim and let just the upper edge move with the jaw.
+   if(p.y< -62.&&(part==1.||part==4.)){
+    float head=smoothstep(-139.,-80.,p.y);
+    vec3 tucked=(collar*vec4(p+vec3(0.,150.,25.),1.)).xyz;
+    face=mix(tucked,face,head);
+    n=mix(mat3(collar)*n,n,head);
+   }
    gl_Position=projectionMatrix*modelViewMatrix*vec4(face,1.);
   }`,fragmentShader:fragment})
  const mesh=new T.Mesh(geometry[name]??=sculpt(name),mat)
@@ -339,8 +347,10 @@ export function portrait(name,u,extra,lamp){
  const plume=name==='guide'?smoke(uniforms):null
  if(plume)mesh.add(plume)
  const scale=new T.Vector3(.001,.001,.001)
- return {mesh,pose(matrix,action){
+ return {mesh,pose(matrix,action,rim){
   mesh.matrix.copy(matrix).scale(scale)
+  // Convert the collar frame to millimetres in the head's local space.
+  uniforms.collar.value.copy(mesh.matrix).invert().multiply(rim).scale(scale)
   mesh.matrixWorldNeedsUpdate=true
   const {time,smile,glance,smoking}=action
   const beat=(time+uniforms.role.value*1.28)%4.13
