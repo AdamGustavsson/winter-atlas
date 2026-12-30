@@ -1,3 +1,4 @@
+import {classicSkiLine} from './glacier.js'
 import {cloudFilm,cloudRide,isGlide} from './inversion.js'
 import {skyShader,aerialPerspective} from './atmosphere.js'
 import heightSheets from './heightSheets.json' with {type:'json'}
@@ -1352,7 +1353,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  backTrips=[first,second].map(t=>({legs:legs(t)}))
  grandTrip={legs:[...lead(grand),{points:tail},...home,...exitLegs.map(l=>({...l,glacier:false}))]}
  crowd=tourers({tracks:marks,scene,camera,u,extra:lighting.extra,air,height,lane:resorts.lane,solid:resorts.solid,drift,still,routes:[
-  {ids:[0],glacier:true,pieces:[ridge,{points:classic.slice(25),kind:'ski'}],lunch:[classic[nearest(classic,[5175,455])]]},
+  {ids:[0],glacier:true,pieces:[ridge,{points:classicSkiLine(classic),kind:'ski'}],lunch:[classic[nearest(classic,[5175,455])]]},
   {ids:[0,6],lunch:[classic[nearest(classic,[3432,3407])]]},
   {ids:[1],glacier:true,pieces:[...lead(moyen),...home],lunch:[moyen[nearest(moyen,[3521,1300])]]},
   {ids:[2],glacier:true,pieces:grandTrip.legs,lunch:[grand[nearest(grand,[2796,951])]]},
@@ -1360,7 +1361,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
   {ids:[4],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Couloir des Cosmiques'].concat(west.Return.slice(1))}],lunch:[west['Couloir des Cosmiques'].at(-3)]},
   {ids:[5],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Glacier Rond'].slice(0,west.climb+1),kind:'foot'},{points:west['Glacier Rond'].slice(west.climb).concat(west.Return.slice(1))}],lunch:[west['Glacier Rond'].at(-3)]},
   {ids:[4,5],lunch:[west.Return[Math.round(west.Return.length*.6)]]},
-  {ids:[6],glacier:true,pieces:[ridge,{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...crossing,{points:periades.descent},{points:classic.slice(periades.rejoin)}],lunch:[periades.glacier[toe],periades.descent[Math.round(periades.descent.length*.3)]]},
+  {ids:[6],glacier:true,pieces:[ridge,{points:classicSkiLine(classic,periades.enter+1)},{points:periades.glacier},...crossing,{points:periades.descent},{points:classic.slice(periades.rejoin)}],lunch:[periades.glacier[toe],periades.descent[Math.round(periades.descent.length*.3)]]},
   {ids:[7],pieces:backTrips[0].legs,lunch:[[-972,-10169],[-1397,-10967]]},
   {ids:[8],pieces:backTrips[1].legs,lunch:[[1183,-9865,15],second.legs[2].points[Math.round(second.legs[2].points.length*.62)]]},
   {ids:[7,8],lunch:[[-727,-12141,16]]},

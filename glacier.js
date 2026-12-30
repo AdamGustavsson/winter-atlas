@@ -125,3 +125,19 @@ function refine(s,a,b,height,blocked){
   }
  }
 }
+
+// The rock band above the icefall is wider than the local detour search.
+// Take the whole party around its eastern shoulder before fitting individual
+// turns. Use the same bend on the shared approach to the Périades, leaving
+// map vertices and their junction indices intact.
+export function classicSkiLine(classic,end=classic.length){
+ return [
+  ...classic.slice(25,1064),
+  [4251.9,1321.2],[4266.7,1313.3],[4271.8,1311.7],[4280.9,1312.8],[4291.0,1320.2],[4296.1,1320.4],
+  [4299.9,1318.9],[4309.1,1308.0],[4318.3,1289.5],[4320.7,1285.4],[4328.8,1279.9],[4335.7,1271.5],
+  [4341.0,1254.4],[4343.5,1249.7],[4353.5,1245.3],[4371.0,1232.8],[4381.6,1230.3],[4399.5,1218.0],
+  [4403,1215],[4412,1194],[4413,1168],[4415,1151],[4421,1131],[4430,1110],
+  [4440,1092],[4447,1075],[4455,1057],[4477,1037],[4487,1023],[4494,1009],[4506,996],
+  ...classic.slice(1165,end)
+ ]
+}

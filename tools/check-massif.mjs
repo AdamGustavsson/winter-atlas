@@ -1,3 +1,4 @@
+import {classicSkiLine} from '../glacier.js'
 import {checkGlacierOrder} from './glacier-order.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
@@ -55,7 +56,7 @@ function height(x,z){
 const mulets=read('mulets-track'),classic=read('lines')['Vallée Blanche classique'],periades=read('periades')
 const back=p=>({points:p.points.slice().reverse(),kind:'foot'})
 const mountain=[...mulets.flatMap((p,i)=>i<mulets.length-1&&p.mode==='foot'?[{points:p.points,kind:'foot'},{...back(p),night:[-563,3021]}]:[{points:p.points,kind:p.mode==='link'?undefined:p.mode}]),back(mulets.at(-1)),{points:read('mulets-down')}]
-const pieces=[{points:classic.slice(0,26),kind:'foot',step:.5},{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...puiseux(periades.crossing),{points:periades.descent},{points:classic.slice(periades.rejoin)}]
+const pieces=[{points:classic.slice(0,26),kind:'foot',step:.5},{points:classicSkiLine(classic,periades.enter+1)},{points:periades.glacier},...puiseux(periades.crossing),{points:periades.descent},{points:classic.slice(periades.rejoin)}]
 const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
 globalThis.document={createElement:()=>any}
 const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null},reach:{value:1},time:{value:0}}
@@ -82,7 +83,30 @@ for(const [route,points] of [['Vallée Blanche classique',classic],['Moyen Enver
 }
 const nearest=([x,z])=>classic.reduce((k,p,i)=>Math.hypot(p[0]-x,p[1]-z)<Math.hypot(classic[k][0]-x,classic[k][1]-z)?i:k,0)
 const envers=[pieces[0],{points:[...classic.slice(25,nearest(moyen[0])+1),...moyen]},{points:classic.slice(nearest(moyen.at(-1)))}]
-const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
+const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[0],glacier:true,pieces:[pieces[0],{points:classicSkiLine(classic),kind:'ski'}]},{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
+// Check the animated lines after terrain fitting, including lateral turns.
+// Both itineraries pass the same rock face before the Périades junction.
+function checkTraverse(trip){
+ for(const member of [0,1,2]){
+  let crossed=false,low=Infinity
+  for(let t=0;t<trip.duration;t+=.1){
+   const {x,z}=trip.at(t,{},member)
+   if(x>4510&&z<1000)break
+   assert(Math.hypot(x-4240,z-1187)>100,'skier approached the cliff at '+t)
+   if(x<4235||z>1327)continue
+   if(Math.abs(z-1187)<2&&x>4380)crossed=true
+   const y=height(x,z)
+   low=Math.min(low,y)
+   assert(y-low<6,'skier climbing the rock band at '+t)
+  }
+  assert(crossed,'skier missed the snow shoulder')
+ }
+}
+{
+ const trip=crowd.depart(0,12345)
+ checkGlacierOrder(trip)
+ checkTraverse(trip)
+}
 // Follow the full descent, including the shared return. Check all three
 // lines and the rider handed to Free skiing from either camera.
 {
@@ -192,6 +216,7 @@ function checkClimber({shot,rider},time,{actor,woman}){
 for(const id of [3,6]){
  const trip=crowd.depart(id,12345,false)
  checkGlacierOrder(trip)
+ if(id===6)checkTraverse(trip)
  const hutStep=id===3&&trip.chapters.find(([,k])=>k==='boot')[0]
  for(const [t,k,activity] of trip.chapters){
   if(k==='rest'){
