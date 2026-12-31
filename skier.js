@@ -415,6 +415,17 @@ function stick(side){
  m.rod(STEEL,METAL,[0,-1.1,0],[0,-1.05,0],.002,.005)
  return m.done()
 }
+// The hood trim and drawcords share their pattern with the upper
+// storm flap. The lower part is sewn to a moving jacket instead.
+function stormFlap(bib){
+ const height=bib===14?.097:bib===27?.052:.114
+ return (a,t,r)=>{
+  const x=Math.sin(a),z=Math.cos(a),fold=.005*Math.cos(a*6+t*3)*x*x
+  const top=height-.019*z-.008*x*x
+  const gather=.008*(1-S(t,.18,.65))*z*z
+  return [x*(.134-.017*t+r+fold),lerp(-.078,top,t),.035+z*(.126-.014*t+r+fold+gather)]
+ }
+}
 // A roomy hood, cut to go over the helmet, hanging down the back.
 function hood(bib=0){
  if(bib!==14&&bib!==27&&bib!==36)bib=0
@@ -438,19 +449,10 @@ function hood(bib=0){
  m.loft(COAT,CLOTH,panels,undefined,(_,j)=>j>=4&&j<=9?NAVY:null)
  m.add(new T.TubeGeometry(new T.CatmullRomCurve3(rim.map(p=>v(...p))),38,.0034,6),NAVY,CLOTH)
  if(bib){
-  // The upright storm flap emerges from the jacket and turns back
-  // under the hood. A wind baffle sits behind the closed zipper.
-  const height=bib===14?.097:bib===27?.052:.114
-  const shape=(a,t,r)=>{
-   const x=Math.sin(a),z=Math.cos(a),fold=.005*Math.cos(a*6+t*3)*x*x
-   const top=height-.019*z-.008*x*x
-   return [x*(.134-.017*t+r+fold),lerp(-.078,top,t),.035+z*(.126-.014*t+r+fold)]
-  }
-  const flap=[[0,-.013],[0,.0],[.22,.006],[.47,-.002],[.59,.004],[.84,.001],[.974,.004],[1,0],[1,-.005],[.94,-.01],[.47,-.012]]
-  const face=Array.from({length:31},(_,i)=>flap.map(([t,r])=>shape((i-15)*.126,t,r)))
-  m.loft(bib===27?NAVY:COAT,CLOTH,face,undefined,(_,j)=>j>7?BLACK:null)
-  const zip=[.02,.16,.3,.49,.59,.78,.955]
-  m.bent(BLACK,RUBBER,zip.map(t=>shape(0,t,.006)),.005,6)
+  const shape=stormFlap(bib)
+  // Bound top edge. The cord loops below remain accessible in gloves.
+  const tape=Array.from({length:31},(_,i)=>v(...shape((i-15)*.126,.985,.003)))
+  m.add(new T.TubeGeometry(new T.CatmullRomCurve3(tape),32,.002,5),BLACK,CLOTH)
   const at=t=>shape(-.07,t,.014)
   m.rod(STEEL,METAL,shape(0,.945,.009),at(.91),.006,.004,6)
   m.bent(ORANGE,CLOTH,[at(.92),at(.71),shape(-.14,.69,.014),at(.87)],.0026,5)
@@ -779,7 +781,159 @@ function sleeve(part,rows,sides,side=1){
   }
   g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true
  }
- return {g,shape,yoke}
+ return {g,shape,yoke,rows,sides}
+}
+// A pack suspension cut on the athlete’s jacket. Each vertex is pinned
+// to one actual coat triangle. Store its three weights at fitting time
+// so the tapes inherit folds, compression and twist without another solve.
+// Append to the existing shell draw, including in the silhouette pass.
+function suspension(coat,bib){
+ const {g,rows,sides}=coat,base=g.attributes.position.count
+ const index=Array.from(g.index.array),color=Array.from(g.attributes.tint.array),surf=Array.from(g.attributes.surf.array)
+ const face=0x323d49,edge=0x192331,web=0x242c35
+ const sternum=bib===14?.693:bib===27?.603:.648
+ const span=bib===14?.017:bib===27?.018:.02
+ const bindings=[]
+ function pin(u,t,h,tone,x,y,kind=CLOTH,anchor=null,part=kind===CLOTH?5:0){
+  const i=(u-Math.floor(u))*sides,j=t*rows
+  const k=Math.floor(j)*(sides+1)+Math.floor(i)
+  let a=i%1,b=j%1,o=k,step=1
+  if(a+b>1){o=k+sides+2;step=-1;a=1-a;b=1-b}
+  bindings.push({o:o*3,i:(o+step)*3,j:(o+step*(sides+1))*3,a,b,c:1-a-b,h,anchor})
+  color.push(...rgb(tone))
+  surf.push(kind,x,y,part)
+ }
+ // Sweep a closed, bevelled section along each sewn panel. The hidden
+ // edges sink just inside the coat or the tape onto which they are sewn.
+ function strip(rows,section,vertex){
+  const start=base+bindings.length,w=section.length
+  for(let i=0;i<rows;i++){
+   for(let j=0;j<w;j++){
+    vertex(i,...section[j])
+    const a=start+i*w+j,b=start+i*w+(j+1)%w
+    if(i>0)index.push(a-w,b-w,a,b-w,b,a)
+   }
+  }
+  for(const end of [0,rows-1])for(let j=1;j<w-1;j++){
+   const k=start+w*end
+   if(end)index.push(k,k+j,k+j+1)
+   else index.push(k,k+j+1,k+j)
+  }
+ }
+ const pad=[[-.88,-.2,edge],[-1,.35,edge],[-.95,.72,web],[-.78,.9,face],[0,1,face],
+  [.78,.9,face],[.95,.72,web],[1,.35,edge],[.88,-.2,edge]]
+ // Wider foam over the shoulder, narrow adjustment tape near the hip.
+ // The last rings run back to a real attachment on the moving pack.
+ const lateral=t=>.087+.034*(1-S(t,.35,.64))+.05*S(t,.59,.893)
+ const path=[]
+ for(let j=12;j<=28;j++){
+  const t=j/34
+  path.push([lateral(t),t,.67+.33*S(t,.406,.535),0])
+ }
+ path.push([.141,.854,1,0],[.166,.878,1,0],[.201,.898,1,0],[.24,.91,1,0],
+  [.284,.907,1,0],[.328,.889,.98,.12],[.364,.871,.89,.41],[.397,.853,.81,.76],[.41,.84,.72,1])
+ for(const k of signs){
+  strip(path.length,pad,(i,w,r,c)=>{
+   const [x,t,width,tie]=path[i]
+   // At the shoulder the strap turns from travelling up the body
+   // to rolling over its top. Rotate its cross section with the bend.
+   const angle=Math.atan2(1.7*(path[Math.min(i+1,path.length-1)][0]-path[Math.max(0,i-1)][0]),
+    path[Math.min(i+1,path.length-1)][1]-path[Math.max(0,i-1)][1])
+   // The coat rings taper sharply near the neck. Compensate for
+   // their steeper slope there to keep the foam width consistent.
+   const trim=bib===14?.12:bib===27?.24:.31
+   const reach=w*span*width*(1-trim*S(i,16,19)*(1-S(i,21,24))),depth=.012*r*width
+   const anchor=tie?{x:k*(.089+.019*w),y:.181+depth,z:-.038+depth,mix:tie}:null
+   pin(.25-k*(x+reach*Math.cos(angle)),t-1.6*reach*Math.sin(angle),depth,c,w,i*.021,CLOTH,anchor)
+  })
+ }
+ const tape=[[-.85,-.22,edge],[-1,.51,edge],[-.8,1,web],[.8,1,web],[1,.51,edge],[.85,-.22,edge]]
+ // The hip belt wraps under both straps and around to the back pad.
+ strip(33,tape,(i,w,r,c)=>pin(.25+(i-16)*.025,.36+.029*w,.0075*r,c,w,.026*i))
+ // The narrow chest bridge rises onto a keeper on each shoulder pad.
+ const bridge=lateral(sternum)
+ strip(15,tape,(i,w,r,c)=>{
+  const x=(i-7)/7
+  pin(.25+x*bridge,sternum+.013*w,.006*r+.009*S(Math.abs(x),.62,.99),c,w,.016*i)
+ })
+ // Side-release buckles, two contrasting rails, thumb tab and retainers.
+ function block(x,y,halfWidth,halfHeight,bottom,height,c,kind=SHELL){
+  const q=[[-.86,0],[-1,.23],[-1,.71],[-.82,1],[.82,1],[1,.71],[1,.23],[.86,0]]
+  strip(4,q,(i,w,r)=>{
+   const along=[-1,-.84,.84,1][i],roll=i===1||i===2?1:.82
+   pin(.25+x+along*halfWidth,y+w*halfHeight*roll,bottom+r*height*roll,c,w,along,kind)
+  })
+ }
+ for(const k of signs){
+  block(k*bridge,sternum,span*.88,.023,.007,.012,BLACK,RUBBER)
+  for(const s of signs)block(k*bridge+span*.43*s,sternum,.0019,.016,.017,.005,0x647182)
+ }
+ for(const [x,y,a,b,h] of [[.023,sternum,.021,.022,.005],[0,.36,.027,.037,.006]]){
+  block(x,y,a,b,h,.011,BLACK,RUBBER)
+  for(const k of signs){
+   block(x+k*a*.82,y,.0024,b*.8,h+.009,.005,0x697786)
+   block(x-a*.09,y+b*.75*k,a*.51,b*.125,h+.01,.004,0x434d58)
+  }
+  block(x-a*.16,y,a*.42,b*.37,h+.01,.005,y===sternum?ORANGE:0x414d5c)
+ }
+ // The collar has a curved seam where the two shoulder panels meet.
+ // From there the windproof cover and zip blend onto the stiff upper
+ // rim. Sharing the seam coordinates prevents the zip from separating
+ // when the skier folds over one leg.
+ const shape=stormFlap(bib)
+ function front(a,t,r,color,kind){
+  const [x,y,z]=shape(a,t,r)
+  const u=.25-a*.088,top=.762+.126*S(Math.abs(u-.25),0,.116)
+  const anchor={x,y,z,hood:true,mix:S(t,0,.68)}
+  pin(u,top+.1*t,Math.max(-.008,r+.0025),color,x,y,kind,anchor,0)
+ }
+ const flap=[[0,-.013],[0,0],[.22,.006],[.47,-.002],[.59,.004],[.84,.001],[.974,.004],[1,0],[1,-.005],[.94,-.01],[.47,-.012]]
+ strip(21,flap,(i,t,r)=>front((i-10)*.189,t,r,r<=-.01?BLACK:bib===27?NAVY:COAT,CLOTH))
+ const tooth=[[-.034,.001],[-.034,.009],[-.018,.012],[.018,.012],[.034,.009],[.034,.001]]
+ const zip=[0,.1,.22,.33,.47,.59,.78,.955]
+ strip(zip.length,tooth,(i,a,r)=>front(a,zip[i],r,BLACK,RUBBER))
+ const surface=new T.BufferGeometry(),n=base+bindings.length
+ const pos=new Float32Array(n*3),nor=new Float32Array(n*3)
+ surface.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage))
+ surface.setAttribute('normal',new T.BufferAttribute(nor,3).setUsage(T.DynamicDrawUsage))
+ surface.setAttribute('surf',new T.Float32BufferAttribute(surf,4))
+ surface.setAttribute('tint',new T.Float32BufferAttribute(color,3))
+ surface.setIndex(index)
+ const target=v()
+ function fit(pack,hood){
+  pos.set(g.attributes.position.array)
+  nor.set(g.attributes.normal.array)
+  for(let h=0;h<bindings.length;h++){
+   const {i,j,o,a,b,c,h:height,anchor}=bindings[h]
+   if(anchor)target.set(anchor.x,anchor.y,anchor.z).applyMatrix4(anchor.hood?hood:pack)
+   for(let d=0;d<3;d++){
+    const k=3*(base+h)+d
+    // Jacket rings wind inward. Lift against their normals.
+    const n=nor[i+d]*a+nor[j+d]*b+nor[o+d]*c
+    const p=pos[i+d]*a+pos[j+d]*b+pos[o+d]*c-height*n
+    pos[k]=anchor?lerp(p,target.getComponent(d),anchor.mix):p
+   }
+  }
+  // The sewn-in bevels have their own surface directions.
+  const triangles=surface.index.array
+  nor.fill(0,base*3)
+  for(let i=g.index.count;i<triangles.length;i+=3){
+   const a=triangles[i]*3,b=triangles[i+1]*3,c=triangles[i+2]*3
+   const x=pos[b]-pos[a],y=pos[b+1]-pos[a+1],z=pos[b+2]-pos[a+2]
+   const u=pos[c]-pos[a],v=pos[c+1]-pos[a+1],w=pos[c+2]-pos[a+2]
+   const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+   for(let j=i;j<i+3;j++){
+    const k=triangles[j]*3
+    nor[k]+=nx;nor[k+1]+=ny;nor[k+2]+=nz
+   }
+  }
+  for(let i=base*3;i<nor.length;i+=3){
+   const x=nor[i],y=nor[i+1],z=nor[i+2],s=1/(Math.sqrt(x*x+y*y+z*z)||1)
+   nor[i]=x*s;nor[i+1]=y*s;nor[i+2]=z*s
+  }
+  surface.attributes.position.needsUpdate=surface.attributes.normal.needsUpdate=true
+ }
+ return {surface,fit}
 }
 function shapeLimb(surface,a,b,c,out,radius,flat=1,palm,jacket){
  // The bend is rounded, so cloth never creases to a point.
@@ -866,23 +1020,29 @@ function finish(extra,air,u,lamp,top,wear,close=false){
       float px1=abs(front-.115),py1=abs(q.y-.24);float pocket=max(px1/.062,py1/.085);
       bump+=.006*(1.-over(1.,pocket));c=mix(c,coat*.72,line1(pocket-1.,.035));c=mix(c,pale,line1(q.y-.318,.004)*step(px1,.05));
       c=mix(c,coat*.82,line1(q.y-.045,.003));bump-=.003*line1(q.y-.045,.006);
-      // Pack straps and hip belt.
-      float width=raceBib==14.?.014:raceBib==36.?.021:.017;
-      float sternum=raceBib==14.?.71:raceBib==27.?.59:.66;
-      float strapEdge=front-.098+.035*smoothstep(.55,.9,q.y);
-      // Sweep around the base of the storm collar to the load lifters.
-      if(raceBib>0.)strapEdge-=.118*smoothstep(.675,.934,q.y);
-      float strap=line1(strapEdge,width)*step(.36,q.y)*step(.0,.25-front);
-      if(raceBib>0.)strap*=1.-smoothstep(.902,.949,q.y);
-      strap=max(strap,line1(q.y-sternum,.007)*step(front,.09));strap=max(strap,line1(q.y-.36,.02)*step(front,.24));
-      c=mix(c,web,strap);bump+=.008*strap;
       if(raceBib>0.){
-       // Woven shoulder edging, sternum buckle and the release tab.
-       c=mix(c,vec3(.39,.45,.5),line1(abs(strapEdge)-width*.72,.0016)*step(.369,q.y)*strap*.72);
-       float buckle=max(abs(q.x-.278)/.018,abs(q.y-sternum)/.021);
-       c=mix(c,ink,1.-over(1.,buckle));bump+=.009*(1.-over(1.,buckle));
-       c=mix(c,accent,line1(q.x-.278,.011)*line1(q.y-sternum,.008));
-      }else c=mix(c,accent,line1(front-.098,.007)*line1(q.y-.6,.018)*step(q.x,.25));
+       // A little lost skylight along the contact edges of real webbing.
+       float path=.087+.034*(1.-smoothstep(.35,.64,q.y))+.05*smoothstep(.59,.893,q.y);
+       float width=raceBib==14.?.017:raceBib==36.?.020:.018;
+       float strap=line1(front-path,width+.007)*smoothstep(.33,.38,q.y)*(1.-smoothstep(.803,.869,q.y));
+       float sternum=raceBib==14.?.693:raceBib==27.?.603:.648;
+       float band=line1(q.y-sternum,.018)*(1.-smoothstep(.082,.109,front));
+       c*=1.-.28*max(max(strap,band),line1(q.y-.36,.035));
+       // Match the storm flap with a curved triangular piece of the
+       // same shell cloth. Its bias seam sits below the moving collar.
+       float neck=q.y-.762-.126*smoothstep(.0,.116,front);
+       float inset=(1.-smoothstep(.095,.135,front))*over(0.,neck);
+       c=mix(c,raceBib==27.?navy:coat,inset);
+       c=mix(c,ink,line1(front,.0045)*inset);
+       float seam=line1(neck,.0024)*(1.-smoothstep(.074,.10,front));
+       c*=1.-.33*seam;
+       bump-=.0018*seam;
+      }else{
+       float strap=line1(front-.098+.035*smoothstep(.55,.9,q.y),.017)*step(.36,q.y)*step(.0,.25-front);
+       strap=max(strap,line1(q.y-.66,.007)*step(front,.09));strap=max(strap,line1(q.y-.36,.02)*step(front,.24));
+       c=mix(c,web,strap);bump+=.008*strap;
+       c=mix(c,accent,line1(front-.098,.007)*line1(q.y-.6,.018)*step(q.x,.25));
+      }
      }else if(part>1.5&&part<2.5){
       // Extend the dark yoke farther down the outside of the arm.
       float yoke=q.y-.196-.091*sin(q.x*6.2832)-.034*cos(q.x*12.5664);
@@ -914,6 +1074,14 @@ function finish(extra,air,u,lamp,top,wear,close=false){
       c=mix(c,mix(ink,pale,.61),stitch*dash*.65);
       c=mix(c,accent,line1(q.y-.91,.014)*line1(abs(q.x-.5)-.24,.006));
       bump+=.002*cuff;
+     }else if(part>4.5){
+      // Narrow reflective edge stitching and a tight transverse weave.
+      float stitch=line1(abs(q.x)-.73,.038);
+      float detail=1.-smoothstep(.0012,.005,fwidth(q.y));
+      float rib=cos(2100.*q.y)*detail;
+      c*=1.+.082*rib;
+      c=mix(c,vec3(.62,.68,.72),stitch*(.5+.25*detail*cos(q.y*982.)));
+      bump+=.0002*rib+.0008*stitch;
      }else if(part>3.5){
       // Three strands, crossing over each other, and a band near the end.
       float s=abs(fract(q.x*2.)-.5)*2.,plait=abs(fract(q.y*9.+s*.55)-.5)*2.;
@@ -979,7 +1147,14 @@ function finish(extra,air,u,lamp,top,wear,close=false){
       float forest=-.17+.075*(soft1(r.xz*6.)-.5);
       float tree=.078*(1.-2.*abs(fract(286.*angle)-.5))*smoothstep(.1,.8,soft1(r.xz*38.));
       float woods=smoothstep(-aa,aa,forest+tree-r.y);
-      vec3 track=mix(shade,base,smoothstep(-.012,.29,forest-r.y));
+      // Rolling banks in reflected space turn from a bright crest to
+      // shaded foreground. Vary brightness across the mirror as it tips.
+      float snowline=forest-r.y;
+      float bank=soft1(vec2(14.*angle,3.8*r.y)+1.2*r.xz);
+      float shoulder=smoothstep(.20,.42,snowline+.16*(bank-.5));
+      vec3 snowfield=mix(base,vec3(.95,.94,1.),.26+.24*bank);
+      vec3 ground=mix(base,shade,.13+.47*smoothstep(.38,.84,snowline));
+      vec3 track=mix(shade,mix(snowfield,ground,shoulder),smoothstep(-.012,.195,snowline));
       c=mix(mix(rock,track,woods),sky,smoothstep(-aa,aa,alt));
      }else{
       float ridge=.11+.38*(soft1(r.xz*4.2)-.5)+.085*(soft1(r.xz*17.)-.5);
@@ -1283,17 +1458,22 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
  const deep=t=>chestCut(t)+(pattern?pattern.chest*S(t,.26,.54)*(1-S(t,.74,.94)):0)
  const upper=t=>armCut(t)+(pattern?pattern.arm*S(t,0,.14)*(1-S(t,.39,.87)):0)
  const thigh=t=>legCut(t)+(pattern?pattern.leg*S(t,.16,.34)*(1-S(t,.75,.93)):0)
- const standard=Object.fromEntries(['head','headW','hood','pack'].map(name=>[name,all[name].geometry]))
+ const tapes={}
+ let straps
+ const standard=Object.fromEntries(['head','headW','hood','pack','coat'].map(name=>[name,all[name].geometry]))
  function dress(bib){
   if(bib===raceBib.value)return
   raceBib.value=bib
   pattern=patterns[bib]
+  straps=null
   for(const name in standard)all[name].geometry=standard[name]
   if(pattern){
    const woman=bib===14
    all[woman?'headW':'head'].geometry=once('head'+bib,()=>head(woman,false,bib))
    all.hood.geometry=once('hood'+bib,()=>hood(bib))
    all.pack.geometry=once('pack'+bib,()=>pack(false,true,bib))
+   straps=tapes[bib]??=suspension(cloth.coat,bib)
+   all.coat.geometry=straps.surface
   }
   for(const [caster,mesh] of shadows)caster.geometry=mesh.geometry
  }
@@ -1477,6 +1657,15 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const pitch=lerp(grade,back,pop*style.free)
    pushNormal=sum([U],[F,pitch]).normalize()
    pushTangent=sum([F],[U,-pitch]).normalize()
+  }
+  // Transfer the torso towards the planned tangent as the legs unload.
+  // Keep the camber and both independently solved ski contacts intact.
+  if(style?.lift){
+   const pitch=lerp(grade,jump.grade,style.lift)
+   pushNormal=sum([U],[F,pitch]).normalize()
+   pushTangent=sum([F],[U,-pitch]).normalize()
+   ski.incline=lerp(ski.incline,hipLean,.8*style.lift)
+   ski.counter*=1-.8*style.lift
   }
   const {incline,counter,legLength,setback,pressure,bank}=ski
   const windup=press*(jump?.sign||0)
@@ -1877,6 +2066,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   if(crash)crash.clear(headAt,.18)
   for(const name of [r.woman?'headW':'head','gopro','headlamp'])put(name,headAt,headAxis,H)
   if(crash)settlePack(all.pack.matrix,falling,crash,guide,all[r.woman?'headW':'head'].matrix)
+  if(straps)straps.fit(all.pack.matrix,all.hood.matrix)
   if(r.woman){
    // At rest the braid hangs over the pack. At speed it streams out and flutters.
    // Stay attached to the helmet even when spotting a spin. The plait

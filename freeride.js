@@ -5,7 +5,7 @@ import {popFlight,skiPop} from './skiPop.js'
 import {landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
 import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
-import {airPose,airSpeed,cliffValue,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
+import {airPose,airSpeed,cliffValue,coastDrop,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
 import {trailGrooming} from './mottets.js'
 // World yaw increases to the skier's left. Sample a ski length either
 // side of the bindings so small bumps don't dominate acceleration.
@@ -59,6 +59,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  const gear=equipment(start.gear),jumpControl=skiPop()
  let grabUntil=0,spinIntent=0,spinUntil=0,blockedUntil=0,crash=null,slide=null
  let support=1,pressure=1,slip=0,drift=0,impact=0,pivot=null
+ let unloaded=0
  const grade=(a,r)=>{
   const slope=(height(x-r*sin(a),z-r*cos(a))-height(x+r*sin(a),z+r*cos(a)))/(2*r)
   return Number.isFinite(slope)?slope:0
@@ -101,13 +102,15 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
  if(!speed&&hypot(gx,gz)>.04&&gx*sin(yaw)+gz*cos(yaw)<=0)yaw=atan2(gx,gz)
  function lift(j,overrun,push){
   crash=slide=null
+  unloaded=0
   jump=j
+  if(j.passive)j.depart={lean,bank,slip,brace,head,edge}
   if(push&&!start.glacier&&!jump.layout)jump.kick=true
   jumpControl.reset()
   airborne=true;target=null
   takeoff=elapsed-overrun/jump.speed
   search=takeoff+jump.duration+3
-  choice=Math.random();sequence=Math.floor(4*choice)
+  if(!j.passive){choice=Math.random();sequence=Math.floor(4*choice)}
   x=jump.x+overrun*sin(yaw);z=jump.z+overrun*cos(yaw)
   lean=brace=edge=check=head=bank=hold=drift=slip=pressure=impact=0;stroke=1
  }
@@ -161,7 +164,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    }
    if(airborne){
     const time=elapsed-takeoff
-    if(push&&!start.glacier&&!jump.layout&&time<=.12)jump.kick=true
+    if(push&&!start.glacier&&!jump.layout&&!jump.passive&&time<=.12)jump.kick=true
     // Keep an early tap buffered. If Push stays down after reaching
     // for the ski, its release commands the hand to let go.
     if(jump.kick&&time>.12){
@@ -264,6 +267,17 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     if(j){blockedUntil=0;lift(j,j.speed*dt,push);continue}
     blockedUntil=elapsed+1.2
    }
+   // Short patches of negative normal force are taken up by the legs.
+   // Only let go through a sustained loss of support on a clean line.
+   if(start.mountain&&!start.glacier&&!crash&&!jump&&!target&&!jumpControl.busy&&
+      speed>=7&&patch.reaction<0&&Math.abs(slip)<.25&&brace<.18){
+    unloaded+=dt
+    if(unloaded>=.15-1e-8){
+     const j=coastDrop(x,z,yaw,speed,snow,solid)
+     if(j){lift(j,j.speed*dt,false);continue}
+     unloaded-=.05
+    }
+   }else unloaded=0
    if(jumpControl.busy||brake||speed<7||turn*edge<0){
     target=null;search=max(search,elapsed+.28)
    }else if(turn&&target&&target.remaining==null){
@@ -354,9 +368,14 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
    x=nx;z=nz
    dip+=(min(.88,max(-.42,.12+Math.atan(grade(yaw,7))))-dip)*(1-exp(-5*dt))
   }
-  const skid=brace*min(1,speed/4),tuck=min(1,max(0,(speed-11)/10))*(1-skid)
   const approach=target&&airPose(target,-(target.remaining??hypot(target.x-x,target.z-z))/speed)
   const air=approach??airPose(jump,elapsed-takeoff)
+  // A roll-over unloads the edges immediately. Carry the skier's
+  // last stance into the flight as the limbs draw in underneath.
+  const depart=air?.passive&&air.airborne?jump.depart:null
+  const release=(v,key)=>depart?depart[key]*(1-air.ready):v
+  const cant=release(bank,'bank')
+  const skid=release(brace,'brace')*min(1,speed/4),tuck=min(1,max(0,(speed-11)/10))*(1-skid)
   if(air&&!approach&&jump?.bite){
    air.settling=jump.settling
    air.saved=!!jump.saved
@@ -374,15 +393,15 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
   // on contact but the skier's head takes a moment to follow the skis.
   const blend=crash?max(0,1-crash.time/.32):0
   const view=slide?.view??yaw+(crash?.deflection||0)*blend*blend*(3-2*blend)
-  const facing=slip*settle,gaze=view+head*settle,offset=-.24*sin(bank)*settle*balance+(fall?.lateral||0)
+  const facing=release(slip,'slip')*settle,gaze=view+release(head,'head')*settle,offset=-.24*sin(cant)*settle*balance+(fall?.lateral||0)
   const ex=x+offset*cos(yaw)-(fall?.back||0)*sin(yaw),ez=z-offset*sin(yaw)-(fall?.back||0)*cos(yaw)
   const bed=air?.y??(fall?snow(ex,ez):snow(x,z))
-  const stance=.24*tuck*(1-max(air?.ready||0,min(1,load+pop)))+.16*skid+(air?.compression||0)+.26*bank*bank*settle+.215*load-.061*pop+.044*(air?.extend||0)
+  const stance=.24*tuck*(1-max(air?.ready||0,min(1,load+pop)))+.16*skid+(air?.compression||0)+.26*cant*cant*settle+.215*load-.061*pop+.044*(air?.extend||0)
   const y=bed+max(.48,1.64-stance*balance-(fall?.drop||0))
   return {elapsed,stopped:speed===0&&!!brake&&!crash,state:[ex+25*sin(gaze)*cos(dip),y-25*sin(dip),ez+25*cos(gaze)*cos(dip),25,-gaze,dip],
-   rider:{x,z,yaw:yaw+facing,course:speed>0?(slide?.course??yaw):yaw,view,air,stroke,pivot,edge,slip:crash?.caught?yaw-view:facing,pressure,load,pop,gaze,dip,speed:pace,
+   rider:{x,z,yaw:yaw+facing,course:speed>0?(slide?.course??yaw):yaw,view,air,stroke,pivot,edge:release(edge,'edge'),slip:crash?.caught?yaw-view:facing,pressure,load,pop,gaze,dip,speed:pace,
     layoutReady:!!start.mountain&&jumpControl.longHold&&!push&&Math.abs(turn)<=.5&&spinUntil<elapsed&&grabUntil<elapsed,
-    wall:wall||null,crash:crash&&{...crash},jumpBlocked:blockedUntil>elapsed,lean:lean*settle*balance,tuck:tuck*balance,skid,
-    own:true,roll:bank*.29*settle*balance+(fall?.roll||0),tour:null,deck:null}}
+    wall:wall||null,crash:crash&&{...crash},jumpBlocked:blockedUntil>elapsed,lean:release(lean,'lean')*settle*balance,tuck:tuck*balance,skid,
+    own:true,roll:cant*.29*settle*balance+(fall?.roll||0),tour:null,deck:null}}
  }
 }

@@ -21,8 +21,9 @@ export function contactPatch(height,x,z,yaw,speed,previous,dt){
  const slope=(aft-fore)/3.6,cross=(sample(x-dz,z+dx)-sample(x+dz,z-dx))/3.6
  const scale=sqrt(1+slope*slope),normal=hypot(scale,cross)
  const curve=(aft+fore-2*floor)/(1.8**2*scale**2*normal)
- const load=clamp(1/normal+curve*speed*speed/g,.16,2.1)
- return {floor,scale,down:g*slope/scale,across:g*cross/(scale*normal),
+ const reaction=1/normal+curve*speed*speed/g
+ const load=clamp(reaction,.16,2.1)
+ return {floor,scale,reaction,down:g*slope/scale,across:g*cross/(scale*normal),
   support:previous+(load-previous)*(1-exp(-dt*13))}
 }
 

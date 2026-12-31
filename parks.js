@@ -80,7 +80,7 @@ export function shapeParks(data,lines,height){
 
 export function trickChapters(jumps){
  return jumps.map(j=>{
-  const label=j.layout?'Layout backflip':j.butter?'Nose butter 360':j.trick[0].toUpperCase()+j.trick.slice(1)
+  const label=j.pop?'Rock gap':j.layout?'Layout backflip':j.butter?'Nose butter 360':j.trick[0].toUpperCase()+j.trick.slice(1)
   return [j.time-1.35,label+(j.withGrab?' + grab':'')]
  })
 }

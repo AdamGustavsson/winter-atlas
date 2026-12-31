@@ -25,7 +25,6 @@ function simpleTrick(speed,duration,peak,sequence){
 // Find the first intersection of a ballistic arc with the snow. Look for
 // convexity, not absolute steepness: a planar black run isn't a kicker.
 export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,mountain=false){
- const limit=mountain?30:10
  if(speed<(impulse?4:7)||speed>30)return null
  const X=sin(yaw),Z=cos(yaw)
  const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
@@ -40,6 +39,31 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,m
  // Sample the shoulders of the lip as well as the centre line.
  if(abs(bed(0,.5)-bed(0,-.5))>.62||solid(x,z,1)>y+.45)return null
  const jump={x,z,y,yaw,speed,vy,grade,relief}
+ const arc=flightPath(jump,bed,solid,mountain,impulse,edge)
+ return arc&&styleAir(arc,sequence,snow,solid)
+}
+
+// A roll that falls away faster than gravity can drop the skier.
+// Check a second, wider span so an individual terrain cell can't
+// trigger flight. Resolve the incoming pace along the last ski length
+// of snow. No leg extension, assigned trick or extra kinetic energy.
+export function coastDrop(x,z,yaw,pace,snow,solid){
+ const X=sin(yaw),Z=cos(yaw)
+ const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
+ const y=bed(0),behind=bed(-3.6),ahead=bed(3.6)
+ const slope=(behind-ahead)/7.2
+ if((2*y-ahead-behind)*pace**2<=gravity*3.6**2*(1+slope**2))return null
+ const grade=(bed(-1.8)-y)/1.8
+ const speed=pace/Math.hypot(1,grade)
+ if(!(speed>=7&&grade>-.38&&grade<1&&abs(bed(0,.5)-bed(0,-.5))<.62&&solid(x,z,1)<=y+.45))return null
+ const j={x,z,y,yaw,speed,vy:-speed*grade,grade,passive:true,trick:'straight',sign:1}
+ return flightPath(j,bed,solid,true,0,null)
+}
+
+// All takeoffs share one first-contact solve, obstacle envelope and runout.
+function flightPath(jump,bed,solid,mountain,impulse,edge){
+ const {x,z,y,yaw,speed,vy,passive}=jump,X=sin(yaw),Z=cos(yaw)
+ const limit=mountain?30:10
  let peak=0
  // Bound both the terrain drop and the space under the skis, even over
  // a hollow that rises again before landing. Reject obstructed arcs.
@@ -47,7 +71,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,m
   const d=i*.25,t=d/speed,floor=bed(d),gap=altitude(jump,t)-floor
   if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>(mountain?3.2:2.25)||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
   if(gap<=0){
-   if(t<(impulse?.26:edge?.39:.55)||peak<(impulse?.08:edge?.32:.46))return null
+   if(t<(impulse?.26:edge?.39:.55)||peak<(passive?3:impulse?.08:edge?.32:.46))return null
    let a=t-.25/speed,b=t
    for(let j=0;j<12;j++){
     const m=(a+b)/2
@@ -66,9 +90,10 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,m
        solid(x+r*X,z+r*Z,1)>h+.45)return null
     last=h
    }
-   return styleAir({...jump,edge,drop,landing,impact,duration,peak},sequence,snow,solid)
+   return {...jump,edge,drop,landing,impact,duration,peak}
   }
   if(y-floor>limit)return null
+  if(passive&&t>.16&&gap>.15&&max(bed(d,.2),bed(d,-.2))>floor+gap)return null
   peak=max(peak,gap)
  }
  return null
@@ -158,9 +183,9 @@ export function airSpeed(j,t){
 export function airPose(j,t){
  if(!j||t<-.52||t>j.duration+.96)return null
  const u=max(0,min(1,t/j.duration)),after=t-j.duration
- const ready=smooth(t,-.52,-.2)*(1-smooth(after,.37,.96))
+ const ready=(j.passive?smooth(t,0,.18):smooth(t,-.52,-.2))*(1-smooth(after,.37,.96))
  const load=smooth(t,-.5,-.18)*(1-smooth(t,-.18,0))
- const extend=smooth(t,-.18,0)*(1-smooth(u,0,.26))
+ const extend=j.passive?0:smooth(t,-.18,0)*(1-smooth(u,0,.26))
  const reach=smooth(u,.66,.97)*(1-smooth(after,0,.18))
  const tuck=(j.layout?.09:1)*smooth(u,.06,.36)*(1-smooth(u,.6,.94))
  const airborne=t>=0&&after<0
@@ -195,6 +220,10 @@ export function airPose(j,t){
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&(j.trick==='720'||j.trick==='360')?angle*j.sign-pivot+(j.trim||0):0,
   flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}
+ if(j.passive){
+  pose.passive=true
+  pose.float*=smooth(t,0,.14)
+ }
  if(j.rail&&airborne){
   // Quarter turn on, weight both bindings, then unwind on the exit.
   // The head stays down the rail as the legs rotate beneath the torso.

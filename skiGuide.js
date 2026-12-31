@@ -55,7 +55,11 @@ export function skiGuide(onOpen){
   const list=el('skiMoves')
   list.replaceChildren()
   const rows=nordic?nordicMoves:moves.slice()
-  if(mountain)rows.splice(6,0,[pair('Layout backflip','Salto arrière tendu'),pair('Hold J · 1 s','Maintenir J · 1 s'),pair('Hold Jump · 1 s','Maintenir Saut · 1 s'),pair('Hold A / × · 1 s','Maintenir A / × · 1 s'),
+  if(mountain)rows.splice(6,0,
+   [pair('Natural drops','Ruptures de pente'),...Array(3).fill(pair('Glide','Glisser')),
+    pair('At speed, your skis can leave the snow as the slope drops away. Brake before the lip to slow down. A natural drop earns no air points.',
+     'À grande vitesse, les skis peuvent décoller sur une rupture de pente. Freinez avant la cassure pour ralentir. Un décollage passif ne rapporte aucun point de saut.')],
+   [pair('Layout backflip','Salto arrière tendu'),pair('Hold J · 1 s','Maintenir J · 1 s'),pair('Hold Jump · 1 s','Maintenir Saut · 1 s'),pair('Hold A / × · 1 s','Maintenir A / × · 1 s'),
    pair('Hold until the layout cue. Release straight off a big drop, without Push or a turn. On short jumps the skier stays upright.',
     'Attendez le signal du salto. Relâchez sur une grosse barre, sans pousser ni tourner. Sur un petit saut, le skieur reste debout.')],
    ['720°',pair('Hold J · 1 s + turn','Maintenir J · 1 s + virage'),pair('Jump · 1 s + turn','Saut · 1 s + virage'),pair('A / × · 1 s + stick','A / × · 1 s + stick'),

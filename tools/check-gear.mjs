@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {skier,skierKit} from '../skier.js'
+import {contestants} from '../contestants.js'
 
 // The rescue cast converts this shared equipment to standard materials.
 // The mirrored lens and printed top sheet each need one contiguous group.
@@ -93,3 +94,39 @@ for(const fps of [30,60,90,120,144])for(const direction of [1,-1]){
  assert(ref.distanceTo(got)<1e-6,'deposition varies with frame rate or turn direction')
 }
 console.log('Equipment groups, arm lengths, glove contact and snow deposits passed at 30–144 Hz.')
+
+// A bib adds real straps to the coat draw. Their upper ends must stay
+// on the pack even as the rider rolls and the pack settles into snow.
+const {coat,pack}=rig.parts,plain=coat.geometry,parts=rig.group.children.length
+const start=plain.attributes.position.count,point=new T.Vector3()
+for(const {woman,look,skis} of contestants){
+ const pose={x:0,z:0,yaw:0,gaze:0,dip:.42,stroke:1,lean:0,pressure:1,own:false,pop:0,speed:0,woman,look,skis}
+ rig.update(null)
+ rig.update(pose,eye,1,0)
+ const g=coat.geometry
+ assert.notEqual(g,plain)
+ assert.equal(rig.group.children.length,parts)
+ assert((g.index.count-plain.index.count)/3<3200,'competition harness budget')
+ const {position,normal,surf}=g.attributes
+ assert(g.index.array.every(i=>i<position.count))
+ for(const t of [0,.16,.51,.96,1.42,1.94]){
+  const crash=t?{sign:1,hard:true,time:t,severity:.9,speed:14,slip:.09,edge:.23}:null
+  rig.update({...pose,crash,lean:crash?0:.62},eye,1,t)
+  const inverse=pack.matrix.clone().invert()
+  let anchors=0
+  for(let i=start;i<position.count;i++){
+   point.fromBufferAttribute(position,i).applyMatrix4(inverse)
+   assert(Number.isFinite(point.lengthSq()))
+   if(surf.getW(i)===5&&Math.abs(point.x)<.11&&point.y>.16&&point.y<.2&&point.z<-.022)anchors++
+   assert(Math.abs(point.fromBufferAttribute(normal,i).lengthSq()-1)<1e-4)
+  }
+  assert(anchors>=18,'pack anchors detached')
+ }
+ rig.update({...pose,harness:true},eye,1,2.1)
+ assert.equal(coat.geometry,plain,'mountaineering harness mixed with competition straps')
+ rig.update(pose,eye,1,2.2)
+ assert.equal(coat.geometry,g,'rebuilt the fitted coat')
+ rig.update({...pose,look:null},eye,1,2.3)
+ assert.equal(coat.geometry,plain,'competition straps leaked to other activities')
+}
+console.log('All three fitted coats kept their pack anchors through impact, slide and recovery.')

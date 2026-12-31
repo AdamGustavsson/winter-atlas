@@ -38,10 +38,26 @@ const routes={
    [[-1392,-6230],[-1381,-6125],[-1410,-5970],[-1390,-5790]]]
  ],
  montets:[
-  ['Italian Bowl','italian-bowl',[6272,-7358],[[6214,-7486,3.57,20,15]],
-   [[6180,-7694],[6210,-7888],[6145,-8035],[6128,-8210],[6160,-8380],[6110,-8580]]],
-  ['Lavancher · Combe de la Pendant','lavancher',[5208,-6598],[[5090,-6712,-2.35,18,20]],
-   [[4820,-6830],[4640,-6910],[4430,-6980],[4160,-7140],[3920,-7390],[3830,-7470]]]
+  // Follow the rock wall through Combe des Rachasses. Stay east of
+  // the moraine as it turns away from La Herse into the lower bowl.
+  ['Italian Bowl','italian-bowl',[6476,-7110],[
+    [6308,-7500,3.66,18,22,60,85,[[6428,-7220],[6416,-7320],[6370,-7392]]],
+    [6254,-7811,3.11,21,15.5,50,78,[[6267,-7642],[6246,-7714]]],
+    [6328,-8136,3.21,16,17,47,70,[[6285,-7948],[6312,-8000],[6339,-8040]]]
+   ],[[6364,-8275],[6340,-8340],[6362,-8406],[6315,-8494],[6314,-8560],[6280,-8628],[6230,-8668],[6180,-8662]]],
+  ['Lavancher · Combe de la Pendant','lavancher',[5208,-6598],[
+    [5090,-6712,-2.35,18,20],
+    // Load on the snow above the diagonal rock band. The last
+    // value is a leg impulse in m/s, within the player's Jump range.
+    [4770,-6844,-2.205,19,26,48,70,[[4870,-6815]],4.5]
+   ],[
+    [4640,-6910],[4430,-6980],[4270,-7076],[4195,-7080],[4118,-7120],[4050,-7126],
+    // Curve around the ends of the two groves, leaving room on
+    // either edge for the skier's changing turn phase and the camera.
+    [4003,-7139],[3988,-7146],[3977,-7161],[3966,-7168],[3943,-7178],[3933,-7180],
+    [3925,-7179],[3918,-7174],[3912,-7165],[3903,-7147],[3898,-7140],[3890,-7135],
+    [3880,-7134],[3868,-7135],[3860,-7139],[3851,-7149],[3828,-7187],[3798,-7262],[3750,-7300]
+   ]]
  ]
 }
 const {sin,cos,hypot,abs,min,max,atan2,sqrt}=Math
@@ -63,12 +79,12 @@ export function mountainLines(key){
    const [u,v]=points.at(-1)
    path.push(path.at(-1)+hypot(x-u,z-v));points.push([x,z])
   }
-  for(const [x,z,yaw,speed,drop,entry=62,exit=90,approach=[]] of hits){
+  for(const [x,z,yaw,speed,drop,entry=62,exit=90,approach=[],pop=0] of hits){
    const X=sin(yaw),Z=cos(yaw)
    approach.forEach(append)
    append([x-entry*X,z-entry*Z])
-   const trim=!event||id==='pourrie'&&features.length<3
-   features.push({x,z,yaw,speed,drop,lip:path.at(-1)+entry,trim})
+   const trim=event?id==='pourrie'&&features.length<3:id!=='italian-bowl'&&!pop
+   features.push({x,z,yaw,speed,drop,lip:path.at(-1)+entry,trim,pop})
    append([x+exit*X,z+exit*Z])
   }
   runout.forEach(append)
@@ -115,13 +131,13 @@ export function trimLips({x,z,n,field},lines,height){
  }
 }
 function findFlight(feature,h,blocked){
- const {x,z,yaw,lip,speed,drop}=feature
+ const {x,z,yaw,lip,speed,drop,pop}=feature
  let best,score=Infinity
  for(const d of [0,-.5,.5,-1,1,-1.5,1.5,-2,2,-3])for(const dv of [0,-.5,.5,-1,1,-2,2]){
-  const j=launch(x+sin(yaw)*d,z+cos(yaw)*d,yaw,speed+dv,h,blocked,0,null,0,true)
+  const j=launch(x+sin(yaw)*d,z+cos(yaw)*d,yaw,speed+dv,h,blocked,0,null,pop,true)
   if(!j||j.drop<10||j.peak<1.6)continue
   const cost=abs(j.drop-drop)+.56*abs(d)+.21*abs(dv)+max(0,j.impact-8.5)*1.8
-  if(cost<score){score=cost;best={...j,lip:lip+d}}
+  if(cost<score){score=cost;best={...j,lip:lip+d,pop}}
  }
  return best
 }
@@ -193,8 +209,8 @@ export function mountainLine(line,h,blocked,random=Math.random){
   }else for(let i=0;i<dist.length;i++)dist[i]+=correction*S(i,frame-24,frame-4)*(1-S(i,frame+40,frame+66))
   const spin=k%2?!firstSpin:firstSpin
   const style=competition?.skier.tricks[features.findIndex(f=>abs(f.lip-j.lip)<4)]
-  const trick=style?.trick??(spin?'360':'backflip')
-  Object.assign(j,{time:frame/10,trick,layout:style?!!style.layout:!spin,withGrab:style?!!style.grab:k===2,butter:false,sign:random()<.5?-1:1})
+  const trick=j.pop?'straight':style?.trick??(spin?'360':'backflip')
+  Object.assign(j,{time:frame/10,trick,layout:style?!!style.layout:trick==='backflip',withGrab:style?!!style.grab:!j.pop&&k===2,butter:false,sign:random()<.5?-1:1})
  }
  if(landed)connect(landed,Math.min(landed+16,dist.length-1))
  return {dist,pace,skids:skids||dist.length-10,X:px,Z:pz,px,pz,speed,jumps}

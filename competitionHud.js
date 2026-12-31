@@ -44,7 +44,7 @@ export function judgeRun({start,finish}){
   if(hit||air?.airborne)moving=false
   else if(rider.speed>3)moving=true
   else if(moving&&rider.speed<.4&&!finished){stops++;moving=false}
-  if(air?.airborne){
+  if(air?.airborne&&!air.passive){
    jump??={start:time-dt,grab:false,spin:0,flip:0,half:progress<.45?0:1}
    // The safety grab uses its own hand and boot pose, and deliberately
    // clears grab. Keep either catch through release and judge on landing.

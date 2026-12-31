@@ -1421,10 +1421,10 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  if(link==='aiguilles-open')chooseSkier()
  else await resorts.init(link)
  if(link!==location.hash.slice(1))return
- // A shared competition highlight opens paused on the approach. Consume
+ // A shared mountain highlight opens paused on the approach. Consume
  // the jump number once so subsequent skier choices start at the gate.
  const url=new URL(location.href),highlight=url.searchParams.get('air'),air=Number(highlight)
- if(touring&&flight.competition&&(highlight==='finish'||Number.isInteger(air)&&flight.jumps[air-1])){
+ if(touring&&flight.mountain&&(highlight==='finish'||Number.isInteger(air)&&flight.jumps[air-1])){
   if(playing)toggle()
   progress=Math.max(0,highlight==='finish'?flight.stop-3:flight.jumps[air-1].time-1.35)
   marks.reset();place()
@@ -1714,7 +1714,7 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  if(!rescue)camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
- const kick=manual&&!manual.wing?skiLens(camera,own?manual.motion?.rider:null,flight.competition?Math.min(own?.28:.4,manual.near):manual.near,still.matches):0
+ const kick=manual&&!manual.wing?skiLens(camera,own?manual.motion?.rider:null,flight.competition?Math.min(own?.28:.4,manual.near):manual.near,still.matches,flight.competition&&height):0
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
   // A fallen skier's helmet can descend below the normal crouch.
