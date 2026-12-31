@@ -17,6 +17,20 @@ for(const [gate,finish] of [[line.start,false],[line.finish,true]]){
  const [far,middle,close]=g.userData.counts
  assert.ok(close>middle&&middle>far&&far>0&&close===g.index.count)
  assert.ok(far/3<1500&&close/3<(finish?33000:4200))
+ // Bell, handle and glove rotate around a common wrist. Verify the
+ // pivot survives batching and all four stay outside the finish lane.
+ const {position,paint,uv}=g.attributes,wrists=new Map()
+ for(let j=0;j<middle;j++){
+  const i=g.index.getX(j),tag=paint.getW(i)-207
+  if(tag<0||tag%4===0)continue
+  assert(j>=far&&finish&&Math.abs(position.getX(i))>8)
+  const id=Math.floor(tag/4)
+  const z=position.getZ(i)-uv.getX(i),y=position.getY(i)-uv.getY(i)
+  if(!wrists.has(id))wrists.set(id,{z,y})
+  const wrist=wrists.get(id)
+  assert(Math.hypot(wrist.z-z,wrist.y-y)<.00001,'bell detached from glove')
+ }
+ assert.equal(wrists.size,finish?4:0)
  g.dispose()
 }
 

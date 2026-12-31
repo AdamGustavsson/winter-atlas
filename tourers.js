@@ -553,7 +553,7 @@ function journey(pieces,height,solid,onIce=false){
  const every=list.some(s=>s.kind==='rope')?310:clamp(clock/groups,75,240)
  return {list,night:list.findIndex(s=>s.night),length:clock,groups:Math.max(2,Math.round(clock/every))}
 }
-export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid,still,routes,draw}){
+export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid,still,routes,draw,topography}){
  const mat=finish(u,extra,air),kickMat=finish(u,extra,air,true),people=[],picnics=[]
  let seed=7
  const rnd=()=>{seed=(seed*48271)%2147483647;return seed/2147483647}
@@ -1022,7 +1022,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  let rider=null
  const riderLight={shade:null}
  const grooming=(x,z)=>groomed(Math.max(lane(x,z),trailGrooming(x,z)))
- const guest=skier({tracks,scene,u,extra,air,snow,grooming}),friends=[],mate={}
+ const guest=skier({tracks,scene,u,extra,air,snow,grooming,topography}),friends=[],mate={}
  // Meet and the ski cameras share the same guide, two guests and three rigs.
  function makeTeam(group,trip,start){
   const team=[0,1,2].map(k=>({group,trip,start,k,spot:[0,-1.5,1.6][k],seed:7+k*11,off:(k-1)*1.6,wave:.96+k*.03,shade:null}))

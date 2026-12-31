@@ -162,7 +162,7 @@ function mixer(ctx,warn,diagnostics){
  const chimes=new Map(),playing=new Set(),repeatAfter={}
  const variometer=climbTone(ctx,bus)
  const climbing=iceClimbEffects(ctx,bus)
- const finish=finishApplause(ctx,bus)
+ const finish=finishApplause(ctx,bus,asset)
  const rescueEffects=avalancheEffects(ctx,bus,asset)
  const wheels=passPlayer(ctx,voice,aim),tows=passPlayer(ctx,voice,aim,buttonSample)
  const traffic=trafficPlayer(ctx,bus,voice,asset,joinLoop)

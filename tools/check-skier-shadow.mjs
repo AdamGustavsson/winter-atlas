@@ -66,3 +66,45 @@ for(let i=0;i<pos.count;i++)assert(Math.abs(ground.y+pos.getY(i)-snow(ground.x+p
 projected.contact.update(ground,new T.Vector3(),null,snow)
 assert(!contact.visible)
 console.log(cases,'sun, spin and flip projections, target restoration, fall contacts passed')
+
+// The terrain receiver follows the survey when an area streams in,
+// disappears or returns with fresh textures during the same session.
+const player=new T.Group(),area={x:-4600,z:-10000,w:7200,amount:0}
+const relief=skierShadow(player,mode,board,1,{},{shared:'',sectors:[area]})
+const stamp=player.children.find(c=>c.material.uniforms.silhouette)
+const flat=stamp.geometry,slope=new T.Vector4(0,1,0,2220)
+const origin=new T.Vector3(-805,2220,-6742)
+const sun=sunWay(mode.value.set(1,0,0))
+function aim(){
+ player.position.copy(origin)
+ relief.orient(origin,slope,1,sun)
+ assert(stamp.visible)
+}
+aim()
+assert.equal(stamp.geometry,flat)
+area.amount=1
+area.mat={uniforms:{skiGround:{value:1}}}
+aim()
+const receiver=stamp.material
+assert.notEqual(stamp.geometry,flat)
+assert.equal(receiver.uniforms.skiGround.value,1)
+for(let i=0;i<36;i++){
+ player.quaternion.setFromAxisAngle(new T.Vector3(1,0,0),i*Math.PI/18)
+ aim()
+ const {castCentre,castRight,castUp}=receiver.uniforms
+ const local=new T.Vector3(-.2,.92,.3)
+ const delta=local.clone().applyQuaternion(player.quaternion).add(origin).sub(castCentre.value)
+ const expected=delta.clone().addScaledVector(sun,-delta.dot(sun))
+ const reconstructed=castRight.value.clone().multiplyScalar(delta.dot(castRight.value))
+ reconstructed.addScaledVector(castUp.value,delta.dot(castUp.value))
+ assert(reconstructed.distanceTo(expected)<1e-8)
+}
+area.amount=0
+aim()
+assert.equal(stamp.geometry,flat)
+area.amount=1
+area.mat={uniforms:{skiGround:{value:2}}}
+aim()
+assert.equal(stamp.material,receiver)
+assert.equal(receiver.uniforms.skiGround.value,2)
+console.log('Terrain shadow orientation and survey reloading passed')

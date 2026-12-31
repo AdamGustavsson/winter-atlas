@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {finishApplause} from '../eventAudio.js'
 
-function recorder(){
+function recorder(asset){
  const events=[],buffers=[]
  const node={connect(n){this.next=n;return n},disconnect(){}}
  const ctx={
@@ -13,11 +13,11 @@ function recorder(){
    return buffer
   },
   createGain:()=>({...node,gain:{setTargetAtTime(){}}}),
-  createStereoPanner:()=>({...node,pan:{}}),
+  createStereoPanner:()=>({...node,pan:{setTargetAtTime(v){this.target=v}}}),
   createBufferSource:()=>({...node,playbackRate:{},stop(t){this.stopped=t},
-   start(t){events.push({t,gain:this.next.gain.value,pan:this.next.next.pan.value,source:this})}})
+   start(t,offset,length){events.push({t,gain:this.next.gain.value,pan:this.next.next.pan.value,source:this,offset,length})}})
  }
- const finish=finishApplause(ctx,{})
+ const finish=finishApplause(ctx,{},asset)
  const sample=(t,along,speed=15,side=0,camera=along-10,dir=1,rate=1)=>{
   ctx.currentTime=t/rate
   finish({rider:{x:side,z:along,speed},finish:[0,0,0]},t,{x:0,z:camera},dir,0,rate)
@@ -72,3 +72,37 @@ const first=events.at(-1)
 sample(4,-131)
 assert.ok(first.source.stopped,'Cut away from the finish')
 console.log({before,peak,tail,voices:buffers.length})
+
+const sheet={duration:16.5}
+for(const rate of [.5,1,2]){
+ let loads=0
+ const run=recorder(async name=>{assert.equal(name,'fence');loads++;return {buffer:sheet}})
+ run.sample(0,-195)
+ assert.equal(loads,0)
+ run.sample(.25,-130)
+ await Promise.resolve()
+ for(let i=0;i<80;i++){
+  const t=i*.1
+  run.sample(t+.4,Math.min(8,18*(t-5)),t<5.4?18:0,0,Math.min(-3,18*(t-5)-10),1,rate)
+ }
+ const calls=run.events.filter(e=>e.source.buffer===sheet)
+ assert.equal(loads,1)
+ assert.equal(calls.length,6)
+ assert.deepEqual(calls.map(e=>e.source.playbackRate.value),[1,.89,1,1.04,1.13,.80])
+ assert.deepEqual(calls.map(e=>Math.sign(e.pan)),[-1,1,-1,1,-1,1])
+ assert.deepEqual(calls.map(e=>e.offset+e.length),[6,16.5,16.5,12,16.5,16.5])
+ assert(calls.every((e,i)=>!i||calls[i-1].t<e.t))
+ assert(calls.every(e=>Math.abs(e.source.next.next.pan.target)>Math.abs(e.pan)))
+ run.finish()
+ assert(calls.every(e=>e.source.stopped),'Pausing must fade the voices and bells')
+}
+let resolve
+const late=recorder(()=>new Promise(r=>resolve=r))
+late.sample(0,-25)
+late.sample(.3,-5)
+late.finish()
+resolve({buffer:sheet})
+await Promise.resolve()
+late.sample(2,-165)
+assert(!late.events.some(e=>e.source.buffer===sheet),'Late decode after leaving the finish')
+console.log('Crowd and cowbell cues, late decode, panning, replay speeds and pause passed')

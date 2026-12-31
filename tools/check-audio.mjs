@@ -216,7 +216,7 @@ for(const key of ['drive','rollers','wire'])assert.ok(flight.some(m=>m[key].gain
 
 // Check the shipped files after MP3 decoding and resampling. At the wrap
 // the very first loop sample should follow the last sample, per channel.
-const tracks=[...Object.keys(loops),'kit','collapse','door','grip','ice','bell','brake','sheaves','buttons','finch','chough','contacts','shovel','breath','rescue']
+const tracks=[...Object.keys(loops),'kit','collapse','door','grip','ice','bell','brake','sheaves','buttons','finch','chough','contacts','shovel','breath','rescue','fence']
 assert.deepEqual(readdirSync(asset('sound')).filter(s=>!s.startsWith('.')).sort(),tracks.map(s=>s+'.mp3').sort())
 let bytes=0
 for(const name of tracks){
@@ -234,6 +234,15 @@ for(const name of tracks){
   assert.ok(pcm.subarray(-128).every(x=>Math.abs(x)<.005))
  }
  if(name==='rescue')assert.equal(pcm.length,67*hz*2)
+ if(name==='fence'){
+  assert.equal(pcm.length,16.5*hz*2)
+  for(const [a,b] of [[0,6],[6,12],[12,16.5]]){
+   const mono=pcm.subarray(a*hz*2,b*hz*2)
+   assert(mono.some(x=>Math.abs(x)>.18))
+   assert(mono.subarray(0,96).every(x=>Math.abs(x)<.005))
+   assert(mono.subarray(-96).every(x=>Math.abs(x)<.005))
+  }
+ }
  if(name==='chough'||name==='contacts'||name==='finch'||name==='shovel'){
   const n=name==='chough'?1.2*hz:name==='contacts'?hz:name==='shovel'?1.2*hz:2*hz
   assert.equal(pcm.length,n*(name==='chough'?2:name==='contacts'?7:name==='shovel'?6:4))
@@ -306,6 +315,8 @@ assert.ok(rescueBytes<625000)
 const glacierBytes=['rotor','slide','door'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
 const foleyBytes=['collapse','kit','winch'].reduce((s,k)=>s+statSync(asset('sound/'+k+'.mp3')).size,0)
 assert.ok(glacierBytes<280000&&foleyBytes<180000)
-assert.ok(bytes-rescueBytes-shovelBytes-breathBytes-towBytes-roadBytes-mountainBytes-glacierBytes-foleyBytes<1300000&&towBytes<170000&&roadBytes<160000&&mountainBytes<145000)
+const fenceBytes=statSync(asset('sound/fence.mp3')).size
+assert.ok(fenceBytes<170000)
+assert.ok(bytes-fenceBytes-rescueBytes-shovelBytes-breathBytes-towBytes-roadBytes-mountainBytes-glacierBytes-foleyBytes<1300000&&towBytes<170000&&roadBytes<160000&&mountainBytes<145000)
 console.log(lifts*2+' lift stations, three Midi towers, '+flight.length+' flight frames, wind shelter, canopy, ice, villages and ski turns passed')
 console.log(tracks.length+' decoded tracks, '+Object.keys(loops).length+' continuous loop joins, '+bytes+' bytes')

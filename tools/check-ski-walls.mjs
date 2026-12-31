@@ -97,7 +97,7 @@ console.log('Wall normals, courtyards, surveyed recesses, eaves, Le Délevret, s
 
 // Chase the actual rotated chalet in Le Délevret. Neither a clear
 // passage nor the turn during a fall should shoot the camera skyward.
-for(const [u,v,du,dv,speed] of [[1.86,19,0,-1,15],[10,17,-5.05,-18,14],[5.86,19,0,-1,14]]){
+for(const event of [false,true])for(const [u,v,du,dv,speed] of [[1.86,19,0,-1,15],[10,17,-5.05,-18,14],[5.86,19,0,-1,14]]){
  const c=Math.cos(-2.624),s=Math.sin(-2.624)
  const sim=freeRun({x:-8346.6+c*u-s*v,z:2280+s*u+c*v,yaw:Math.atan2(c*du-s*dv,s*du+c*dv),speed},ground,solid)
  const chase=skiChase()
@@ -107,9 +107,9 @@ for(const [u,v,du,dv,speed] of [[1.86,19,0,-1,15],[10,17,-5.05,-18,14],[5.86,19,
   const p=r.crash?Math.min(1,r.crash.time/.49):0
   const pace=r.crash?r.crash.speed+(r.speed-r.crash.speed)*p*p*(3-2*p):r.speed
   const args=[r.x,ground(r.x,r.z)+1.05,r.z,r.view,7+.18*pace]
-  const at=dt=>chase(...args,dt,ground,area.above,solid.wall)
-  const [x,y,z,d,a,e]=at(1/60)
-  near(a,at(0)[4])
+  const at=dt=>chase(...args,dt,ground,area.above,solid.wall,event?r:null)
+  const state=at(1/60),[x,y,z,d,a,e]=state
+  assert.deepEqual(at(0),state)
   const eye=[x+d*Math.sin(a)*Math.cos(e),y+d*Math.sin(e),z-d*Math.cos(a)*Math.cos(e)]
   assert(eye[1]-y<7,'unexpected roof jump')
   assert(eye[1]>area.above(eye[0],eye[2],.6),'lens inside chalet')
@@ -117,4 +117,53 @@ for(const [u,v,du,dv,speed] of [[1.86,19,0,-1,15],[10,17,-5.05,-18,14],[5.86,19,
   prev=eye
  }
 }
-console.log('Chase camera stays clear at a rotated chalet in three manual runs')
+console.log('Chase camera stays clear at a rotated chalet in three manual runs, with and without competition lookahead')
+
+// Isolate camera response from physics stepping by sampling an identical
+// path at different display rates. Freeze every frame, then resume.
+function replay(hz,flight){
+ const chase=skiChase(),back=10
+ const height=flight?(x,z)=>100-Math.max(0,z*.84):(x,z)=>100-.45*z-1.6*Math.max(0,Math.min(z,4))
+ const path=t=>{
+  if(flight){
+   // A ballistic jump to a 40° landing at 14 m/s horizontal.
+   const z=t*14,y=100+t*(2-4.905*t),floor=height(0,z)
+   const airborne=t>0&&y>floor
+   return [z,1.05+Math.max(floor,y),{air:{airborne},speed:airborne?Math.hypot(14,2-9.81*t):14}]
+  }
+  // Constant 17 m/s along the surface, even on the short 64° face.
+  const run=17*t,scale=Math.hypot(1,.45),cliff=Math.hypot(1,2.05)
+  const z=(Math.min(0,run)+Math.max(0,run-4*cliff))/scale+Math.min(4,Math.max(0,run/cliff))
+  return [z,1.05+height(0,z),{speed:17}]
+ }
+ let last,clear=Infinity,move=0,tilt=0,reads=0
+ const samples=[]
+ for(let i=-hz;i<=hz*4;i++){
+  const t=i/hz,[z,y,rider]=path(t)
+  const frame=dt=>chase(0,y,z,0,back,dt,(x,z)=>{reads++;return height(x,z)},()=>-Infinity,()=>null,rider)
+  const state=frame(1/hz)
+  assert.deepEqual(frame(0),state)
+  const pitch=state[5],rise=state[3]*Math.sin(pitch),eye=y+rise
+  for(let n=1;n<=64;n++)clear=Math.min(clear,y+n/64*rise-height(0,z-n/64*back))
+  if((i*2)%hz===0)samples.push(eye)
+  if(last){
+   move=Math.max(move,Math.hypot(z-last.z,eye-last.eye)*hz)
+   tilt=Math.max(tilt,Math.abs(pitch-last.pitch)*hz*180/Math.PI)
+  }
+  last={z,eye,pitch}
+ }
+ return {samples,clear,move,tilt,reads:reads/(hz*5+1)}
+}
+for(const flight of [false,true]){
+ const ref=replay(120,flight)
+ for(const hz of [20,24,30,60,90,120,144]){
+  const {samples,clear,move,tilt,reads}=replay(hz,flight)
+  const error=Math.max(...samples.map((v,i)=>Math.abs(v-ref.samples[i])))
+  const where=(flight?'jump':'cliff')+' at '+hz+' Hz'
+  assert(clear>.85,'blocked sightline, '+where)
+  assert(move<31&&tilt<85,'abrupt lens or pitch, '+where)
+  assert(error<(hz<60?.45:.14),'drift from 120 Hz, '+where)
+  assert(reads<=19,'over terrain query budget, '+where)
+ }
+}
+console.log('Competition chase clears a steep face and jump at 20–144 Hz with repeatable pause')

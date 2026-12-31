@@ -170,6 +170,8 @@ While skiing, pause to estimate which trick fits the next lip on your current he
 
 Finish between the red pads. The five 20-point categories reward line, control, changes of direction on both edges, flow and cleanly landed airs. Only the best air in each half counts. There is no race clock or time penalty. The timeline under a preview controls playback.
 
+[Watch Albin’s finish](http://127.0.0.1:8000/?air=finish#brevent-follow-pourrie-west). Press **M** to enable sound and press Play. Two groups cheer and four spectators ring cowbells as you ski through the fences. Their position in the stereo mix follows the camera. The same sound cues work when you ski the event.
+
 The Aiguilles Open is an original, fictional event inspired by [the 2016 face at La Flégère](https://www.skipass.com/news/130321-fwt-chamonix-la-face.html). The competitors, lines, event structures and judging are invented. The [Cornu line](http://127.0.0.1:8000/#brevent-follow-chamois-face) draws on [Le Chamois](https://www.seechamonix.com/reviews/the-swatch-freeride-world-tour-2015-chamonix-mont-blanc-region-680120). Grands Montets adds [Italian Bowl](https://www.chamonix.net/english/winter-activities/off-piste-skiing/grands-montets) and [Lavancher](https://pistehors.com/backcountry/wiki/Haute-Savoie/Le-Lavancher).
 
 The Aiguilles Open starts near the summit at 2,561 m. All three lines finish at about 1,982 m. The two eastern lines stay more than 150 m from mapped piste centrelines. The west line crosses the lower apron about 88 m from the nearest mapped piste. The summit tile uses IGN LiDAR HD sampled at 0.5 m for a 2 m riding surface and 1 m shading normals.

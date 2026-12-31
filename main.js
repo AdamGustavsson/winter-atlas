@@ -1382,7 +1382,8 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  }
  backTrips=[first,second].map(t=>({legs:legs(t)}))
  grandTrip={legs:[...lead(grand),{points:tail},...home,...exitLegs.map(l=>({...l,glacier:false}))]}
- crowd=tourers({tracks:marks,scene,camera,u,extra:lighting.extra,air,height,lane:resorts.lane,solid:resorts.solid,drift,still,routes:[
+ crowd=tourers({tracks:marks,scene,camera,u,extra:lighting.extra,air,height,lane:resorts.lane,solid:resorts.solid,drift,still,
+  topography:{shared,sectors:resorts.sectors},routes:[
   {ids:[0],glacier:true,pieces:[ridge,{points:classic.slice(25),kind:'ski'}],lunch:[classic[nearest(classic,[5175,455])]]},
   {ids:[0,6],lunch:[classic[nearest(classic,[3432,3407])]]},
   {ids:[1],glacier:true,pieces:[...lead(moyen),...home],lunch:[moyen[nearest(moyen,[3521,1300])]]},
@@ -1422,10 +1423,10 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  if(link!==location.hash.slice(1))return
  // A shared competition highlight opens paused on the approach. Consume
  // the jump number once so subsequent skier choices start at the gate.
- const url=new URL(location.href),air=Number(url.searchParams.get('air'))
- if(touring&&flight.competition&&Number.isInteger(air)&&flight.jumps[air-1]){
+ const url=new URL(location.href),highlight=url.searchParams.get('air'),air=Number(highlight)
+ if(touring&&flight.competition&&(highlight==='finish'||Number.isInteger(air)&&flight.jumps[air-1])){
   if(playing)toggle()
-  progress=Math.max(0,flight.jumps[air-1].time-1.35)
+  progress=Math.max(0,highlight==='finish'?flight.stop-3:flight.jumps[air-1].time-1.35)
   marks.reset();place()
   url.searchParams.delete('air')
   history.replaceState(null,'',url)
@@ -1772,7 +1773,7 @@ function paint(now){
  const ridgeView=location.hash==="#midi-z"&&!routeInputs.some(input=>input.checked)
  const walking=crowd.update(id=>filmed!==undefined?id===filmed:!resorts.active&&(ridgeView?id<3:routeInputs[id].checked),sceneTime,!!following&&!touring)
  marks.render(renderer)
- const competitionMotion=eventSite.update(sceneTime)
+ const competitionMotion=eventSite.update(sceneTime,manual?.motion?.rider??anchor)
  snowfall.shelter(touring&&filmKind===roadFilm.kind?T.MathUtils.smoothstep(progress,392,395):0)
  const snowMotion=snowfall.update(sceneTime,day.fall,day.wind,still.matches)
  const movingCars=vehicles.update(sceneTime,still.matches,touring&&filmKind===roadFilm.kind&&progress>=394.6)
@@ -1787,7 +1788,7 @@ function paint(now){
  ambient=(breeze(surfaceY)||snowMotion||byRiver||effects.animate||walking||movingCars||busMotion||trainMotion)&&!touring
  const nearby=sound(now,camera,surfaceY,touring,playing,!fly&&!moving&&!ambient&&!streaming,touring?rate:1,
   touring&&filmKind==='rescue'?progress:undefined,touring&&filmKind==='avalanche'?progress:undefined,touring&&isGlide(filmKind)?manual?.motion?.time??(progress+(flight.offset||0)):undefined,touring?flight.birds:undefined,isGlide(filmKind)?manual?.motion:undefined,touring?flight.motion:undefined,frameStart,touring&&filmKind==='iceClimb'?progress:undefined,sceneTime,
-  touring&&flight.competition?{...flight.competition,rider:manual?.motion?.rider??anchor}:null)
+  touring&&flight.competition?{...flight.competition,rider:manual?.motion?.rider??anchor,remaining:manual?undefined:duration-progress}:null)
  if(nearby&&!touring)ambient=true
  if(changed)labels()
  if(touring&&flight.story&&progress>=34&&progress<52)nights.prepare()
@@ -2426,8 +2427,8 @@ function retryRide(){
  manual.tap=manual.cancelJump=manual.grabSlide=manual.grabTap=false
  manual.controller=skiInput()
  if(!manual.wing){
-  manual.bearing=skiBearing(manual.course);manual.chase=skiChase()
-  manual.back=manual.rise=undefined
+  manual.bearing=skiBearing(manual.course)
+  manual.back=manual.chase=undefined
  }
  manual.advance=manual.wing?flight.takeOver(manual.start,resorts.skiSolid):
   freeRun(manual.start,height,courseObstacles(flight.competition,resorts.skiSolid.skier,height),(x,z)=>crowd.snow(x,z,{x,z}),resorts.lane,resorts.rails)
@@ -2478,30 +2479,11 @@ function skiStep(dt){
   const y=(run.rider.air?.y??crowd.snow(x,z,{x,z}))+1.05,reach=7+follow*.18
   manual.back??=reach
   manual.back+=(reach-manual.back)*(1-Math.exp(-11*dt))
-  state=manual.chase(x,y,z,yaw,manual.back,dt,height,resorts.solid,resorts.skiSolid.skier.wall);roll=0
-  if(flight.competition){
-   // Look through the next roll before it gets between skier and lens.
-   // The current sweep remains a hard minimum, even on a sudden turn.
-   const back=manual.back,dx=-Math.sin(state[4]),dz=Math.cos(state[4]),rise=state[3]*Math.sin(state[5])
-   let desired=rise
-   if(!run.rider.air?.airborne&&pace>4){
-    const step=Math.min(1.1,pace*.056),offset=y-height(x,z)
-    for(let i=1;i<=5;i++){
-     const u=x+i*step*dx,v=z+i*step*dz,base=height(u,v)+offset
-     for(let k=1;k<=4;k++){
-      const f=k*.25
-      desired=Math.max(desired,(height(u-back*f*dx,v-back*f*dz)+1.1-base)/f-i*.24)
-     }
-    }
-   }
-   manual.rise??=rise
-   const rate=desired>manual.rise?8:4
-   manual.rise=Math.max(rise,manual.rise+(desired-manual.rise)*(1-Math.exp(-rate*dt)))
-   state[3]=Math.hypot(back,manual.rise)
-   state[5]=Math.atan2(manual.rise,back)
-  }
+  manual.chase??=skiChase()
+  state=manual.chase(x,y,z,yaw,manual.back,dt,height,resorts.solid,resorts.skiSolid.skier.wall,flight.competition?run.rider:null)
+  roll=0
  }else{
-  manual.back=manual.rise=undefined
+  manual.back=manual.chase=undefined
  }
  crowd.ride({...run.rider,flex:undefined,own:povView(),skis:flight.skis,woman:flight.woman,look:flight.competition?.skier.look})
 }

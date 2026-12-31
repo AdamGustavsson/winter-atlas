@@ -1,5 +1,5 @@
 // A handful of spectators start as the rider enters the finish fencing.
-// The second group responds near the timing line, even on a slow approach.
+// The second group responds near the line, even on a slow approach.
 // Positions are relative to the two spectator rows in competitionSite.js.
 function audience(){
  let seed=5013
@@ -59,9 +59,23 @@ function clap(ctx,id){
  return buffer
 }
 
-export function finishApplause(ctx,bus){
+// Two distinct shouts, then an isolated cowbell, in one mono file. The
+// two primary bells sit in the raised hands behind the left and right
+// fences. Each hits at its own rate, independent of the playback speed.
+const approach=[
+ {side:-9.1,along:3.3,offset:0,length:6,pitch:1,level:.77,delay:0},
+ {side:8.53,along:5.40,offset:12,length:4.5,pitch:.89,level:.78,delay:.14},
+ {side:-8.95,along:-3.52,offset:13.12,length:3.38,pitch:1,level:.48,delay:.54}
+]
+const crossing=[
+ {side:9.3,along:10,offset:6,length:6,pitch:1.04,level:.82,delay:0},
+ {side:-8.57,along:8.39,offset:12,length:4.5,pitch:1.13,level:.62,delay:.25},
+ {side:9.26,along:14.46,offset:13.12,length:3.38,pitch:.80,level:.49,delay:.88}
+]
+
+export function finishApplause(ctx,bus,asset){
  const voices=new Map(),active=new Set()
- let last,intro,swell
+ let last,intro,swell,sheet,loading
  function stop(){
   for(const {source,gain} of active){
    gain.gain.setTargetAtTime(0,ctx.currentTime,.005)
@@ -70,20 +84,20 @@ export function finishApplause(ctx,bus){
   active.clear()
   last=intro=swell=undefined
  }
- function play(p,dx,dz,rx,rz,delay){
-  const distance=Math.hypot(dx,dz,2)
-  if(distance>=60)return
-  if(!voices.has(p.tone))voices.set(p.tone,clap(ctx,p.tone))
+ function emit(p,buffer,level,stereo,delay,skip=0){
   const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner?.()
-  source.buffer=voices.get(p.tone)
+  source.buffer=buffer
   source.playbackRate.value=p.pitch
-  gain.gain.value=.52*p.level*(1-distance/60)**1.5
+  gain.gain.value=skip?0:level
+  if(skip)gain.gain.setTargetAtTime(level,ctx.currentTime,.015)
   source.connect(gain)
-  if(pan){pan.pan.value=.84*(rx*dx+rz*dz)/distance;gain.connect(pan).connect(bus)}
+  if(pan){pan.pan.value=stereo;gain.connect(pan).connect(bus)}
   else gain.connect(bus)
-  const item={source,gain};active.add(item)
+  const item={source,gain,pan};active.add(item)
   source.onended=()=>{active.delete(item);source.disconnect();gain.disconnect();pan?.disconnect()}
-  source.start(ctx.currentTime+delay+distance/343)
+  if(p.length)source.start(ctx.currentTime+delay,p.offset+skip,p.length-skip)
+  else source.start(ctx.currentTime+delay)
+  return item
  }
  return (event,t,eye,rx,rz,rate=1)=>{
   if(!event?.rider){if(last!==undefined)stop();return}
@@ -91,6 +105,11 @@ export function finishApplause(ctx,bus){
   const [x,z,yaw]=event.finish,{rider}=event
   const dx=Math.sin(yaw),dz=Math.cos(yaw),u=rider.x-x,v=rider.z-z
   const along=u*dx+v*dz,side=u*dz-v*dx
+  // Only load the crowd on a run with sound enabled, in time for the
+  // approach. A late decode never starts a voice on a different run.
+  if(asset&&!sheet&&!loading&&along> -145&&along<32&&Math.abs(side)<90){
+   loading=asset('fence').then(sound=>{sheet=sound?.buffer;loading=null})
+  }
   if(along< -36||along>32||Math.abs(side)>14||Math.hypot(x-eye.x,z-eye.z)>62){
    if(last!==undefined)stop()
    return
@@ -98,9 +117,33 @@ export function finishApplause(ctx,bus){
   last=t
   if(intro===undefined){
    if(rider.speed<1.2||along>2||Math.abs(side)>10)return
-   intro={start:t,next:0}
+   intro={start:t,next:0,voices:[]}
   }
-  if(!swell&&along> -7&&Math.abs(side)<8)swell={start:t,next:0}
+  if(!swell&&along> -7&&Math.abs(side)<8)swell={start:t,next:0,voices:[]}
+  function spatial(p){
+   const a=x+dz*p.side+dx*p.along-eye.x,b=z-dx*p.side+dz*p.along-eye.z
+   const distance=Math.hypot(a,b,2)
+   // Let the last whistles recede before a guided run pauses itself.
+   const tail=Math.min(1,(event.remaining??Infinity)/rate)
+   return {distance,level:p.level*Math.max(0,1-distance/60)**1.5*tail,pan:.84*(rx*a+rz*b)/distance}
+  }
+  function cheer(group,list){
+   if(!sheet)return
+   for(const [i,p] of list.entries()){
+    const node=group.voices[i],{distance,level,pan}=spatial(p)
+    if(!node){
+     const lag=p.delay-(t-group.start)/rate
+     const skip=Math.max(0,-lag*p.pitch)
+     if(skip<p.length-.2)group.voices[i]=emit(p,sheet,level,pan,Math.max(0,lag)+distance/343,skip)
+    }else if(active.has(node)){
+     // Follow each group past the camera as the skis slide to a stop.
+     node.gain.gain.setTargetAtTime(level,ctx.currentTime,.065)
+     node.pan?.pan.setTargetAtTime(pan,ctx.currentTime,.055)
+    }
+   }
+  }
+  cheer(intro,approach)
+  if(swell)cheer(swell,crossing)
   function cue(group,list){
    // Look ahead through one mixer update. Keep staggered claps distinct
    // even on compact profiles, and avoid pitching them up on fast replay.
@@ -109,7 +152,10 @@ export function finishApplause(ctx,bus){
     if(delay>.09)return
     group.next++
     if(delay<-.06)continue
-    play(p,x+dz*p.side+dx*p.along-eye.x,z-dx*p.side+dz*p.along-eye.z,rx,rz,Math.max(0,delay))
+    const {distance,level,pan}=spatial(p)
+    if(distance>=60)continue
+    if(!voices.has(p.tone))voices.set(p.tone,clap(ctx,p.tone))
+    emit(p,voices.get(p.tone),(sheet?.33:.52)*level,pan,Math.max(0,delay)+distance/343)
    }
   }
   if(!swell)cue(intro,waves[0])

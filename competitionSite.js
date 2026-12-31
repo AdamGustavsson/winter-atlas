@@ -15,6 +15,10 @@ const title='AIGUILLES OPEN',place='CHAMONIX   /   LA FLÉGÈRE'
 const words=[title,place,'DÉPART','ARRIVÉE','CHAMONIX','LA FLÉGÈRE','AIGUILLE POURRIE']
 const net=201,wave=202,flag=203,cloth=204,mirror=205,canvasRoof=206
 const type=name=>8+words.indexOf(name)
+// Four front-row spectators. +X is on the skier's left. The two
+// nearest the timing line carry the lower and higher bell respectively.
+const ringers=[49,10,2,55]
+const sleeve=207,grip=208,brass=209,clapper=210
 
 function material(u,extra){
  const canvas=document.createElement('canvas')
@@ -35,13 +39,13 @@ function material(u,extra){
  const lettering=new T.CanvasTexture(canvas)
  lettering.flipY=false;lettering.anisotropy=4
  return new T.ShaderMaterial({side:T.DoubleSide,
-  uniforms:{...extra,mode:u.mode,sunMap:u.sunMap,grain:u.grain,words:{value:lettering},eventTime:{value:0}},
+  uniforms:{...extra,mode:u.mode,sunMap:u.sunMap,grain:u.grain,words:{value:lettering},eventTime:{value:0},cheer:{value:0}},
   vertexShader:`
    attribute vec4 paint;
    varying vec3 world,base,local;
    varying vec2 st;
    flat varying int code;
-   uniform float eventTime;
+   uniform float eventTime,cheer;
    void main(){
     local=position;st=uv;
     base=paint.rgb/255.;code=int(paint.w);
@@ -51,6 +55,32 @@ function material(u,extra){
      local.x+=f*.165*sin(a);
      local.y+=f*.052*cos(a*2.);
      local.z+=f*.063*cos(a);
+    }
+    if(code>=${sleeve}){
+     // The sleeve carries a shoulder-to-wrist weight. The fist and
+     // bell carry their signed offset from the same pivot in gate space.
+     int fan=(code-${sleeve})/4;
+     code-=fan*4;
+     float f=float(fan),side=local.x>0.?1.:-1.;
+     float rate=fan==0?2.6:fan==1?3.25:fan==2?2.89:2.33;
+     float beat=eventTime*(6.2831853*rate)+f*1.93+.26*sin(eventTime*4.4+f);
+     float lift=cheer*(.85+.15*cos(eventTime*4.1+f*2.7));
+     float w=code==${sleeve}?st.x:1.;
+     if(code!=${sleeve}){
+      float a=lift*(.54*sin(beat)-.093*cos(2.*beat))+.04;
+      vec2 p=st;
+      if(code==${clapper}){
+       // The iron swings from the crown inside the bell, trailing
+       // the wrist before touching the near side of the flared mouth.
+       float swing=lift*.31*sin(beat-1.42);
+       float c=cos(swing),s=sin(swing);
+       vec2 hinge=vec2(-.006,.14);
+       p=hinge+mat2(c,s,-s,c)*(p-hinge);
+      }
+      float c=cos(a),s=sin(a);
+      local.zy+=mat2(c,s,-s,c)*p-st;
+     }
+     local+=w*vec3(-side*.045*lift*cos(beat*.5),.113*(lift-1.)+.043*lift*cos(beat),-.062*lift*sin(beat+.71));
     }
     if(code==${flag}){
      float loose=st.x*(.53+.47*st.y);
@@ -129,6 +159,14 @@ function material(u,extra){
     vec3 ambient=mix(vec3(.54,.668,.82),vec3(.338,.405,.578),mode.z)*(.83+.17*n.y);
     c*=ambient+direct;
     if(code==${canvasRoof})c*=1.1+.087*facing;
+    if(code==${brass}){
+     // Amber reflections from the flared face, a cold strip from the
+     // sky and a hard glint on the turned lip.
+     vec3 bounce=reflect(-view,n);
+     float glint=pow(max(0.,dot(bounce,${sunAim})),24.)*shadow*light;
+     c=base*(.54+.34*abs(bounce.y)+.24*facing+.07*grit)
+       +vec3(.39,.248,.082)*smoothstep(.76,.98,bounce.y)+vec3(.93,.73,.32)*glint;
+    }
     if(code==${mirror})c+=vec3(.42,.52,.57)*smoothstep(-.05,.42,reflect(-view,n).y);
     if(code==${flag}||code==${cloth})c+=base*.104*light;
     float dist=length(world-cameraPosition);
@@ -249,7 +287,7 @@ function fence(d,h,a,b,c,e,n,solid){
 
 // The crowd stays in the gate batch. A sleeve carries distance from the
 // shoulder and a phase, so the two sections and the glove move together.
-function limb(d,a,b,r,R,col,lod=1,phase=0,q=0,t=0,count=6){
+function limb(d,a,b,r,R,col,lod=1,phase=0,q=0,t=0,count=6,kind=t?wave:0){
  const axis=new T.Vector3(...b).sub(new T.Vector3(...a)).normalize()
  const e=new T.Vector3(0,0,1)
  if(abs(axis.z)>.94)e.set(1,0,0)
@@ -259,11 +297,59 @@ function limb(d,a,b,r,R,col,lod=1,phase=0,q=0,t=0,count=6){
   return [pt[0]+x*u.x+y*v.x,pt[1]+x*u.y+y*v.y,pt[2]+x*u.z+y*v.z]
  }
  const uv=[q,phase,q,phase,t,phase,t,phase]
- for(let i=0;i<count;i++)d.quad(p(a,i,r),p(a,i+1,r),p(b,i+1,R),p(b,i,R),col,t?wave:0,lod,uv)
+ for(let i=0;i<count;i++)d.quad(p(a,i,r),p(a,i+1,r),p(b,i+1,R),p(b,i,R),col,kind,lod,uv)
+}
+// A pressed Alpine bell with a flattened waist, raised ribs, a folded
+// brass rim and a dark iron clapper. Hold it mouth up by its leather loop.
+function handbell(d,A,H,k,col,turn,i){
+ const size=[1.06,.96,.91,.98][i]
+ const B=[k*.291,H+.411,.139],W=[k*.315,H+.696,.247]
+ const step=i*4
+ limb(d,A,B,.104,.083,col,1,0,0,.42,8,sleeve+step)
+ limb(d,B,W,.089,.061,col,1,0,.42,1,8,sleeve+step)
+ // Pack the wrist position into the existing UVs. No new attributes,
+ // meshes or per-frame geometry uploads, including for the shadows.
+ const moving={quad(a,b,c,e,color,kind,lod){
+  const pts=[a,b,c,e]
+  const uv=pts.flatMap(([x,y,z])=>[sin(turn)*x+cos(turn)*z,y])
+  const fixed=pts.map(([x,y,z])=>[W[0]+x,W[1]+y,W[2]+z])
+  d.quad(...fixed,color,kind+step,lod,uv)
+ }}
+ const section=(a,b,r,R,color,kind=grip,n=8,lod=1)=>limb(moving,a,b,r,R,color,lod,0,0,0,n,kind)
+ section([0,-.055,-.02],[0,.008,0],.075,.079,carbon)
+ section([0,-.016,-.006],[0,-.006,-.002],.079,.081,ice)
+ section([0,0,0],[0,.072,.009],.081,.067,black)
+ section([0,.072,.009],[0,.087,.009],.067,.01,black)
+ section([-k*.055,.006,.02],[-k*.051,.048,.045],.033,.027,black)
+ // The leather handle passes through the fist and a riveted saddle.
+ for(const s of sides){
+  section([s*.061,.028,.007],[s*.049,.141,.014],.019,.016,oxblood)
+  section([s*.048,.109,.002],[s*.048,.109,.029],.009,.009,amber,brass,6,2)
+ }
+ section([-.065,.132,.011],[.065,.132,.011],.022,.022,0xd18c27,brass)
+ const n=12,ring=(i,y,r)=>{
+  const a=i*PI*2/n
+  return [r*size*cos(a),.13+y*size,.012+.81*r*size*sin(a)]
+ }
+ const wall=(low,r0,high,r1,color,metal=brass)=>{
+  for(let j=0;j<n;j++)moving.quad(ring(j,low,r0),ring(j+1,low,r0),ring(j+1,high,r1),ring(j,high,r1),color,metal,1)
+ }
+ wall(0,.01,.015,.079,0xcf8526)
+ wall(.015,.079,.062,.105,0xffcb55)
+ wall(.062,.105,.157,.109,0xf5b22f)
+ wall(.157,.109,.17,.114,0xb97826)
+ wall(.17,.114,.216,.135,0xffcd52)
+ wall(.216,.135,.232,.137,0xffe08b)
+ wall(.232,.137,.232,.123,0xea9b2d)
+ wall(.232,.123,.082,.087,0x714323,grip)
+ wall(.082,.087,.079,.001,0x382820,grip)
+ section([0,.14,.012],[0,.13+.219*size,.012],.013,.011,carbon,clapper)
+ section([0,.13+.2*size,.012],[0,.13+.239*size,.012],.027,.023,steel,clapper)
+ section([0,.13+.239*size,.012],[0,.13+.248*size,.012],.023,.001,ink,clapper)
 }
 const coats=[0xe29223,0x29354a,0x338194,0xe04428,0x585a73,0x175c88,0x297266,0xb52135,0x393e4c,0xccdae3]
 const pants=[0x243044,0x323845,0x322c34,0x202935,0xa37c45]
-function fan(d,h,x,z,orientation,id,staff=false){
+function fan(d,h,x,z,orientation,id,staff=false,bell=-1){
  const see=(p)=>h(x+cos(orientation)*p,z+sin(orientation)*p)
  const a=see(-.14),b=see(.14),y=(a+b)*.5
  const col=staff?red:coats[id%coats.length],leg=pants[(id*7)%pants.length]
@@ -299,7 +385,11 @@ function fan(d,h,x,z,orientation,id,staff=false){
   limb(d,[0,Y+.302,.034],[0,Y+.33,.032],.101,.003,staff?ink:coats[hat],1)
   if(!staff&&id%3===0)d.box(0,Y+.352,.029,.081,.083,.086,ice,0,2)
   for(const s of sides){
-   const handUp=cheers&&(id%2===0||s===1)
+   const handUp=cheers&&(id%2===0||s===1||bell>=0)
+   if(bell>=0&&s===1){
+    handbell(d,[s*.19,H+.13,.009],H,s,col,orientation,bell)
+    continue
+   }
    const phase=id*.859+s*.9
    const A=[s*.19,H+.13,.009],B=[s*(handUp?.365:.29),H+(handUp?.316:-.133),.118]
    const C=[s*(handUp?.27+.088*cos(id):.189),H+(handUp?.585+.046*sin(id):staff?-.303:.055),.288]
@@ -402,7 +492,7 @@ export function eventGeometry(start,height,finish=false){
     if(abs(Z)<2.78||s>0&&row&&abs(Z-9)<3.7)continue
     const X=s*(8.806+max(0,Z-13)*.224+.931*row+.173*cos(3.44*id))
     const turn=s*(PI*.5+.61+.29*sin(id*.34))
-    fan(d,h,X,Z,turn,id)
+    fan(d,h,X,Z,turn,id,false,ringers.indexOf(id))
    }
    for(const j of [0,1,2,3]){
     const Z=-13+j*2.03
@@ -459,9 +549,15 @@ export function createSite(scene,camera,height,u,extra){
    gates.push(mesh);scene.add(mesh)
   }
  }
- function update(sceneTime){
+ function update(sceneTime,rider){
   if(!site)return false
   paint.uniforms.eventTime.value=sceneTime
+  // Deterministic on seek and pause. Stop shaking if the skier passes
+  // far outside the course or clears the far end of the run-out.
+  const [x,z,yaw]=site.finish
+  const dx=sin(yaw),dz=cos(yaw),u=rider?rider.x-x:0,v=rider?rider.z-z:0
+  const along=u*dx+v*dz,side=u*dz-v*dx,S=T.MathUtils.smoothstep
+  paint.uniforms.cheer.value=rider?S(along,-35,0)*(1-S(along,12,30))*(1-S(abs(side),10,14)):0
   let moving=false
   for(const mesh of gates){
    const footing=mesh.userData.footing

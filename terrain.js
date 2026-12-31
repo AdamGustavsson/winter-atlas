@@ -6,7 +6,7 @@ import {hotelVertex} from './hotelRock.js'
 // A tile may split only where child vertices lie on its triangle planes.
 // The distance function is identical on every shared edge, even when
 // adjacent tiles are at different levels. The outer ring remains static.
-export const vertex=`
+export const terrainSurface=`
 uniform float altitude,reach;
 uniform sampler2D west,wallMap,wallSun;
 uniform highp sampler2D skiGround,skiLight;
@@ -158,6 +158,8 @@ vec3 morph(vec2 p,float width){
  if(t<=0.)return fine;
  return mix(fine,planeAt(p,width/32.),t);
 }
+`
+export const vertex=terrainSurface+`
 void main(){
  float s=modelMatrix[0][0];
  skirt=position.y;

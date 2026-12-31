@@ -12,4 +12,4 @@ export const contestants=[
  {id:'pourrie-ridge',first:'Wyatt',last:'Cole',country:'USA',bib:36,line:'La Crête',woman:false,
   skis:'dynastar-m-free-112',tuck:.22,tricks:[layout,mute,spread,flip],
   look:{coat:0xd54a27,navy:0x481d30,helmet:0x171d28,accent:0xffae5e,pack:0x272731,hair:0x503122}}
-]
+].map(skier=>({...skier,look:{...skier.look,bib:skier.bib}}))
