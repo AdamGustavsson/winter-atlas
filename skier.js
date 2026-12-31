@@ -2078,26 +2078,33 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     if(embrace){
      // Opposite shoulders receive the high arm. Slide the other glove
      // under the elbow and around the far side of the pack.
-     const {reach,wrap,pat,phone}=embrace
+     const {reach,wrap,pat,pocket,phone}=embrace
      const high=k>0
      const open=sum([L,k*.445],[F,.33],[U,high?(r.woman?1.59:1.43):1.14])
      const backHeight=high?(r.woman?1.5:1.328):(r.woman?1.105:1.038)+.065*pat
      const back=sum([L,high?.13:-.206-.064*pat],[F,.569],[U,backHeight])
      easy.lerp(open,reach).lerp(back,wrap)
-     if(high)easy.addScaledVector(L,.26*Math.sin(Math.PI*phone))
-     fore.lerp(sum([F,.45],[L,-k*.89],[U,-.21]).normalize(),wrap*(1-phone)).normalize()
+     if(high&&pocket){
+      // Draw the left hand back over Jules's sleeve to the shoulder
+      // strap, then let the phone clear the jacket on the way up.
+      const pouch=sum([hip],[spine,.452],[chest,.242],[D,-.018])
+      easy.lerp(pouch,pocket).addScaledVector(L,.16*Math.sin(Math.PI*pocket)+.112*Math.sin(Math.PI*phone))
+      easy.addScaledVector(U,.056*Math.sin(Math.PI*pocket))
+     }
+     fore.lerp(sum([F,.45],[L,-k*.89],[U,-.21]).normalize(),wrap*(1-(high?pocket:0))).normalize()
     }
     if(k>0&&tour?.phone){
      const phone=sum([headAt],[chest,.184],[H,.054],[U,-.039])
      const p=easy.clone().lerp(phone,tour.phone)
-     p.addScaledVector(H,.14*Math.sin(Math.PI*tour.phone))
+     p.addScaledVector(H,.057*Math.sin(Math.PI*tour.phone))
      if(!all.phone)own('phone',once('phone',()=>{
       const m=kit()
       m.soft(BLACK,RUBBER,0,0,0,.079,.157,.014,.006)
       m.soft(0x89aeb5,STEEL,.018,.052,-.007,.036,.034,.004,.002)
       return m.done()
      }))
-     put('phone',p,headUp,chest)
+     const reveal=S(tour.phone,0,.24)
+     put('phone',sum([p],[chest,-.044*(1-reveal)],[U,-.021*(1-reveal)]),headUp,chest)
      easy.copy(p).addScaledVector(chest,.036*S(tour.phone,0,.24))
     }
     if(heave)easy.lerp(sum([F,.44],[L,k*.29],[U,1.08]),heave)
@@ -2254,6 +2261,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const w=skin+march
    const bendOut=sum([B,k*lerp(.75+.17*helmetFlex,q?.4:.2,w)],[U,-.75+.22*helmetFlex],[A,lerp(-.35,q?-.5:-.95,w)])
    if(embrace)bendOut.lerp(sum([L,k],[U,k>0?.2:r.woman?-.35:-1.24]),embrace.reach)
+   if(k>0&&embrace?.pocket)bendOut.lerp(sum([L],[F,-.94],[U,.35]),embrace.pocket*(1-embrace.phone))
    if(crash&&!q){
     // Keep the elbow to the outside of its pole as a recovering
     // shoulder passes the hand. A downward guide alone can flip the
@@ -2310,7 +2318,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
      palms[k]=looseGlove(k,all[hand].geometry)
      own(name,palms[k].geometry)
     }
-    palms[k].pose(embrace.reach*(k===1?1-embrace.phone:1))
+    palms[k].pose(embrace.reach*(k===1?1-embrace.pocket:1))
     all[name].matrix.copy(all[hand].matrix)
     absent.push(hand)
    }else if(palms[k])absent.push(name)

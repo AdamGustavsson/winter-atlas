@@ -72,7 +72,7 @@ for(let frame=0;frame<=24*30;frame++){
     boots.set(id,boot)
    }else boots.delete(id)
    assert(model.parts['palm'+k].visible&&!model.parts['hand'+k].visible)
-   if(t>=127&&t<=134){
+   if(t>=127&&(!woman||k<0||t<=133)){
     const target=woman?jules:rider
     const palm=point(model,'palm'+k)
     assert(Math.hypot(palm.x-target.x,palm.z-target.z)<.32,'hand must wrap the other person')
@@ -80,6 +80,12 @@ for(let frame=0;frame<=24*30;frame++){
   }
  }
  assert(point(rig,'lou').distanceTo(point(sibling,'jules'))>.235,'helmets must pass one another')
+ assert.equal(!!rig.parts.phone?.visible,t>134.68,'phone appears only after reaching the shoulder strap')
+ if(t>134.68){
+  const phone=point(rig,'phone')
+  assert(phone.distanceTo(point(rig,'palm1'))<.09,'phone stays in the glove')
+  if(t>=136.6)assert(phone.distanceTo(point(rig,'lou'))<.24,'phone reaches the ear')
+ }
 }
 assert.deepEqual(story.frame(122).rider,anchors,'the pair must return to their starting marks on seek')
 story.release()
@@ -92,6 +98,7 @@ for(const woman of [true,false]){
   rig.update({x:0,z:0,yaw:0,gaze:0,dip:0,woman,speed:0,lean:0,
    tour:{kind:'stand',go:0,phase:0,stride:1,summit:screenTime!=null,screenTime}},eye,1,screenTime??0)
   assert.equal(rig.parts[base].visible,screenTime==null)
+  assert(!rig.parts.phone.visible,'seeking back must hide the phone')
   assert(!rig.parts.palm1.visible&&rig.parts.hand1.visible,'restore the pole grip after the embrace')
   assert.equal(rig.parts[name].visible,screenTime!=null)
   assert.equal(rig.parts[name+'Kit'].visible,screenTime!=null)

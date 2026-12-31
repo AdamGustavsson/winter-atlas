@@ -16,9 +16,10 @@ function stepIn(time,travel,lou){
  const weight=swing(first)-swing(second)+.65*swing(last)
  const close=S(t,.97,2.1),settle=S(time,126.1,127.6)
  const reach=S(t,-.32,.94),wrap=S(t,.95,2.26)
- const phone=lou?S(time,134.25,136.35):0
+ const pocket=lou?S(time,133.12,134.58):0
+ const phone=lou?S(time,134.68,136.43):0
  const squeeze=S(time,127.6,129.6)*(1-S(time,130,133.7))
- return {forward,feet,close,settle,reach,wrap,phone,squeeze,
+ return {forward,feet,close,settle,reach,wrap,pocket,phone,squeeze,
   shift:-.051*weight+.021*close,
   dip:.032*(swing(first)+swing(second)+swing(last))+(lou?.009:.054)*close,
   bow:.035*reach+.147*close+.018*settle+.012*squeeze,
