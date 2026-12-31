@@ -1452,7 +1452,11 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
   if(route>=0)goOuting(route,along[1])
  }
  if(link==='bosses-ridge')startFlight('mulets',157.5)
- if(link==='grands-mulets-story')goOuting(3,'story')
+ if(link==='grands-mulets-story'){
+  const summit=url.searchParams.get('scene')==='summit'
+  if(summit){url.searchParams.delete('scene');history.replaceState(null,'',url)}
+  goOuting(3,'story',summit?115:undefined)
+ }
  if(link==='grands-mulets-flight')startFlight('mulets')
  if(link==='piton-nord-approach')startFlight('tram',79.4)
  if(link==='icefall-approach')startFlight('flight',62.6)
@@ -1758,7 +1762,9 @@ function paint(now){
  camera.updateMatrixWorld()
  if(changed)$('#needle').style.transform='rotate('+(Math.PI-a)+'rad)'
  const sceneTime=touring?flightEpoch+(flight.valleyTime?.(progress)??progress)+(manual?.elapsed||0):now*.001
- marks.begin(touring,sceneTime,camera.position)
+ // On the summit the scene is blocked independently of the tour. Don't
+ // reconstruct the approach tracks of every party on the same shelf.
+ marks.begin(touring&&!anchor?.tour?.summit,sceneTime,camera.position)
  if(touring&&filmKind===speedFilm.kind)flight.tracks(marks)
  const effects=resorts.update(state,touring,sceneTime,touring&&!manual&&!flight.frame&&!rescue?cameraFrames()[Math.min(flight.length-1,Math.floor(progress*10)+75)]:null,filmKind,touring?progress/duration:0,changed,
   touring&&busFilms.includes(flight.railFilm)?flight.railFilm.sectors:
@@ -2188,7 +2194,7 @@ function accompany(){
 }
 let resumeArea=null,doing='',savedOuting='',lady=Math.random()<.5
 // Go on a tour with one skier, from the first step to the last.
-async function goOuting(route,view){
+async function goOuting(route,view,pausedAt){
  if(touring)stopTour()
  const name=routeNames[route]
  savedOuting=location.hash.slice(1);if(/^(ski|follow)-/.test(savedOuting))savedOuting=''
@@ -2207,7 +2213,7 @@ async function goOuting(route,view){
  const key=story?'muletsStory':'outing'
  if(story)tourRoute.muletsStory=3
  films[key]=Promise.resolve(film)
- await startFlight(key)
+ await startFlight(key,pausedAt)
 }
 // The story keeps its pause button and pointer while the rest fades.
 let resting=0,lock=null

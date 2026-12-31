@@ -1,7 +1,7 @@
 // The same pressure, takeoff extension and touchdown drive each rider.
 // Offsets are in the skier's own frame in metres, before limb IK. The
 // pose is a function of the current sample, including after a camera seek.
-import {MathUtils} from 'three'
+import {MathUtils,Quaternion} from 'three'
 const {smoothstep:S}=MathUtils
 const {abs,max,sin}=Math
 
@@ -15,7 +15,11 @@ export function competitorMotion(r,j,moving,ready,tuck,stroke,fall){
  if(!free)return null
  const ski=free*moving*(1-ready)*(1-tuck)*(1-(r.skid||0))
  const load=free*max(r.load||0,j?.load||0)
- const pop=free*max(r.pop||0,j?.extend||0)
+ const drive=max(r.pop||0,j?.extend||0),pop=free*drive
+ // Start swinging the baskets out as the legs extend. The last part
+ // follows in the air. Let the leading hand return before a kick ends.
+ const carry=j?.airborne?(1-.28*j.extend*j.extend)*(1-j.reach**3)*(1-.28*S(j.sweep||0,0,.4)):.72*drive
+ const pole=carry*Math.sqrt(free)
  const flight=free*(j?.tuck||0)
  const layout=free*(j?.layout||0)
  const reach=free*(j?.reach||0)
@@ -36,7 +40,7 @@ export function competitorMotion(r,j,moving,ready,tuck,stroke,fall){
   // Manon keeps her hands downhill and drives both fists through the
   // lip. She folds early, then returns the hands over the shovels.
   return {
-   free,guard,sink:.022*ski+.026*load+.017*force,
+   free,guard,pole,sink:.022*ski+.026*load+.017*force,
    bend:.11*ski+.09*load+.10*flight+.08*layout+.065*force,
    roll:0,chin:-.045*load-.07*layout+.058*reach,
    wide:-.054*ski-.065*load-.089*pop-.052*flight-.087*reach-.065*force,
@@ -50,7 +54,7 @@ export function competitorMotion(r,j,moving,ready,tuck,stroke,fall){
   // wide through the catch, lifting again as the legs rebound.
   const swing=j?.airborne?1-S(j.extend,.64,1):0
   return {
-   free,guard,sink:.025*load+.027*force-.018*spring,
+   free,guard,pole,sink:.025*load+.027*force-.018*spring,
    bend:-.067*ski+.035*load-.15*layout-.044*pop-.10*spring,
    roll:0,chin:.045*ski+.08*pop+.088*layout,
    wide:.068*ski+.11*load+.142*pop+.092*flight+.11*reach+.126*force+.067*spring,
@@ -63,7 +67,7 @@ export function competitorMotion(r,j,moving,ready,tuck,stroke,fall){
  // the binding, then sweeps the trailing hand back through to recover.
  const punch=.31*ski+.5*load+.88*pop+.58*flight+layout+.75*reach-.74*force+.5*spring
  return {
-  free,guard,sink:.027*load+.036*force,
+  free,guard,pole,sink:.027*load+.036*force,
   bend:.042*ski+.098*load-.07*layout+.154*force,
   roll:.133*punch,chin:-.07*load+.06*layout-.065*force,
   wide:.029*ski+.045*load+.039*pop+.052*force,
@@ -83,4 +87,24 @@ export function competitorGrip(style,grip,shoulder,side,up,ahead,k){
    .addScaledVector(up,raise+1.32*k*split).addScaledVector(ahead,drive+2.55*k*lead)
   grip.lerp(wrist,layout)
  }
+}
+
+// Pivot the pole about the solved grip. Test the direction toward
+// the sleeve a quarter of the way from the cuff to the elbow.
+// Always go around its outside so a passing wrist cannot swap sides.
+const pivot=new Quaternion()
+export function competitorPole(style,grip,wrist,elbow,pole,side,k,fore){
+ if(!style.pole)return
+ const sleeve=elbow.clone().lerp(wrist,.75).sub(grip).normalize()
+ const along=-pole.dot(sleeve)
+ if(along<=.25)return
+ const out=side.clone().addScaledVector(sleeve,-side.dot(sleeve))
+ out.multiplyScalar(k/max(.5,out.length()))
+ const swing=Math.min(.695,.77*along+pole.dot(out))
+ if(swing<=0)return
+ const prior=pole.clone()
+ pole.addScaledVector(out,-swing*style.pole*S(along,.25,.85)).normalize()
+ // Carry the glove with the handle, including when a near-horizontal
+ // shaft would make the roll about the wrist ambiguous.
+ fore.applyQuaternion(pivot.setFromUnitVectors(prior,pole))
 }

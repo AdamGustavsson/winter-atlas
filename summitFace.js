@@ -61,7 +61,7 @@ export function summitFace(woman){
  function pose(t){
   if(t===previous)return
   previous=t
-  const laugh=S(t,woman?129.8:129,131.4)*(1-S(t,139,143))
+  const laugh=S(t,woman?122.7:123.9,125.6)*(1-S(t,139,143))
   const breath=(at,rate)=>{
    const p=(t-at)*rate
    return S(p,0,.38)*(1-S(p,1.05,1.6))*.47+S(p,1.68,1.96)*(1-S(p,2.52,3.32))*.84

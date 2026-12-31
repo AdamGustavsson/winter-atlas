@@ -1047,6 +1047,8 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   // Whoever arrives first waits for the others.
   const delay=one.story?hesitation(rider?.storyTime):0
   const o=place(one,Math.min(sceneTime-delay,end-one.start),mate)
+  const paired=one.story&&rider?.jules
+  if(paired){o.x=paired.x;o.z=paired.z}
   const climb=one.story&&arrival(rider?.storyTime,true,height)
   if(climb)arrivalPose(o,climb)
   const D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
@@ -1063,7 +1065,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   if(!figure||!o.stretch&&!climb||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
   one.near=true
   // Don't put the lens inside a companion when the track doubles back.
-  if(D<2||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
+  if(!paired&&(D<2||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1)){figure.update(null);return true}
   const over=one.start+sceneTime-end
   if(over>0){
    o.pause={wait:over,remaining:Infinity,part:11,from:s.kind,to:s.kind,seed:one.k,rack:o.yaw}
@@ -1088,14 +1090,14 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
     const toward=Math.atan2(rider.x-o.x,rider.z-o.z)
     tour.summit=true
     tour.screenTime=t
-    tour.hold=S(t,115.13,116.75)*(1-S(t,129,130.3))
+    tour.embrace=rider.jules.pose
+    tour.hold=S(t,115.13,116.75)*(1-S(t,122.25,123.8))
     // Let the shoulders rise on the intake and tip over the grips
     // again on the slower exhalation. Both gestures follow film time.
     const lift=p=>S(p,0,1.32)*(1-S(p,1.72,2.96))
-    const intake=lift((t-117.15)*.96)+lift((t-123.15)*.9)
-    tour.heave=S(t,115.5,117.35)*(1-S(t,126.6,129))*(.93-.29*intake)
+    const intake=lift((t-117.15)*.96)
+    tour.heave=S(t,115.5,117.35)*(1-S(t,121.5,123.7))*(.88-.125*intake)
     tour.sit=tour.brace=tour.shade=tour.point=0
-    tour.laugh=S(t,128,130)*(1-S(t,137,141))*Math.sin(t*13)
     tour.scan=0
     o.yaw=toward
    }

@@ -36,6 +36,52 @@ for(const aspect of [360/780,1,1.6,2.1])for(let i=0;i<420;i++){
  assert(frame.shot.every(Number.isFinite))
  assert(Math.hypot(x-10,z-10)>2.1,'keep Jules visible until the cut')
 }
+const anchors=story.frame(122).rider
+const kit=new Map(),boots=new Map()
+const point=(model,name)=>new T.Vector3().setFromMatrixPosition(model.parts[name].matrixWorld)
+const sibling=skier({scene:new T.Scene(),u,extra:{},air:'',snow})
+let lastRadius=0
+for(let frame=0;frame<=24*30;frame++){
+ const t=122+frame/30,{rider,shot}=story.frame(t,762/684)
+ const {jules}=rider
+ assert(shot.every(Number.isFinite))
+ const gap=Math.hypot(rider.x-jules.x,rider.z-jules.z)
+ assert(gap>=.55-1e-6&&gap<=1.72+1e-6)
+ if(t>=126.5)assert(Math.abs(gap-.55)<1e-6,'both arrive within reach')
+ if(t>=136){
+  const radius=Math.hypot(shot[0]-shot[3],shot[2]-shot[5])
+  assert(radius+1e-6>=lastRadius&&(!lastRadius||radius<lastRadius*1.065),'smooth retreat')
+  if(t>144.5)assert(Math.abs(radius-13650)<.01,'hold the final wide shot')
+  lastRadius=radius
+ }
+ if(t>138)continue
+ for(const [model,who,woman] of [[rig,rider,true],[sibling,jules,false]]){
+  const embrace=woman?rider.tour.embrace:jules.pose
+  model.update({x:who.x,z:who.z,yaw:who.yaw,gaze:who.yaw,lean:0,dip:0,woman,speed:0,
+   tour:{kind:'stand',go:0,phase:0,summit:true,screenTime:t,phone:embrace.phone,embrace}},eye,1,t)
+  model.group.updateMatrixWorld(true)
+  for(const k of [-1,1]){
+   for(const name of ['pole'+k,'ski'+k]){
+    const key=woman+name,at=point(model,name)
+    if(!kit.has(key))kit.set(key,at)
+    assert(kit.get(key).distanceTo(at)<1e-6,'planted kit moved with the hug')
+   }
+   const boot=point(model,'boot'+k),id=woman+':'+k
+   if(embrace.feet[k].lift===0){
+    if(boots.has(id))assert(boots.get(id).distanceTo(boot)<1e-6,'planted boot slid')
+    boots.set(id,boot)
+   }else boots.delete(id)
+   assert(model.parts['palm'+k].visible&&!model.parts['hand'+k].visible)
+   if(t>=127&&t<=134){
+    const target=woman?jules:rider
+    const palm=point(model,'palm'+k)
+    assert(Math.hypot(palm.x-target.x,palm.z-target.z)<.32,'hand must wrap the other person')
+   }
+  }
+ }
+ assert(point(rig,'lou').distanceTo(point(sibling,'jules'))>.235,'helmets must pass one another')
+}
+assert.deepEqual(story.frame(122).rider,anchors,'the pair must return to their starting marks on seek')
 story.release()
 // A close-up can be entered directly or revisited from the map. Only
 // the siblings lower their gaiters. The goggle line must not stretch
@@ -46,6 +92,7 @@ for(const woman of [true,false]){
   rig.update({x:0,z:0,yaw:0,gaze:0,dip:0,woman,speed:0,lean:0,
    tour:{kind:'stand',go:0,phase:0,stride:1,summit:screenTime!=null,screenTime}},eye,1,screenTime??0)
   assert.equal(rig.parts[base].visible,screenTime==null)
+  assert(!rig.parts.palm1.visible&&rig.parts.hand1.visible,'restore the pole grip after the embrace')
   assert.equal(rig.parts[name].visible,screenTime!=null)
   assert.equal(rig.parts[name+'Kit'].visible,screenTime!=null)
   const {position,normal}=rig.parts[name].geometry.attributes

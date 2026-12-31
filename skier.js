@@ -337,7 +337,7 @@ function headlamp(){
  return m.done()
 }
 // A glove closed around the grip. The pole runs along y, knuckles face z.
-function hand(side){
+function hand(side,open=false){
  const m=kit()
  // The insulated gauntlet narrows into the heel of the palm. The thumb
  // webbing sits between the pole and glove, visible in the helmet view.
@@ -349,6 +349,15 @@ function hand(side){
  // Each insulated finger wraps the pole in one continuous surface. Its
  // cross sections narrow at the flex creases and rotate into a suede pad.
  function digit(points,thumb=false){
+  if(open&&!thumb){
+   // Uncurl the same insulated finger, preserving the length between
+   // adjacent rings. The tips still curve lightly around the pack.
+   let length=0
+   points=points.map(([x,y,z,r],i)=>{
+    if(i)length+=Math.hypot(x-points[i-1][0],z-points[i-1][2])
+    return [points[0][0]-.155*(1-Math.cos(length/.21)),y,points[0][2]+.21*Math.sin(length/.21),r]
+   })
+  }
   m.loft(GLOVE,LEATHER,points.map(([x,y,z,r],i)=>{
    const prev=points[Math.max(0,i-1)],next=points[Math.min(i+1,points.length-1)]
    const angle=Math.atan2(side*(next[0]-prev[0]),next[2]-prev[2])
@@ -374,6 +383,21 @@ function hand(side){
    [-.033,.048,.011,.016],[-.031,.047,.021,.012],[-.029,.046,.026,.006]],true)
  m.bent(0xf5c794,CLOTH,[[side*.021,.035,-.054],[-side*.009,.046,-.043],[-side*.031,.053,-.024],[-side*.041,.052,-.007]],.0013,5)
  return m.done()
+}
+// Only the two close-up rigs need movable fingers. Never mutate the
+// cached geometry that all other skiers use to hold a pole.
+function looseGlove(side,closed){
+ const relaxed=once('relaxed'+side,()=>hand(side,true)),geometry=closed.clone()
+ let previous=0
+ return {geometry,pose(amount){
+  if(amount===previous)return
+  previous=amount
+  for(const name of ['position','normal']){
+   const attr=geometry.attributes[name],a=closed.attributes[name].array,b=relaxed.attributes[name].array
+   for(let i=0;i<a.length;i++)attr.array[i]=lerp(a[i],b[i],amount)
+   attr.needsUpdate=true
+  }
+ }}
 }
 function stick(side){
  const m=kit()
@@ -1027,7 +1051,7 @@ function joint(a,b,l1,l2,dir){
 // Shared by the continuous skier and the time-sampled rescue cast.
 // Inputs describe the current turn, independent of playback speed.
 const U=v(0,1,0)
-import {competitorGrip,competitorMotion} from './competitorMotion.js'
+import {competitorGrip,competitorMotion,competitorPole} from './competitorMotion.js'
 export function skiStance({lean,camber,moving,flex,release,brake=0,tuck=0,ready=0,bendKnees=0,transfer=0}){
   const pressure=S(Math.abs(lean),.04,.59),bank=Math.sin(lean)
   const incline=clamp(lean-.58*camber,-.92,.92)
@@ -1210,7 +1234,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   if(mesh.material!==near)shadows.push([projected.add(mesh),mesh])
   return all[name]=mesh
  }
- const cloth={},portraits={}
+ const cloth={},portraits={},palms={}
  const cover=(name,part,rows,sides)=>{cloth[name]=sleeve(part,Math.round(rows*fine),Math.round(sides*fine),name==='leg-1'?-1:1);own(name,cloth[name].g)}
  for(const k of signs){own('ski'+k,once('ski'+k,()=>ski(k)));own('boot'+k,once('boot'+k,()=>boot(k)));own('pole'+k,once('pole'+k,()=>stick(k)));own('skiPlank'+k,once('skiPlank'+k,()=>flexGeometry(plank(),k)));own('cuff'+k,once('cuff'+k,()=>cuff(k)));own('hand'+k,once('hand'+k,()=>hand(k)));cover('arm'+k,2,30,20);cover('view'+k,2,30,20);own('grip'+k,all['hand'+k].geometry);own('gripPole'+k,all['pole'+k].geometry);cover('leg'+k,3,34,24)}
  own('head',once('head',()=>head(false)));own('headW',once('headW',()=>head(true)));own('hood',once('hood',()=>hood()));own('gopro',once('gopro',()=>gopro()));own('headlamp',once('headlamp',()=>headlamp()));own('hips',once(guide?'guideHips':'hips',()=>hips(guide)));own('pack',once(guide?'guidePack':'pack',()=>pack(guide)));cover('braid',4,44,12);cover('coat',1,34,40)
@@ -1421,7 +1445,8 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const level=snowAt(r.x+L.x*side+X*.22,r.z+L.z*side+Z*.22)
    dipToSki=clamp(ground-level,0,.32)*Math.abs(binding)
   }
-  const idle=stand*(1-sit),breath=Math.sin(now*1.72+(tour?.pause?.seed||0)*2)
+  const embrace=tour?.embrace
+  const idle=embrace?0:stand*(1-sit),breath=Math.sin((tour?.screenTime??now)*1.72+(tour?.pause?.seed||0)*2)*(embrace?.28:1)
   const lower=rope?march:0,weight=go*beat,drop=Math.cos(phase*2)
   const pivot=tour?.pause?.pivot??r.pivot
   // Keep the jacket facing more down the hill as the legs steer across
@@ -1479,6 +1504,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   // Squat over the binding, then transfer weight toward the planted
   // tail. This moves the shoulder with the chest rather than detaching it.
   hip.addScaledVector(acrossRack,.08*sideOfRack*sideReach)
+  if(embrace){
+   hip.addScaledVector(L,embrace.shift).addScaledVector(F,.083*embrace.close+.006*embrace.squeeze)
+   hip.y-=embrace.dip
+  }
   if(landing)hip.addScaledVector(L,landing.shift)
   if(grind)hip.addScaledVector(tangent,.16*grind)
   if(press)hip.addScaledVector(tangent,.42*press).addScaledVector(normal,.075*press)
@@ -1506,14 +1535,15 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   const bow=lerp(Math.max(0,-fall),.32,wall)
   // Hips rise first. Delay the chest through the middle of the drive,
   // keeping a forward hinge even at the top of the extension.
-  const heave=tour?.heave||0,laugh=tour?.laugh||0
-  const bend=.75*heave+.052*laugh+blend(ski.bend,.19+.42*bow+.054*go*Math.sin(2*phase-.64),.24+.35*bow,.03,2.2)
+  const heave=tour?.heave||0
+  const bend=.75*heave+(embrace?.bow||0)+blend(ski.bend,.19+.42*bow+.054*go*Math.sin(2*phase-.64),.24+.35*bow,.03,2.2)
     -.6*(jump?.layout||jump?.spread||0)
     +(jump ? .42*jump.load-.46*jump.extend+.52*jump.tuck+.53*jump.fold:0)
     +.19*pushOff+.24*pop*(1-pop)
     +.42*preload-.46*pop+.54*load-.43*quiet+.66*brace+.09*sit+.014*breath*(stand+quiet)
     +.19*(body.brace-brake)*glide
   const spine=skiSpine(lerp(lean,shoulderBank,moving),L,D,bend+(style?.bend||0),pushNormal,glide)
+  if(embrace)spine.addScaledVector(L,.072*embrace.tuck).normalize()
   if(landing)spine.addScaledVector(L,landing.sway).normalize()
   if(grab)spine.addScaledVector(U,-.42*Math.abs(grab)+.16*Math.abs(scissors)).normalize()
   if(sideReach)spine.addScaledVector(acrossRack,.22*sideOfRack*sideReach).normalize()
@@ -1550,6 +1580,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    // entire stagger on the snow instead of offsetting a solved foot.
    const stagger=landing?floatLead*(1-landing.brace)+landing.lead:floatLead
    let lead=-k*(ski.lead+stagger)*glide+.29*gait.lead*stepLength*(skin+march)+sit*(.42+k*.066)
+   if(embrace)lead=embrace.feet[k].lead
    let side=k*(lerp(width,.115+.03*(stand+change),W)+.058*sit+.06*lower-narrow)
    let splay=0,hold=0,edgeLoad=0,setEdge=0
    if(crash){
@@ -1607,6 +1638,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     edge=clamp(lean*1.1,-.95,.95)
     foot.y=Math.max(snowAt(wx,wz),(front+back)/2)-ground+.054*Math.abs(Math.sin(edge))*.8+(step?.lift||0)+.018*skin*go*gait.lift+.084*(shuffle?.lift||0)+march*go*(.116+.066*S(-fall,.1,.6))*gait.lift-.034*(1-on)
    }
+   if(embrace)foot.y+=embrace.feet[k].lift
    if(climb){
     const p=climb.feet[k]
     foot.set(p.x-r.x,p.y-ground-.037,p.z-r.z)
@@ -1810,7 +1842,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const {cue,foot,along,up}=stance[k]
    if(!packed&&!cue.release)continue
    const t=cue.lift,arc=Math.sin(Math.PI*t),slot=k*sideOfRack
-   const parked=tour?.summit?sum([acrossRack,slot*.1],[forwardRack,-.68]):sum([acrossRack,slot*.5],[forwardRack,-.025])
+   const parked=tour?.summit?sum([acrossRack,slot*.1],[forwardRack,-.68-(embrace?.forward||0)]):sum([acrossRack,slot*.5],[forwardRack,-.025])
    parked.y=snowAt(r.x+parked.x,r.z+parked.z)-ground+.69
    // First clear the boot sideways. Pivot the tip up about the tail,
    // then lower the tail into the snow. The binding and plank stay rigid.
@@ -1829,9 +1861,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   // Scan down the fall line again while catching a breath after a stop.
   const glance=quiet*(.115*Math.sin(now*1.14)+.058*Math.sin(now*2.7))
   const look=clamp(turn(r.gaze-face+(climb?.look||0)*(climb?.rock?-.17:.27)),-1.6,1.6)*.6+face-.24*bank*moving+glance-.095*moving*Math.tanh(rate)+.8*spot
-  const dipHead=-.1-.35*heave+.068*laugh-clamp(fall,-.2,.6)*.45-.055*body.brace+.028*quiet*breath
+  const dipHead=-.1-.35*heave-clamp(fall,-.2,.6)*.45-.055*body.brace+.028*quiet*breath
    +.19*Math.sin(Math.abs(jump?.flip||0))+.11*Math.abs(spot)-.09*(jump?.reach||0)+(landing?.chin||0)+(style?.chin||0)
   const H=v(Math.sin(look),lerp(dipHead,-.12-.9*change-.3*brace+.145*sit-.23*lower-.55*(tour?.kick?.turning||0)*(1-(r.own?1:0))+(climb?-.23+.35*climb.look+.035*Math.sin(phase):0),W),Math.cos(look)).normalize()
+  if(embrace)H.applyAxisAngle(U,.6*embrace.tuck).addScaledVector(U,-.19*embrace.settle+.14*embrace.phone).normalize()
   const crown=v().crossVectors(H,v().crossVectors(U,H).normalize())
   const headAxis=sum([crown,1],[L,-Math.sin(shoulderBank*.13)])
   const headUp=crash?mix(U,spine,.77*falling.down).normalize():U
@@ -1840,6 +1873,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    H.lerp(crash.local(-.072,.19,1).normalize(),falling.down).normalize()
   }
   const headAt=sum([neck],[headUp,.195-.05*tuck],[H,.07+.05*tuck])
+  if(embrace)headAt.addScaledVector(L,.063*embrace.tuck).addScaledVector(U,-.031*embrace.settle-.021*embrace.squeeze)
   if(crash)crash.clear(headAt,.18)
   for(const name of [r.woman?'headW':'head','gopro','headlamp'])put(name,headAt,headAxis,H)
   if(crash)settlePack(all.pack.matrix,falling,crash,guide,all[r.woman?'headW':'head'].matrix)
@@ -1876,6 +1910,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    // room to extend the outside elbow while the inside one folds.
    const helmetFlex=q&&r.pop!=null&&!guide&&!tour?glide:0
    const shoulder=q?mix(sum([q],[upward,-.3],[B,k*.2],[ahead,-.08+.105*helmetFlex]),sum([q],[U,-.3],[B,k*.23],[A,-.2]),W):anchor
+   // The uphill sibling ducks his right shoulder under Lou's arm.
+   // Leave the upper sleeve clear while she lifts the phone.
+   if(embrace&&r.woman&&k>0)shoulder.addScaledVector(L,.022*embrace.wrap*(1-embrace.phone))
+   if(embrace&&!r.woman&&k<0)shoulder.addScaledVector(U,-.05*embrace.wrap).addScaledVector(F,-.029*embrace.wrap)
    const handlingSki=cues[k].reach
    if(q&&handlingSki)shoulder.lerp(anchor,handlingSki)
    const reach=q?lerp(.72,.59,handlingSki):.59,limit=reach*.975
@@ -2037,6 +2075,18 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     const rest=sum([knee],[U,.112],[L,k*.024],[F,.012+.025*breath])
     if(cues[-k].reach)work.lerp(mix(knee,foot,.3).addScaledVector(L,k*.12),cues[-k].reach)
     easy.lerp(rest,Math.max(sit,brace))
+    if(embrace){
+     // Opposite shoulders receive the high arm. Slide the other glove
+     // under the elbow and around the far side of the pack.
+     const {reach,wrap,pat,phone}=embrace
+     const high=k>0
+     const open=sum([L,k*.445],[F,.33],[U,high?(r.woman?1.59:1.43):1.14])
+     const backHeight=high?(r.woman?1.5:1.328):(r.woman?1.105:1.038)+.065*pat
+     const back=sum([L,high?.13:-.206-.064*pat],[F,.569],[U,backHeight])
+     easy.lerp(open,reach).lerp(back,wrap)
+     if(high)easy.addScaledVector(L,.26*Math.sin(Math.PI*phone))
+     fore.lerp(sum([F,.45],[L,-k*.89],[U,-.21]).normalize(),wrap*(1-phone)).normalize()
+    }
     if(k>0&&tour?.phone){
      const phone=sum([headAt],[chest,.184],[H,.054],[U,-.039])
      const p=easy.clone().lerp(phone,tour.phone)
@@ -2048,7 +2098,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
       return m.done()
      }))
      put('phone',p,headUp,chest)
-     easy.copy(p).addScaledVector(chest,.036)
+     easy.copy(p).addScaledVector(chest,.036*S(tour.phone,0,.24))
     }
     if(heave)easy.lerp(sum([F,.44],[L,k*.29],[U,1.08]),heave)
     if(k>0&&tour?.point)easy.lerp(sum([neck],[D,.56],[U,.036],[chest,.36]),tour.point)
@@ -2135,7 +2185,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     shaft=sum([spine],[chest,-k*.1]).normalize()
    }
    if(park){
-    const here=tour?.summit?sum([L,k*.29],[F,.43]):sum([acrossRack,k*sideOfRack*.355],[forwardRack,.275])
+    const here=tour?.summit?sum([L,k*.53],[F,.32-(embrace?.forward||0)]):sum([acrossRack,k*sideOfRack*.355],[forwardRack,.275])
     here.y=snowAt(r.x+here.x,r.z+here.z)-ground+1.015
     const axis=sum([U],[acrossRack,-k*sideOfRack*.065],[forwardRack,-.07]).normalize()
     stick=mix(stick,here,park)
@@ -2200,11 +2250,10 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
     const level=-(fore.x*pole.x+fore.z*pole.z)/Math.max(.5,1+pole.y)
     fore.y=lerp(fore.y,level,glide*S(parallel,.45,.84))
    }
-   put((q?'grip':'hand')+k,grip,pole,fore)
-   put(poleMesh,stick,shaft,fore)
    // Walking, the elbows stay close and point back.
    const w=skin+march
    const bendOut=sum([B,k*lerp(.75+.17*helmetFlex,q?.4:.2,w)],[U,-.75+.22*helmetFlex],[A,lerp(-.35,q?-.5:-.95,w)])
+   if(embrace)bendOut.lerp(sum([L,k],[U,k>0?.2:r.woman?-.35:-1.24]),embrace.reach)
    if(crash&&!q){
     // Keep the elbow to the outside of its pole as a recovering
     // shoulder passes the hand. A downward guide alone can flip the
@@ -2215,6 +2264,9 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    const elbow=joint(shoulder,wrist,reach*.52,reach*.48,bendOut)
    if(wallNormal)swivel(shoulder,wrist,elbow,wallNormal,cushion(r.wall.distance+elbow.dot(wallNormal)-.094,.12))
    if(crash)crash.raiseElbow(shoulder,wrist,elbow)
+   if(style&&!q)competitorPole(style,grip,wrist,elbow,pole,B,k,fore)
+   put((q?'grip':'hand')+k,grip,pole,fore)
+   put(poleMesh,stick,shaft,tour?.summit?forwardRack:fore)
    if(crash&&!q&&k===falling.sign)projected.contact.arm(shoulder,elbow)
    // Extend just the first-person sleeve past the lower frame edge.
    // Keep the solved elbow, wrist, pole and third-person pose unchanged.
@@ -2251,6 +2303,18 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    absent.push(base)
   }
   for(const name in portraits)if(portrait!==name)absent.push(name,name+'Kit')
+  for(const k of signs){
+   const name='palm'+k,hand='hand'+k
+   if(embrace){
+    if(!palms[k]){
+     palms[k]=looseGlove(k,all[hand].geometry)
+     own(name,palms[k].geometry)
+    }
+    palms[k].pose(embrace.reach*(k===1?1-embrace.phone:1))
+    all[name].matrix.copy(all[hand].matrix)
+    absent.push(hand)
+   }else if(palms[k])absent.push(name)
+  }
   // The skier's-eye view is the helmet camera's, so only its shadow is seen.
   if(!tour?.phone)absent.push('phone')
   if(!secured)absent.push('rack','web-1','web1')

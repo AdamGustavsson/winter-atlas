@@ -2,6 +2,8 @@ import {arrival,arrivalPose} from './refugeClimb.js'
 import {tourPose} from './motion.js'
 import {bridge} from './outing.js'
 import {pair,put} from './i18n.js'
+import {summitPair,pullAway} from './summitPair.js'
+import {MathUtils} from 'three'
 
 export const storyFilm={
  kind:'muletsStory',title:'Ten more steps',sub:'Grands Mulets · Mont Blanc',duration:146,
@@ -38,10 +40,9 @@ const edits=[
  [110,55586,1.38,1.13,4.6,4.15,1.76,1.19,.06],
  // Keep the entire push-in outside the companion camera exclusion radius.
  [115,55639,2.08,2.26,2.34,2.12,1.47,1.29,-.06],
- [122,55646,.65,.81,2.38,2.18,1.61,1.37,.11],
- // Stay on Lou until the smile breaks. Open out on the shared laugh.
- [131.7,55655.7,1.7,1.89,3.8,3.55,1.65,1.19,0],
- [136,55660,1.89,2.38,3.55,25,1.65,1.19,0]
+ [122,55646,1.31,1.69,2.95,1.73,1.62,1.34,0],
+ [131.7,55655.7,1.12,1.39,1.7,2.15,1.57,1.34,0],
+ [136,55660,1.39,1.788,2.15,13650,1.57,1.34,0]
 ]
 // Original fictional first-person account. Leave space for the sound of
 // the skins, boots and wind. Captions are also sampled correctly on seek.
@@ -62,12 +63,13 @@ const script=[
  [99,103.7,'Then I run out of steps.','Et puis mes jambes s’arrêtent.'],
  [106,109.8,'Jules is just ahead of me.','Jules est juste devant moi.'],
  [110.5,114.7,'“Wait for me, Lou.”','« Attends-moi, Lou. »'],
- [116,121,'He leans on his poles.','Il s’appuie sur ses bâtons.'],
- [123,128.4,'And makes a big show of breathing.','Et souffle très fort.'],
- [130,135.5,'It’s the first time we’ve laughed about Dad.','C’est la première fois qu’on rit en parlant de papa.'],
+ [115.8,119.9,'He leans on his poles.','Il s’appuie sur ses bâtons.'],
+ [120.5,125,'And makes a big show of breathing.','Et souffle très fort.'],
+ [127.4,133.6,'It’s the first time we’ve laughed about Dad.','C’est la première fois qu’on rit en parlant de papa.'],
  [137,143.8,'When Mum answers, we’re both still laughing.','Quand maman décroche, on rit encore.']
 ]
-const {sin,cos,hypot,min,max,atan2}=Math
+const {sin,cos,min,max,atan2}=Math
+const S=MathUtils.smoothstep
 const mix=(a,b,t)=>a+(b-a)*t
 export function chapterAt(t){return edits.findLastIndex(([at])=>at<=t)}
 export function storyTime(t){
@@ -113,37 +115,39 @@ export function muletsStory(trip,height,snow,solid){
    arrivalPose(o,climb)
    mid.yaw=climb.yaw
   }
-  // After the summit cut, Lou has joined Jules on the same small shelf.
-  // Leave them facing one another, a pole length apart.
-  if(t>=115){
-   const f=min(1,1.72/hypot(o.x-partner.x,o.z-partner.z))
-   o.x=mix(partner.x,o.x,f);o.z=mix(partner.z,o.z,f)
+  const pair=t>=115?summitPair(t,o,partner):null
+  if(pair){
+   o.x=pair.lou.x;o.z=pair.lou.z
+   partner.x=pair.jules.x;partner.z=pair.jules.z
   }
   const base=climb?.y??bridge(o,height)??snow(o.x,o.z,o)
   const time=t>=52&&t<72?5.1+(t-52)*.041:o.hour
   const tour=tourPose(o)
   const rider={storyTime:t,x:o.x,z:o.z,glacier:true,yaw:o.yaw,gaze:o.yaw+(tour.scan||0),deck:bridge(o,height),
    lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,dip:0,own:false,tour}
-  const together=t>=115,speaker=t>=52&&t<65||t>=110&&t<122
+  const speaker=t>=52&&t<65||t>=110&&t<122
   const toBrother=atan2(partner.x-o.x,partner.z-o.z)
-  if(together){
+  if(pair){
    rider.yaw=rider.gaze=toBrother
+   rider.jules=pair.jules
    tour.summit=true
    tour.screenTime=t
-   tour.phone=min(1,max(0,(t-134.6)*.82))
+   tour.embrace=pair.lou.pose
+   tour.phone=tour.embrace.phone
    tour.sit=tour.brace=tour.shade=tour.point=0
-   tour.laugh=min(1,max(0,t-128))*min(1,max(0,141-t))*sin(13*t+.91)
   }
-  const angle=(together?toBrother:mid.yaw)+mix(a,b,p)
-  const r=mix(near,far,t>=136?p*p:p)*min(2.05,max(1,(together?1.12:.93)/aspect))
-  const weight=speaker?1:t>=122&&t<129?0:together?.5:0
+  const angle=(pair?toBrother:mid.yaw)+mix(a,b,t>=136?S(t,136,144):p)
+  const portrait=min(2.05,max(1,(pair?1.12:.93)/aspect))
+  const r=t>=136?pullAway(t,near*portrait,far):mix(near,far,p)*portrait
+  const weight=speaker?1:pair?.5:0
   const mx=mix(o.x,partner.x,weight),mz=mix(o.z,partner.z,weight)
   const x=mx+r*sin(angle),z=mz+r*cos(angle)
   const tx=mx+off*cos(angle),tz=mz-off*sin(angle)
   const ty=mix(base,height(partner.x,partner.z),weight)+aim
-  // Dolly on a fixed bearing through the cut. Lift only enough to see
-  // over the intervening snow, without driving a lens into the refuge.
-  let y=ty-aim+eye+(t>=136?4*p:0)
+  // Lift above the summit roll, then level out looking along the glacier.
+  // Preserve the line of sight over the snow during the close-ups.
+  let y=ty-aim+eye
+  if(t>=136)y+=r*mix(.19,.006,S(t,140.8,144.3))*S(t,137,139.5)
   for(let k=1;k<=16;k++){
    const f=k/16,u=mix(tx,x,f),v=mix(tz,z,f)
    const top=max(height(u,v),solid(u,v,.19))
