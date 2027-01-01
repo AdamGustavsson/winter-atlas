@@ -51,11 +51,11 @@ const routes={
     // value is a leg impulse in m/s, within the player's Jump range.
     [4770,-6844,-2.205,19,26,48,70,[[4870,-6815]],4.5]
    ],[
-    // Stay above the forest, then join the Arolles apron beside Retour Pendant.
-    [4640,-6940],[4600,-7010],[4580,-7100],[4585,-7210],[4580,-7300],
-    [4540,-7400],[4480,-7473],[4370,-7474],[4300,-7485],[4260,-7510],
-    [4140,-7510],[4070,-7543],[4015,-7545],[3988,-7575],
-    [3976,-7603],[3945,-7600],[3885,-7604],[3865,-7572],[3840,-7568],
+    [4640,-6910],[4430,-6980],[4270,-7076],[4195,-7080],[4118,-7120],
+    // Drop into the glade on skier’s right, then traverse to Retour Pendant.
+    [4080,-7135],[4050,-7160],[4036,-7200],[4038,-7250],
+    [4018,-7290],[3980,-7330],[3965,-7360],[3952,-7400],
+    [3937,-7450],[3914,-7495],[3870,-7530],[3830,-7571],
     [3770,-7571],[3729,-7575]
    ]]
  ]
@@ -115,6 +115,31 @@ export function mountainLines(key){
  })
 }
 
+// Keep a narrow passage through the generated firs. Both the renderer
+// and the collision index consume these same compacted cell ranges.
+export function clearGlade(data,lines){
+ const line=lines.find(l=>l.id==='lavancher')
+ if(!line)return
+ const {stems,cells,x,z,n}=data,clear=new Set()
+ for(let d=line.length-600;d<line.length;d+=2){
+  const [a,b]=line.centre(d),u=(a-x)/2,v=(b-z)/2
+  for(let i=Math.ceil(u-5);i<=u+5;i++)for(let j=Math.ceil(v-5);j<=v+5;j++){
+   if((i-u)**2+(j-v)**2<25)clear.add(i+j*n)
+  }
+ }
+ let out=0
+ for(const cell of cells){
+  const start=cell[4]
+  cell[4]=out
+  for(let i=start;i<cell[5];i+=3){
+   if(clear.has(stems[i]+stems[i+1]*n))continue
+   stems[out++]=stems[i];stems[out++]=stems[i+1];stems[out++]=stems[i+2]
+  }
+  cell[5]=out
+ }
+ data.stems=stems.subarray(0,out);data.trees=out/3
+}
+
 // Shave only small proud snow samples on the last four metres of the
 // in-run. No raised jumps, reshaped cliffs or edits downhill of the lip.
 export function trimLips({x,z,n,field},lines,height){
@@ -151,6 +176,7 @@ export function mountainLine(line,h,blocked,random=Math.random){
  for(let d=0;d<=lengthM;d++){
   const [x,z]=centre(d),[u,w]=centre(d+1)
   let side=S(d,6,49)*(1-S(d,gate-60,gate-8))
+  if(line.id==='lavancher')side*=1-.7*S(d,gate-650,gate-560)
   if(competition)side*=mix(.035,.72,S(d,gate-150,gate-95))
   for(const j of jumps)side*=1-S(d,j.lip-65,j.lip-22)+S(d,j.lip+j.speed*j.duration+23,j.lip+j.speed*j.duration+74)
   const width=4.5*side*sin(d*.055+variation+.35*sin(d*.013))
