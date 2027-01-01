@@ -1,4 +1,4 @@
-import {backslap} from './skiImpact.js'
+import {backslap,feltImpact} from './skiImpact.js'
 import {kickPose} from './kickAir.js'
 // Distances in metres, speed along the horizontal track in m/s.
 const {sin,cos,abs,min,max,exp,PI}=Math
@@ -193,7 +193,8 @@ export function airPose(j,t){
  const reach=smooth(u,.66,.97)*(1-smooth(after,0,.18))
  const tuck=(j.layout?.09:1)*smooth(u,.06,.36)*(1-smooth(u,.6,.94))
  const airborne=t>=0&&after<0
- const strength=.48+.52*smooth(j.impact,2,8)
+ const impact=feltImpact(j)
+ const strength=.48+.52*smooth(impact,2,8)
  const absorb=(delay,period)=>{
   const v=max(0,after-delay)/period
   return strength*v*exp(1-v)*(1-smooth(after,.64,.96))
@@ -202,7 +203,7 @@ export function airPose(j,t){
  const rebound=absorb(.27,.16)
  // The legs take the first shock. On the hardest saves the hips
  // slide back before the shoulders touch and rock forward again.
- const flex=j.rail?0:.105*smooth(j.impact,5.5,10)*smooth(after,.075,.22)*(1-smooth(after,.22,.54))
+ const flex=j.rail?0:.105*smooth(impact,5.5,10)*smooth(after,.075,.22)*(1-smooth(after,.22,.54))
  const slapped=after>=0&&backslap(j)
  const slap=slapped?smooth(after,.09,.35)*(1-smooth(after,.4,.82)):0
  const compression=flex+.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
@@ -225,7 +226,7 @@ export function airPose(j,t){
  const angle=j.layout&&airborne?rotation(t,j.duration,.33):j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
   airborne&&(j.trick==='360'||j.trick==='720'||j.trick==='backflip')?spinAt(j,t):0
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
- const pose={flex,slap,slapped,spread:j.trick==='spread eagle'?hold:0,layout:j.layout?hold:0,airborne,after,error:j.error,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ const pose={flex,slap,slapped,spread:j.trick==='spread eagle'?hold:0,layout:j.layout?hold:0,airborne,after,error:j.error,impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&(j.trick==='720'||j.trick==='360')?angle*j.sign-pivot+(j.trim||0):0,
   flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}

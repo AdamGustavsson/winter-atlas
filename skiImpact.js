@@ -1,3 +1,19 @@
+import {day,groomed} from './snowDay.js'
+import {trailGrooming} from './mottets.js'
+
+// Keep the incoming velocity for trajectory and momentum calculations.
+// Fresh cover gradually buries the difference between piste and off-piste.
+export function landingBase(x,z,lane){
+ return min(1,max(0,trailGrooming(x,z),lane?.(x,z)??0))
+}
+export function landingCushion(base){
+ const fresh=day.cm/45,loose=1-groomed(base)
+ return .01*loose+fresh*(.21+.12*loose)
+}
+export function feltImpact(j){
+ return j.impact*(1-(j.cushion??(j.baseGrooming==null?0:landingCushion(j.baseGrooming))))
+}
+
 // Sweep the bindings, torso and the projecting boards against nearby
 // walls. The camera's generously padded roof envelope is never a contact.
 const {abs,min,max,sin,cos,hypot,atan2,ceil,exp}=Math
@@ -174,11 +190,11 @@ export function slideStep(slide,t,dt,grade=0,brake=0,rise){
 // Gameplay thresholds. Impact is speed into the landing surface, while
 // total speed also accounts for momentum carried down the slope.
 function dropLoad(j,speed){
- return j.impact+.12*j.drop+.06*max(0,speed*3.6-70)
+ return feltImpact(j)+.12*j.drop+.06*max(0,speed*3.6-70)
 }
 
 export function backslap(j){
- if(j.rail||!(j.drop>=4&&j.drop<40&&j.impact>=10))return false
+ if(j.rail||!(j.drop>=4&&j.drop<40&&feltImpact(j)>=10))return false
  const load=dropLoad(j,hypot(j.speed,j.vy-9.81*j.duration))
  return load>=14.4&&load<15
 }

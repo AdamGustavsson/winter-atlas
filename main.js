@@ -2293,7 +2293,7 @@ function place(request=true){
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
- if(flight.competition&&!manual)eventHud.update(null,flight.slaps.some(t=>progress>=t&&progress<t+2.25))
+ if(flight.competition&&!manual)eventHud.update(null,flight.slaps().some(t=>progress>=t&&progress<t+2.25))
  if(flight.view)$('#freeToggle').hidden=!anchor&&!flight.takeOver
  const stamp=clock(progress);if($('#elapsed').textContent!==stamp)$('#elapsed').textContent=stamp
  const current=stages.findLastIndex(([at])=>progress>=at)

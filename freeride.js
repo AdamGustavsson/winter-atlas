@@ -2,7 +2,7 @@ import {checkDrop} from './skiLookahead.js'
 import {day,groomed,powderDrag} from './snowDay.js'
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
-import {dropTumble,landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
+import {feltImpact,landingBase,landingCushion,dropTumble,landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
 import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
 import {airPose,airSpeed,cliffFlights,cliffValue,coastDrop,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
@@ -196,6 +196,8 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     airborne=false
     const d=jump.duration*jump.speed
     x=jump.x+d*sin(yaw);z=jump.z+d*cos(yaw)
+    // Freeze the surface through recovery, even when crossing a piste edge.
+    jump.cushion=jump.rail?0:landingCushion(landingBase(x,z,lane))
     const tumble=dropTumble(jump)
     if(tumble){
      crash=tumble
@@ -223,7 +225,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     const bite=min(loss,.18*jump.impact)
     speed-=bite
     jump.shear=(loss-bite)*.75
-    impact=min(1.7,jump.impact*.24);support=1
+    impact=min(1.7,feltImpact(jump)*.24);support=1
     dt=elapsed-takeoff-jump.duration
     // At the foot of a trail ledge look back across the bank. Leave
     // enough time for a carved turn before the next load and release.

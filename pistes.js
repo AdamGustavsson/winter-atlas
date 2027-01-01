@@ -1,5 +1,5 @@
 import {brakeSlip} from './skiForces.js'
-import {backslap,dropTumble} from './skiImpact.js'
+import {backslap,dropTumble,landingBase} from './skiImpact.js'
 import {day} from './snowDay.js'
 import {mountainLine,insideFinish,cliffJumps,checkSpeed,ridgeTurn} from './bigMountain.js'
 // Sample once for the whole run. The same rider survives camera changes,
@@ -498,7 +498,12 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return fall?{...fall,time:t-fall.touch}:null
  }
  const air=t=>crash(t)?null:trailPose(flights,t)
- const slaps=flights.filter(backslap).map(j=>j.time+j.duration)
+ // Cache only the map sample. The snow preset can change during playback.
+ for(const j of flights)if(!j.rail){
+  const d=j.speed*j.duration
+  j.baseGrooming=landingBase(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw),lane)
+ }
+ const slaps=()=>flights.filter(backslap).map(j=>j.time+j.duration)
  const poses=flights.length?sx.map((_,i)=>air(i/10)):[]
  // Reserve any public piste that crosses the finish corral for the
  // whole heat. This also keeps passers from popping out at a fence.

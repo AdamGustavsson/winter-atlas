@@ -1,3 +1,4 @@
+import {selectSnow} from '../snowDay.js'
 import {judgeRun} from '../competitionHud.js'
 import {dropTumble} from '../skiImpact.js'
 import {freeRun,skiCheckpoint} from '../freeride.js'
@@ -49,7 +50,16 @@ for(const key of ['brevent','montets']){
     const lip=Math.round(j.time*10),check=lip-13
     assert(Math.abs(ride.slip[check])>.8&&ride[check][12]>.7&&ride[lip-2][12]===0)
     assert.equal(helmet[check][12],ride[check][12])
-    assert(j.withGrab&&ride.slaps.includes(touch)&&ride.air(touch+.37).slap===1)
+    assert(j.withGrab&&ride.slaps().includes(touch)&&ride.air(touch+.37).slap===1)
+    const firm=ride.air(touch+.22)
+    for(const preset of ['flurries','powder','storm']){
+     selectSnow(preset)
+     const soft=ride.air(touch+.22)
+     assert(soft.impact<firm.impact&&soft.flex<firm.flex)
+     assert(!ride.slaps().includes(touch)&&!ride.air(touch+.37).slapped)
+    }
+    selectSnow('firm')
+    assert(ride.slaps().includes(touch))
     assert(!ride.crash(touch+.37)&&ride.air(touch+.9).slap===0)
    }
    for(const j of ride.flights){
@@ -143,3 +153,19 @@ for(const mode of [{},{mountain:true},{glacier:true}])for(const hz of [30,60,120
  assert(recovered)
 }
 console.log('Moving drop falls, recovery, both cameras and competition gates passed')
+
+// Launch from the same ungroomed snow and cross a piste boundary in flight.
+function touchdown(preset,base){
+ selectSnow(preset)
+ const s=freeRun({x:0,z:0,yaw:0,speed:14},()=>2000,undefined,undefined,(x,z)=>z>10?base:0)
+ for(let i=0;i<150;i++){
+  const r=s(1/60,{jump:i<30,push:true}).rider
+  if(r.air?.after>=0)return r.air.impact
+ }
+ assert.fail('missing free-ski landing')
+}
+for(const preset of ['firm','flurries'])assert(touchdown(preset,1)>touchdown(preset,0))
+for(const preset of ['powder','storm'])assert.equal(touchdown(preset,1),touchdown(preset,0))
+assert(touchdown('storm',0)<touchdown('powder',0)&&touchdown('powder',0)<touchdown('flurries',0))
+selectSnow('firm')
+console.log('Landing surface and buried grooming passed')

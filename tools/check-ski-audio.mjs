@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {landscape,shelterSound,skiReturn} from '../acoustics.js'
-import {skiFoley,texturePCM,timberPCM,harnessPCM,inhaleCue} from '../skiAudio.js'
+import {skiFoley,landingPCM,texturePCM,timberPCM,harnessPCM,inhaleCue} from '../skiAudio.js'
 import {reaction,drawStart,drawLength} from '../conversation.js'
 import {tourPose} from '../motion.js'
 import {gate,requin,terracePoint} from '../requin.js'
@@ -187,3 +187,16 @@ for(const end of [()=>summit(),()=>summit(undefined,1,117.18)]){
 assert.equal(closeups.length,4)
 assert.deepEqual(loaded,['breath'])
 console.log('Summit intake, quieter reply, scrubbing, rate change, pause and exit passed')
+
+const skiHit=landingPCM(24000,false),backHit=landingPCM(24000,true)
+assert(energy(backHit)>energy(skiHit)*1.5)
+assert(backHit.every(v=>Number.isFinite(v)&&Math.abs(v)<1))
+const landing=after=>mix(1,{air:{airborne:false,slapped:true,impact:10,after}})
+play();play(air);play(landing(.05));play(landing(.2))
+const before=starts.length
+play(landing(.28));play(landing(.4));play(landing(.7))
+assert.equal(starts.length,before+1)
+assert.equal(starts.at(-1).sound.buffer.length,backHit.length)
+play();play(landing(.35))
+assert(starts.at(-1).src.loop)
+console.log('Landing crunch, single delayed backslap and seek suppression passed')
