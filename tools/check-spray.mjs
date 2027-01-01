@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {skier} from '../skier.js'
+import {selectSnow} from '../snowDay.js'
 
 // Use the same edges, slope solver and camera handoff as the full scene.
 const any=new Proxy(function(){},{get:(_,key)=>key===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
@@ -99,4 +100,23 @@ for(const layer of [dust,chips]){
 }
 rig.update(null)
 assert(!dust.visible&&!shade.visible&&!chips.visible)
+// At identical speed on already loose terrain, fresh cover changes
+// the crest of the fan without increasing the number of launches.
+groomed=()=>0
+let radius=0,lift=0
+for(const id of ['firm','flurries','powder','storm']){
+ selectSnow(id)
+ assert.equal(run(60).launches.length,loose.launches.length)
+ const {shape,velocity,slope}=dust.geometry.attributes
+ let r=0,v=0
+ for(let i=0;i<count();i++){
+  r+=shape.getZ(i)
+  v+=velocity.getY(i)+velocity.getX(i)*slope.getX(i)+velocity.getZ(i)*slope.getY(i)
+ }
+ assert(r>radius&&v>lift)
+ assert.equal(dust.material.uniforms.snowWind.value>0,id==='flurries'||id==='storm')
+ radius=r;lift=v
+ console.log(id,'mean launch radius and rise speed',r/count(),v/count())
+}
+selectSnow('firm')
 console.log('Snow spray passed at 30, 60 and 120 fps, both edges and cameras, landing, rail, stop, pause, cuts and pool reuse.')

@@ -1,3 +1,15 @@
+import {day} from './snowDay.js'
+import {mountainLine,insideFinish} from './bigMountain.js'
+// Sample once for the whole run. The same rider survives camera changes,
+// scrubbing and restarts. Terrain constrains which styles can appear.
+export function riderStyle(run,roll=Math.random()){
+ if(run.mountain)return 'mountain'
+ if(run.park)return 'jibber'
+ if(day.buried===1)return run.level&&roll>.78?'jibber':'carver'
+ if(/kandahar|verte des houches|slalom|charles bozon/i.test(run.name))return roll<.91?'racer':'carver'
+ if(run.level===0)return 'carver'
+ return roll<(run.level>=2?.4:.18)?'racer':roll>(run.width>=8?.68:.88)?'jibber':'carver'
+}
 import {trickChapters} from './parks.js'
 import {trailAirs,trailPose} from './trailAirs.js'
 // Named pistes often consist of several mapped ways. Keep disjoint branches
@@ -200,7 +212,7 @@ export function descents(runs,h,stations=[]){
 // Lift paths have a numeric 'descent' length, never a playable piste.
 export function skiTrack(selection,tracks){
  if(!selection?.parts)return
- if(selection.park)return selection
+ if(selection.park||selection.mountain)return selection
  return tracks.find(d=>selection.parts.some(p=>d.members.includes(p[0])))
 }
 // Marker poles, snow guns and safety nets along the edges. Pistes meet, cross
@@ -240,7 +252,7 @@ export function margins(runs){
      }
      return false
     })
-    if(!inside&&free(a,b,.9))poles.push({x:a,z:b,yaw,level})
+    if(!inside&&!insideFinish(a,b)&&free(a,b,.9))poles.push({x:a,z:b,yaw,level})
     if(dir!==((j+id)%2?1:-1))continue
     if((id+j)%11===2&&width>=8&&free(a+dir*2*dz,b-dir*2*dx,1))guns.push({x:a+dir*2*dz,z:b-dir*2*dx,yaw:yaw-dir*1.2})
     if((id+j)%6===1&&level>0&&width>=7){
@@ -327,7 +339,7 @@ export function aside(film,j,time,out=[0,0]){
  }
  return out
 }
-function pisteLine(run,h,above,stations){
+function pisteLine(run,h,above,stations,style,wall){
  const line=[],step=1,course=[...run.points,...run.tail||[]]
  if(run.tail?.length)run={...run,width:Math.min(run.width,run.narrow)}
  let left=0
@@ -361,7 +373,7 @@ function pisteLine(run,h,above,stations){
    const a=Math.max(0,i-3),b=Math.min(n-1,i+3),dx=X[b]-X[a],dz=Z[b]-Z[a],l=Math.hypot(dx,dz)||1
    for(let o=0;o<=18;o+=1.5)for(const s of [1,-1]){
     const u=x+s*o*dz/l,v=Z[i]-s*o*dx/l
-    if(above(u,v,near)<h(u,v)+1&&!stations.some(([p,q,r])=>Math.hypot(u-p,v-q)<r*.62))return [s*o*dz/l,-s*o*dx/l]
+    if(above(u,v,near)<h(u,v)+1&&!wall?.(u,v,near)&&!stations.some(([p,q,r])=>Math.hypot(u-p,v-q)<r*.62))return [s*o*dz/l,-s*o*dx/l]
    }
    return [0,0]
   })
@@ -377,7 +389,7 @@ function pisteLine(run,h,above,stations){
  const grade=ease(ground.map((_,i)=>{const a=Math.max(0,i-9),b=Math.min(n-1,i+9);return (ground[a]-ground[b])/(b-a)}),12)
  // Few, long, sweeping turns that use the width of the piste, straight on
  // flat paths and narrower wherever a tree, tower or house stands beside the track.
- const wave=[130,150,175,180][run.level],room=clamp((run.width-3)*.78,.8,9)
+ const wave=style==='jibber'?112:style==='racer'?196:[130,150,175,180][run.level],room=clamp((run.width-3)*.78,.8,9)
  const free=X.map((x,i)=>{
   if(i%4)return null
   for(const r of [room+2.2,room*.55+1.8])if(above(x,Z[i],r)<ground[i]+1)return r===room+2.2?1:.55
@@ -416,7 +428,7 @@ function pisteLine(run,h,above,stations){
   const hollow=Math.max(.004,...compression.slice(a,b))
   return Math.min(clamp(9+52*g,i>n-90?11.5:8,28),
    Math.max(i>n-45?8:5.5,Math.sqrt(8.5/corner)),Math.sqrt(12/hollow))
- }),30).map((v,i)=>Math.min(v,1.2+Math.sqrt(6*i),i>n-45?14:99))
+ }),30).map((v,i)=>Math.min(v*(run.park?1:1-.2*day.cm/45),1.2+Math.sqrt(6*i),i>n-45?14:99))
  // The last metres are one hard stop turn, at more than half a g.
  const brake=s=>Math.max(.5,Math.sqrt(12*Math.max(0,n-2-s)))
  // Smoothing draws the points of a hairpin together, so count real metres.
@@ -433,8 +445,8 @@ function pisteLine(run,h,above,stations){
 
 // Camera frames, ten a second: eye, target, roll, and the skier's place,
 // heading, lean, tuck and how hard the skis skid in the stop turn.
-export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees}={}){
- const line=pisteLine(run,h,above,stations)
+export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees,wall,style=riderStyle(run,.5)}={}){
+ const line=run.mountain?mountainLine(run,snow,above):pisteLine(run,h,above,stations,style,wall)
  const {dist,pace,skids,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
  const at=(a,s)=>{const i=clamp(s,0,n-1.001),k=i|0;return lerp(a[k],a[k+1],i-k)}
  // Then a moment to stand while the snow settles.
@@ -444,9 +456,30 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  // Leave room for branches beyond the mapped trunks and for stations.
  const blocked=(x,z,r,ignore)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
   Infinity:Math.max(above(x,z,r,ignore),trees?.(x,z,3.8)??-Infinity)
- const jumps=lane?trailAirs(sx,sz,skids,snow,blocked,lane,Math.random,above.rails):[]
+ const jumps=line.jumps??(lane&&style!=='racer'?trailAirs(sx,sz,skids,snow,blocked,lane,Math.random,above.rails,style):[])
+ if(run.mountain)for(const jump of jumps){
+  const n=Math.round(jump.time*10)
+  const extra=run.competition?0:3
+  for(let i=n-extra;i<=n+Math.ceil(jump.duration*10)+extra;i++){
+   const r=(i-n)*jump.speed*.1
+   sx[i]=jump.x+r*Math.sin(jump.yaw);sz[i]=jump.z+r*Math.cos(jump.yaw)
+  }
+ }
  const air=t=>trailPose(jumps,t)
  const poses=jumps.length?sx.map((_,i)=>air(i/10)):[]
+ // Reserve any public piste that crosses the finish corral for the
+ // whole heat. This also keeps passers from popping out at a fence.
+ const reserved=new Set()
+ if(run.competition){
+  const [x,z]=run.competition.finish
+  for(const s of crowd){
+   if(Math.hypot(s.x-x,s.z-z)>s.size+48)continue
+   const {samples}=s.path
+   for(let j=0;j<samples.length;j+=6){
+    if((samples[j]-x)**2+(samples[j+1]-z)**2<48**2){reserved.add(s);break}
+   }
+  }
+ }
  const traffic=overtake(sx,sz,crowd,now,(x,z)=>above(x,z,1.1)>h(x,z)+1)
  let yaw=sx.map((x,i)=>{const a=Math.max(0,i-1),b=Math.min(N-1,i+1);return Math.hypot(sx[b]-sx[a],sz[b]-sz[a])<.06?null:Math.atan2(sx[b]-sx[a],sz[b]-sz[a])})
  for(let i=1;i<N;i++)yaw[i]??=yaw[i-1]
@@ -463,7 +496,8 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  yaw=yaw.map((a,i)=>a+across*1.45*skid[i])
  lean=lean.map((a,i)=>lerp(a,-across*.62*S(pace[i],.3,4.5),skid[i]))
  // On the straights, a racer folds into a tuck.
- const tuck=ease(dist.map((s,i)=>(1-S(i,skids-22,skids-10))*S(at(speed,s),13,18)*(1-S(Math.abs(lean[i]),.24,.5))),9)
+ const tuck=ease(dist.map((s,i)=>(1-S(i,skids-22,skids-10))*(style==='racer'?S(at(speed,s),8,14)*(1-S(Math.abs(lean[i]),.32,.68)):
+   (run.competition?.skier.tuck??(style==='jibber'?.12:style==='mountain'?.18:.65))*S(at(speed,s),13,18)*(1-S(Math.abs(lean[i]),.24,.5)))),9)
  // Both cameras use the exact same turns, traffic decisions and clock.
  // Only compute the second camera if the skier switches perspective.
  // The hips cross the skis on gentle bends even when the head stays
@@ -485,9 +519,9 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
  const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
- const finish=film=>Object.assign(film,{cameraFor,course,view,flex,air,jumps,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,jumps,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
-  next:run.park?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
+  next:run.park||run.mountain?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))
  function helmet(){
   // Eyes on the way ahead: mostly down the piste, partly into the turn.
@@ -517,21 +551,65 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   // The follower stays behind and above. Its bearing turns more slowly than
   // the piste, so it swings wide round a hairpin instead of spinning.
   // It sinks for the stop turn, to see the snow fly against the background.
-  const back=run.park?6.6:10.5
+  const back=run.park?6.6:run.mountain?8.35:10.5
   let way=dist.map(s=>{const a=clamp(s-9,0,n-1),b=clamp(s+9,0,n-1);return Math.atan2(at(X,b)-at(X,a),at(Z,b)-at(Z,a))})
   for(let i=1;i<N;i++)way[i]=way[i-1]+Math.atan2(Math.sin(way[i]-way[i-1]),Math.cos(way[i]-way[i-1]))
   way=ease(way,24)
   if(run.park)way=way.map(a=>a+.28)
-  const mx=ease(get(X),12),mz=ease(get(Z),12),cx=mx.map((x,i)=>x-back*Math.sin(way[i])),cz=mz.map((z,i)=>z-back*Math.cos(way[i]))
-  const tx=ease(sx,9),tz=ease(sz,9),ty=ease(feet.map(v=>v+(run.park?.95:1.15)),run.park?3:7),low=yaw.map((_,i)=>brisk*S(i,skids-26,skids+2)),base=ease(feet.map(v=>v+(run.park?2.65:3.9)),12).map((v,i)=>v-2.3*low[i])
+  // Cross to the opposite side for the grab and the ridge's eagle.
+  // Keep the skier against the snowy apron, clear of the rock rib.
+  const orbit=(i,t,d)=>S(i/10,t-3,t+.6)*(1-S(i/10,t+d,t+d+3))
+  const close=run.competition&&jumps.find(j=>j.withGrab)
+  const double=run.competition&&jumps.find(j=>j.trick==='720')
+  if(run.mountain)for(const jump of jumps){
+   const reverse=jump===close||run.id==='pourrie-ridge'&&jump.trick==='spread eagle'
+   const angle=reverse?-.62:jump===double?1.24:.88
+   way=way.map((a,i)=>a+angle*orbit(i,jump.time,jump.duration))
+  }
+  const trail=i=>back-(close?2*orbit(i,close.time,close.duration):0)+(run.competition?5.15*S(i,skids-75,skids-15)-1.4*S(i,35,54)*(1-S(i,140,183)):0)
+  const mx=ease(get(X),12),mz=ease(get(Z),12),cx=mx.map((x,i)=>x-trail(i)*Math.sin(way[i])),cz=mz.map((z,i)=>z-trail(i)*Math.cos(way[i]))
+  // The skier may clear a terminal while the following lens cuts inside
+  // the bend at cable height. Ease the lens to the outside of its closest
+  // approach before checking sightlines and ground clearance.
+  for(const [x,z,r] of stations){
+   let j=-1,best=(.45*r)**2
+   for(let i=0;i<N;i++){
+    const dx=cx[i]-x
+    if(dx*dx>=best)continue
+    const d=dx*dx+(cz[i]-z)**2
+    if(d<best){best=d;j=i}
+   }
+   if(j<0)continue
+   const a=Math.max(0,j-1),b=Math.min(N-1,j+1)
+   const normal=Math.atan2(cz[b]-cz[a],cx[b]-cx[a])
+   const X=Math.sin(normal),Z=-Math.cos(normal)
+   const side=X*(cx[j]-x)+Z*(cz[j]-z),offset=Math.sign(side||1)*r*.62-side
+   for(let i=Math.max(0,j-16);i<=Math.min(N-1,j+16);i++){
+    const k=offset*(1-S(Math.abs(i-j),3,16))
+    cx[i]+=k*X;cz[i]+=k*Z
+   }
+  }
+  const tx=ease(sx,9),tz=ease(sz,9),ty=ease(feet.map(v=>v+(run.park?.95:1.15)),run.park||run.mountain?3:7),low=yaw.map((_,i)=>brisk*S(i,skids-26,skids+2)),base=ease(feet.map(v=>v+(run.park?2.65:3.9)),12).map((v,i)=>v-(run.competition?.7:2.3)*low[i])
+  // For a double rotation swing below the skier so the arc clears the
+  // skyline. Solve terrain and sightline clearance after this dip.
+  if(double){
+   const {time:t,duration:d}=double
+   for(let i=0;i<base.length;i++)base[i]-=6.6*S(i/10,t-1.42,t+.75)*(1-S(i/10,t+d-.74,t+d+1.6))
+  }
   const need=base.map((v,i)=>{
    let up=Math.max(0,h(cx[i],cz[i])+2.5-.9*low[i]-v,above(cx[i],cz[i],2.6)+1.8-v)
    // Well over the heads of those just overtaken.
    for(const [x,z] of traffic.all?.[i]||[])if(Math.hypot(x-cx[i],z-cz[i])<4.5)up=Math.max(up,h(x,z)+4.6-v)
    // Nothing may stand between the camera and the skier.
-   for(const t of [.3,.55,.75]){
+   for(const t of run.competition?[.2,.35,.5,.65,.8,.9]:[.3,.55,.75]){
     const x=lerp(cx[i],tx[i],t),z=lerp(cz[i],tz[i],t),y=lerp(v,ty[i],t)
     up=Math.max(up,(Math.max(h(x,z)+.7,above(x,z,.8)+.5)-y)/(1-t))
+    // At a convex drop the chest can still be in sight while the lip
+    // hides the skis. Check the actual boots, including airborne height.
+    if(run.competition){
+     const floor=h(lerp(cx[i],sx[i],t),lerp(cz[i],sz[i],t))
+     up=Math.max(up,(floor+.21-lerp(v,feet[i]+.11,t))/(1-t))
+    }
    }
    return Math.max(Math.min(up,26),above(cx[i],cz[i],1.2)+1.2-v)
   })

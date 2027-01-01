@@ -12,7 +12,7 @@ vec3 horizon(vec3 dir,vec3 sun){
 export const skyShader=`
 varying vec3 dir;
 uniform sampler2D grain;
-uniform vec3 mode;
+uniform vec3 mode,snowDay;
 uniform float windClock;
 ${scattering}
 void main(){
@@ -44,6 +44,8 @@ void main(){
  vec3 beam=mix(vec3(1.,.885,.721),vec3(1.,.50,.24),mode.z);
  c+=${sunUp}*beam*(.17*pow(s,16.)+.33*pow(s,245.)+.54*exp(-theta*46.));
  c=mix(c,vec3(1.,.998,.93),disc*${sunUp});
+ vec3 cloudTop=mix(vec3(.74,.805,.875),vec3(.46,.51,.63),mode.z);
+ c=mix(c,cloudTop+(.095*(sheet-.5)-.12*y+.045*s),snowDay.z*.94);
  gl_FragColor=vec4(c,1.);
 }`
 

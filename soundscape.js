@@ -1,3 +1,7 @@
+import {iceClimbEffects,iceClimbMix} from './iceClimbAudio.js'
+import {refugeSteps} from './refugeAudio.js'
+import {spindriftMix,spindriftNoise} from './snowAudio.js'
+import {finishApplause} from './eventAudio.js'
 import {climbTone} from './soaring.js'
 import {flightMix,choughMix,callCrossed,sailNoise,sailMix} from './flightAudio.js'
 import {avalancheMix,avalancheEffects} from './avalancheAudio.js'
@@ -127,10 +131,45 @@ export function gearContact(previous,current){
   current.wait>previous.wait&&current.wait-previous.wait<=.65
 }
 
+// Two close-ups on the summit. The decoded recording is shared with the
+// skier, but its source and gain belong to this particular performance.
+export function summitBreath(ctx,voice,asset){
+ let sound,loading,previous,node
+ return (time,rate,start)=>{
+  const now=ctx.currentTime
+  const live=rate===1&&time>=110&&time<128
+  const continuous=live&&previous===start&&time>start&&time-start<.25
+  previous=live?time:undefined
+  if(node&&!continuous){
+   approach(node.gain,0,now,.01)
+   node.src.stop(now+.06)
+   node=null
+  }
+  if(!live)return
+  // Loading never starts a sound. A late decode or seek must not replay
+  // a breath after the gesture has passed.
+  if(!loading&&time<123.15){
+   loading=asset('breath').then(clip=>{sound=clip})
+  }
+  if(!continuous||!sound)return
+  const first=start<117.15&&time>=117.15
+  if(!first&&!(start<123.15&&time>=123.15))return
+  const pitch=first?.96:.9
+  node=voice(sound)
+  if(node.pan)node.pan.value=first?-.12:0
+  node.tone.value=first?4200:3400
+  node.src.playbackRate.value=pitch
+  approach(node.gain,first?.24:.16,now,.005)
+  node.src.start(now,(time-(first?117.15:123.15))*pitch)
+ }
+}
+
 function mixer(ctx,warn,diagnostics){
  const bus=ctx.createGain(),buffers=new Map(),layers=new Map(),pending=new Set()
  const chimes=new Map(),playing=new Set(),repeatAfter={}
  const variometer=climbTone(ctx,bus)
+ const climbing=iceClimbEffects(ctx,bus)
+ const finish=finishApplause(ctx,bus,asset)
  const rescueEffects=avalancheEffects(ctx,bus,asset)
  const wheels=passPlayer(ctx,voice,aim),tows=passPlayer(ctx,voice,aim,buttonSample)
  const traffic=trafficPlayer(ctx,bus,voice,asset,joinLoop)
@@ -151,8 +190,8 @@ function mixer(ctx,warn,diagnostics){
   }
  }
  function asset(name){
-  if((name==='rack'||name==='sail')&&!buffers.has(name)){
-   const hz=name==='rack'?ctx.sampleRate:24000,samples=name==='rack'?rackNoise(hz):sailNoise(hz)
+  if((name==='rack'||name==='sail'||name==='spindrift')&&!buffers.has(name)){
+   const hz=name==='rack'?ctx.sampleRate:24000,samples=name==='rack'?rackNoise(hz):name==='sail'?sailNoise(hz):spindriftNoise(hz)
    const buffer=ctx.createBuffer(1,samples.length,hz)
    buffer.copyToChannel(samples,0)
    buffers.set(name,Promise.resolve({buffer,region:joinLoop(buffer,.85)}))
@@ -368,13 +407,16 @@ function mixer(ctx,warn,diagnostics){
   foreground={node,at,offset,rate,cue}
  }
  const skis=skiFoley(ctx,voice,asset,joinLoop)
+ const breathe=summitBreath(ctx,voice,asset),steps=refugeSteps(ctx,voice)
  const foley=rescueFoley(ctx,voice,asset)
  let door
  let cracking=false
- function render(next,avalancheTime,rate,flock,vario){
+ function render(next,avalancheTime,rate,flock,vario,competition,sceneTime,camera){
+  climbing(next.climbTime)
   rescueEffects(avalancheTime,rate)
   mix=next
   if(!on)return
+  finish(competition,sceneTime,camera.position,camera.matrixWorld.elements[0],camera.matrixWorld.elements[2],rate)
   variometer(vario)
   choughs(flock)
   for(const key in next){
@@ -454,10 +496,10 @@ function mixer(ctx,warn,diagnostics){
   if(run){
    ctx.resume().catch(()=>warn('context'))
   }else{
-   variometer();rescueEffects();wheels.update([]);tows.update([]);traffic.update()
+   variometer();rescueEffects();climbing();finish();wheels.update([]);tows.update([]);traffic.update()
    lastCallTime=undefined
    closeUp({})
-   skis();foley()
+   skis();foley();breathe();steps()
    lastContact=null;lastGear=null
    // Do not resume a half-finished footfall or a queued bird reply.
    // Keep the ice and its delayed return on the same suspended clock.
@@ -473,7 +515,7 @@ function mixer(ctx,warn,diagnostics){
    },310)
   }
  }
- return {render,active,level}
+ return {render,active,level,breathe,steps}
 }
 
 export function soundControl(draw,environment){
@@ -563,17 +605,25 @@ export function soundControl(draw,environment){
  window.addEventListener('pagehide',()=>audio?.active(false))
  window.addEventListener('pageshow',()=>{next=0;sync()})
  sync()
- let nearby=false,listener
+ let nearby=false,listener,closeSound=false
  const velocity={x:0,y:0,z:0}
- return (now,camera,surfaceY,touring,playing,settled,rate,rescueTime,avalancheTime,glideTime,birds,motion,wing,frameStart)=>{
+ return (now,camera,surfaceY,touring,playing,settled,rate,rescueTime,avalancheTime,glideTime,birds,motion,wing,frameStart,climbTime,sceneTime=now*.001,competition)=>{
   if(paused!==(touring&&!playing)){
    paused=touring&&!playing;next=0;sync()
   }
   if(!enabled||paused||document.hidden)return false
   const slam=doorCloses(frameStart,rescueTime)
   const rescueSound=rescueTime===undefined?undefined:rescueCue(rescueTime)
-  if(!slam&&!rescueSound&&(nearby||!settled)&&now<next)return nearby
+  const skip=!slam&&!rescueSound&&(nearby||!settled)&&now<next
+  if(skip&&!closeSound)return nearby
   const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure,grooming,pilot,evening}=environment()
+  // Check frameStart on each story frame so even a short seek cancels
+  // the cue. Leave the landscape mix on its regular, slower cadence.
+  const story=touring?rider?.storyTime:undefined
+  closeSound=story>=110&&story<128||story>=33.5&&story<52
+  audio.breathe(story,rate,frameStart)
+  audio.steps(story,rate,frameStart,camera,height)
+  if(skip)return nearby
   const basis=camera.matrixWorld.elements
   const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night,grooming})
   const eye=camera.position,dt=listener?(now-listener.now)/1000:0
@@ -593,7 +643,8 @@ export function soundControl(draw,environment){
   mix.closeUp=cue?{cue,rate,offset:((rescueTime??rider.scene.time)-cue.start)/rate}:{}
   mix.door={hit:slam,gain:rescueTime>=60&&rescueTime<68?.67:0,cutoff:9000,pan:-.12}
   mix.snowSlide={gain:0};mix.fracture={gain:0}
-  if(wing){
+  if(wing?.nordic)wing.mix(mix)
+  else if(wing){
    const {speed,bank,air,compression,carve}=wing
    mix.wind={gain:.11+.014*speed+.08*Math.abs(bank),speed:.79+.02*speed,pan:.53*bank,cutoff:6500+260*speed}
    const tap=wing.tap?.age
@@ -602,11 +653,13 @@ export function soundControl(draw,environment){
   }
   if(rescueTime!==undefined)rescueMix(mix,rescueTime)
   if(avalancheTime!==undefined)avalancheMix(mix,avalancheTime)
+  if(climbTime!==undefined)iceClimbMix(mix,climbTime)
   if(glideTime!==undefined)flightMix(mix,glideTime,motion)
+  mix.spindrift=spindriftMix(mix.wind,climbTime??sceneTime,basis[0],basis[2])
   mix.sail=sailMix(glideTime,motion,pilot,camera,evening)
   nearby=!!(mix.haul.moving||mix.bullwheel.moving||mix.traffic.passes.length)
-  next=now+(cue||avalancheTime!==undefined||glideTime!==undefined||wing?.free?32:rescueTime!==undefined||nearby||mix.contacts.kind||mix.gear.gain||mix.underfoot.gain?(compact?78:50):(compact?138:80))
-  try{audio.render(mix,avalancheTime,rate,choughMix(evening?glideTime-41:glideTime,birds,camera),wing?.free&&wing.air>.5?wing.vario:motion?.vario)}catch{return warn('context')}
+  next=now+(cue||climbTime!==undefined||avalancheTime!==undefined||glideTime!==undefined||wing?.free?32:rescueTime!==undefined||nearby||mix.contacts.kind||mix.gear.gain||mix.underfoot.gain?(compact?78:50):(compact?138:80))
+  try{audio.render(mix,avalancheTime,rate,choughMix(evening?glideTime-41:glideTime,birds,camera),wing?.free&&wing.air>.5?wing.vario:motion?.vario,competition,sceneTime,camera)}catch{return warn('context')}
   let strongest='wind',score=.18
   for(const k in names){
    if(k==='contacts'&&mix[k].kind==='push')continue

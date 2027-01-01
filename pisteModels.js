@@ -1,3 +1,4 @@
+import {day,sink} from './snowDay.js'
 import * as T from 'three'
 import {skiContact} from './skiContact.js'
 
@@ -67,18 +68,19 @@ export function passingPose(o,height,meshes){
   const axis=b.clone().sub(a)
   put(meshes.leg,a,rot.setFromUnitVectors(up,axis.clone().normalize()),new T.Vector3(1,axis.length(),1))
  }
- const feet=[]
+ const feet=[],tuck=(o.tuck||0)*(1-day.buried*.8)
  for(const k of [-1,1]){
   const foot=new T.Vector3(x,0,z).addScaledVector(side,k*.156).addScaledVector(forward,-k*.14*lean)
   const {pitch,roll,y}=skiContact(height,foot.x,foot.z,yaw,lean*1.25)
-  foot.y=y
+  foot.y=y-sink(10,Math.abs(lean))
   rot.setFromEuler(angles.set(pitch,yaw,roll,'YXZ'))
   put(meshes.boot,foot,rot)
   feet.push(new T.Vector3(0,.176,-.04).applyQuaternion(rot).add(foot))
  }
  const hips=feet[0].clone().lerp(feet[1],.5).addScaledVector(side,-.59*Math.sin(lean)).addScaledVector(forward,-.105+.32*Math.sin(o.pitch))
- hips.y+=.645*Math.cos(lean)-.1*Math.abs(lean)
- put(meshes.body,hips,rot.setFromEuler(angles.set(.42*o.pitch,yaw,.58*lean,'YXZ')))
+ hips.addScaledVector(forward,-.085*tuck)
+ hips.y+=.645*Math.cos(lean)-.1*Math.abs(lean)-.134*tuck
+ put(meshes.body,hips,rot.setFromEuler(angles.set(.42*o.pitch+.52*tuck,yaw,.58*lean,'YXZ')))
  for(const [j,ankle] of feet.entries()){
   const socket=hips.clone().addScaledVector(side,(2*j-1)*.097)
   const axis=socket.clone().sub(ankle),length=axis.length()

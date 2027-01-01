@@ -1,14 +1,18 @@
+import {onBusRoad} from './skiBusPath.js'
+import {mountainLines,trimLips} from './bigMountain.js'
 import {parkLines,shapeParks} from './parks.js'
 import {onRoad} from './blanche.js'
 import {onTrack} from './montenversTrack.js'
 import {makeHomes,homeBounds,replacesLodge,replacesShell} from './mountainHomes.js'
 import {hotelHeight} from './hotelRock.js'
 import {onTrail} from './mottets.js'
+import {onNordic} from './nordicPath.js'
 import {draw as drawSkis} from './skis.js'
 import * as T from 'three'
 import {chairLayout,prepareChairSnow} from './chairSpecs.js'
 import {stationModel} from './village.js'
-import {namedPistes,pisteView,descents,descend,terminals,fenced,skiTrack} from './pistes.js'
+import {skiWalls} from './skiWalls.js'
+import {namedPistes,pisteView,descents,descend,riderStyle,terminals,fenced,skiTrack} from './pistes.js'
 import {buttonRider} from './buttons.js'
 import {equipment,liftPath} from './lifts.js'
 import {liftView} from './liftView.js'
@@ -84,7 +88,7 @@ export function localLane(s,x,z){
  return smooth(field[k]/255,.14,.29)
 }
 function load(key){
- const worker=new Worker('ski/decode.js?v=arg2',{type:'module'})
+ const worker=new Worker('ski/decode.js?v=pourrie1',{type:'module'})
  let timer
  const job=new Promise((resolve,reject)=>{
   worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data)
@@ -104,7 +108,7 @@ export function obstacles(data,shells,paths){
  const side=Math.ceil(n/8),heads=new Int32Array(side*side),links=new Int32Array(stems.length/3)
  for(let p=0;p<stems.length;p+=3){
   const x=data.x+2*stems[p],z=data.z+2*stems[p+1]
-  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z))continue
+  if(onTrail(x,z)||onTrack(x,z)||onRoad(x,z)||onBusRoad(x,z)||onNordic(x,z))continue
   const cell=(stems[p]>>3)+(stems[p+1]>>3)*side
   links[p/3]=heads[cell];heads[cell]=p+1
  }
@@ -128,7 +132,7 @@ export function obstacles(data,shells,paths){
   if(!roofs.has(k))roofs.set(k,[])
   roofs.get(k).push([x,top,z,w,d,1,0])
  }
- return (x,z,r)=>{
+ function above(x,z,r){
   let top=-Infinity
   const k=key(x,z)
   for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
@@ -137,6 +141,9 @@ export function obstacles(data,shells,paths){
     if(Math.abs((x-X)*c+(z-Z)*s)<w+r&&Math.abs((z-Z)*c-(x-X)*s)<d+r)top=Math.max(top,h)
    }
   }
+  return trees(x,z,r,top)
+ }
+ function trees(x,z,r,top=-Infinity){
   const u=x-data.x,v=z-data.z
   const right=Math.min(side-1,Math.floor((u+r)/16)),bottom=Math.min(side-1,Math.floor((v+r)/16))
   for(let a=Math.max(0,Math.floor((u-r)/16));a<=right;a++)for(let b=Math.max(0,Math.floor((v-r)/16));b<=bottom;b++){
@@ -149,6 +156,17 @@ export function obstacles(data,shells,paths){
   }
   return top
  }
+ above.trees=trees
+ return above
+}
+// Share the camera's tree index and all the same on-piste fixtures, but
+// replace its roof boxes with wall footprints for free skiing.
+export function skierObstacles(area,shells){
+ const h=(a,b)=>localHeight(area,a,b)
+ const walls=skiWalls(area.data,shells,area.scene.paths,h)
+ const check=fenced((x,z,r)=>Math.max(walls(x,z,r),area.above.trees(x,z,r)),area.scene.edges,h)
+ check.wall=walls.wall
+ return check
 }
 const inclinePosition=t=>.023+.954*(.5*t+.5*t*t*(3-2*t))
 // Bell-shaped average over the frames within r, held at both ends.
@@ -277,6 +295,16 @@ export function inspection(l,h,above){
  }
  return best
 }
+// Two rectangular proxies for irregular buildings leave less than two
+// metres of the D213 opposite Les Houches Mairie. Trim the road-facing
+// dimensions before the rendering, camera and wall indices diverge.
+export function fitMairieLodges(data){
+ if(data.key!=='houches')return
+ for(const p of data.lodges){
+  if(p[0]===-5543.9&&p[2]===619.3)p[4]=Math.min(p[4],12)
+  if(p[0]===-5569.1&&p[2]===612)p[3]=Math.min(p[3],21.4)
+ }
+}
 export function skiValley({tracks,scene,camera,shells,renderer,material,filtering=4,base,extra,air,draw,focus,ride,still,snow}){
  const sectors=regions.map(([key,x,z,w])=>({key,x,z,w,amount:0,stamp:0,retry:0}))
  let active=null,index=-1,generation=0,highlight=false,mode='map',selected,focusTime=0
@@ -300,10 +328,12 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   const lines=areaLines(sectors.indexOf(s))
   s.promise=Promise.all([load(s.key),lines]).then(([data,raw])=>{
    if(data.key!==s.key||s.x!==data.x||s.z!==data.z||s.w!==data.w)throw Error('Survey mismatch')
+   fitMairieLodges(data)
    const paths=raw.lifts.map(liftPath)
    prepareChairSnow(data,paths)
    s.data=data
-   const parks=parkLines(s.key)
+   const parks=parkLines(s.key),faces=mountainLines(s.key)
+   trimLips(data,faces,(x,z)=>localHeight(s,x,z))
    shapeParks(data,parks,(x,z)=>localHeight(s,x,z))
    const uniforms={...base,...areaUniforms()}
    uniforms.sector.value.set(s.x,s.z,s.w,0)
@@ -314,7 +344,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    uniforms.midiC={value:map}
    s.mat=material(uniforms)
    s.scene=equipment(data,raw,paths,uniforms,extra,air,(x,z)=>localHeight(s,x,z),parks,tracks)
-   s.raw=raw;s.pistes=[...parks,...namedPistes(raw.runs)]
+   s.raw=raw;s.pistes=[...parks,...faces,...namedPistes(raw.runs)]
    s.above=obstacles(data,shells,s.scene.paths)
    s.descents=descents(raw.runs,(x,z)=>localHeight(s,x,z),terminals(s.scene.paths))
    scene.add(s.scene.group)
@@ -334,7 +364,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    s.mat.uniforms.skiGround.value.dispose();s.mat.uniforms.skiLight.value.dispose()
    s.mat.dispose()
   }
-  s.mat=s.scene=s.data=s.raw=s.above=s.fenced=s.pistes=s.descents=null;s.amount=0
+  s.mat=s.scene=s.data=s.raw=s.above=s.fenced=s.skier=s.pistes=s.descents=null;s.amount=0
  }
  function height(x,z,h){
   for(const s of sectors)if(s.amount>0){
@@ -451,16 +481,21 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   draw()
  }
  let woman=Math.random()<.5
- function skiRun(view){
+ function skiRun(view,enter=false){
   const run=skiTrack(selected,active?.descents)
   if(!run||!active?.data)return
   const h=(x,z)=>localHeight(active,x,z)
   active.fenced??=fenced(active.above,active.scene.edges,h)
-  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above})
+  // Plan the same clear passage a player needs if taking over mid-turn.
+  const wall=run.mountain?null:(active.skier??=skierObstacles(active,shells)).wall
+  const path=descend(run,h,active.fenced,view,terminals(active.scene.paths),active.scene.crowd,still.matches?37:performance.now()*.001+skew,{lane,snow,trees:active.above,wall,style:riderStyle(run)})
   // Every other ride is a woman's. Who goes first is left to chance.
   // The skis are drawn from the men's or the women's range.
-  path.view=view;path.woman=woman=!woman;path.skis=drawSkis(woman)
-  ride(path,run.name,active.key+'-'+view+'-'+run.id)
+  const skier=run.competition?.skier
+  path.view=view
+  path.woman=skier?.woman??(woman=!woman)
+  path.skis=skier?.skis??drawSkis(woman)
+  return ride(path,run.name,active.key+'-'+view+'-'+run.id,enter)
  }
  function nearView(direct=false){
   if(!selected)return
@@ -576,7 +611,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   else if(liftId)selectLift(selected.id,direct)
   else frame(direct)
  }
- async function init(hash){
+ async function init(hash,enter=false){
   const n=destinations.findIndex(a=>a[1]===hash)
   if(n>=0)return visit(n,true)
   const run=hash.match(/^([a-z]+)-(piste|snow|ski|follow)-([a-z0-9-]+)$/)
@@ -585,7 +620,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    if(!liftRegions.includes(k))return
    const play=run[2]==='ski'||run[2]==='follow'
    await visit(areaIndex(k),true,run[3],play?'piste':run[2])
-   if(play&&active?.key===run[1]&&(selected?.id===run[3]||skiTrack(selected,active.descents)?.id===+run[3]))skiRun(run[2])
+   if(play&&active?.key===run[1]&&(selected?.id===run[3]||skiTrack(selected,active.descents)?.id===+run[3]))return skiRun(run[2],enter)
    return
   }
   const m=hash.match(/^([a-z]+)-(cabin|lift|ride|base|top|pylon)-(\d+)$/)
@@ -712,5 +747,15 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   area.fenced??=fenced(area.above,area.scene.edges,(a,b)=>localHeight(area,a,b))
   return area.fenced(x,z,r,ignore)
  }
+ // The skier and line planner use wall clearances. The lift and guided cameras
+ // and the wing still need the larger envelopes including projecting roofs.
+ let outside
+ function manual(x,z){
+  const area=sectors.find(s=>s.data&&inside(s,x,z)>4)
+  if(!area)return outside??=skiWalls(null,shells,[],snow)
+  return area.skier??=skierObstacles(area,shells)
+ }
+ skiSolid.skier=(x,z,r,ignore)=>manual(x,z)(x,z,r,ignore)
+ skiSolid.skier.wall=(x,z,r)=>manual(x,z).wall(x,z,r)
  return {get rails(){return sectors.flatMap(s=>s.scene?.edges.rails??[])},sectors,height,lane,solid,skiSolid,revision,init,update,clear,suspend,prepare,visit,reframeLine,get viewingPiste(){return !!selected?.parts},get region(){return destinations[index]?.[2]??0},get active(){return !!active}}
 }

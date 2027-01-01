@@ -113,6 +113,78 @@ Use `/` to find a view, lift, piste, ski route or film. Searches ignore accents.
 
 The language picker follows the browser's preferred supported language (English or French) by default. An explicit selection is saved locally. Names, links and camera positions stay unchanged when switching. Expand a route profile to scrub its elevation, distance, ascent and descent. The grades and notes describe historical itineraries. The diagrams measure the illustrated lines. See [route notes](dist/routes.md).
 
+## Free skiing
+
+Open [Kandahar in follow view](http://127.0.0.1:8000/#houches-follow-201273542), pause near six seconds and choose **Free skiing**. Open **Controls** or press **?** for the keyboard, touch and gamepad guide. The guide pauses a running descent and resumes it on close. Switch views with V, pause with Space, retry from the same point with R and return to the route with Escape.
+
+| Action | Keys | Standard gamepad |
+|---|---|---|
+| Carve or step around when stopped | A / D or ← / → | Left stick or D-pad |
+| Push off with both poles | W or ↑ | Right trigger |
+| Scrub speed and hold the skis across the slope | S or ↓ | Left trigger |
+| Crouch and jump | Hold J and release | Hold and release the lower face button |
+| Control guide | ? | Back / View, then D-pad to scroll or switch tabs |
+| Retry | R | Top button (Y / △) |
+| Pause and resume | Space | Start / Menu |
+| Switch view | V | Left button (X / □) |
+| Back to route | Escape | Right button (B / ○) |
+
+On a touchscreen, hold **Jump**, slide up and lift your thumb to grab while leaving the other thumb free to steer. You can also hold the matching buttons. For a kick grab, hold Jump for half a second and keep Push pressed as you release Jump. Add a turn at takeoff for a 360. Try a short tap to hop instead. The legs take about 120 ms to extend after release. The game checks the arc, clearance and landing. A blocked arc, a low speed or braking cancels the jump. Tricks need sufficient height and time, and glacier routes limit them. Without a manual jump the skier can still find nearby rollers and rails.
+
+If the skis land across the direction of travel, they skid and lose speed. A heavily loaded edge can catch on a fast sideways landing. Steer against a spin in the air to slow it before contact.
+
+Lift huts, supports, footings, fixed fences and terminal walls use the footprints of the rendered parts. You can ski through clear boarding lanes and beneath roof overhangs. Moving chairs, cabins, wheels and cables stay clear of this test.
+
+A grazing impact sheds speed along the wall. A hard hit sends the skier down onto the snow. Hold **Brake** to shorten the slide and stay put as you stand up. Wait about two seconds to get up automatically, or press **R** or tap **↻** to retry immediately. Free skiing tests the skis and torso against the walls of buildings, including rotated lodges. Follow cameras keep extra space around the roofs.
+
+Once the hand reaches for the ski, let go of Push for an earlier release. For a clean spin, centre the stick or release the turn as the skis leave the snow. Hold the turn in the air to draw the arms in and rotate faster. Steer against it to open the arms and slow down. Landing across the direction of travel scrubs speed.
+
+If you are spinning too far, keep countersteering as the skis touch. The edges load over the first 0.19 seconds of compression. A ski crossing the line of travel can still slip back into line. A fast, heavy landing on firm snow is harder to save. The event judge waits for that recovery before awarding air points. Run `node tools/check-edge-recovery.mjs` to compare identical touchdown poses with different steering inputs.
+
+The 35 ski models use their catalogue dimensions to vary turn response and resistance in loose snow. The simulation estimates support from slope curvature, limits grip with a simplified snow model and projects the landing velocity along the slope. The results are illustrative. Run `node tools/check-ski-dynamics.mjs`, `node tools/check-stance.mjs` and `node tools/check-kick-air.mjs` for focused checks.
+
+## Snow and the Aiguilles Open
+
+Press **P** to change the snow, use Settings on the map or the snowflake beside Sound during a run. The four choices are fictional days. The two deep days bury the grooming on downhill pistes. Powder is clear with fresh snow. Heavy snow has thicker wind-driven flakes, a shorter view and more wind noise. Reduced motion limits the snow effect.
+
+The skier sinks deeper when moving slowly or compressing into a turn. In deeper snow the shovels push up a bigger wave and the loaded ski throws a higher fan. Fine crystals drift with the falling snow while heavier fragments follow a short arc. Snow depth is fixed for the chosen day. Player handling changes immediately. Start a guided run again to choose a new rider and pace.
+
+| Condition | Fresh cover | Downhill grooming |
+|---|---:|---|
+| Firm | 0 cm | Intact |
+| Flurries | 6 cm | Partly covered |
+| Powder | 28 cm | Buried |
+| Heavy snow | 45 cm | Buried |
+
+Loose snow affects speed, turn response, spray and the depth of the skis. Wider skis retain more speed. Free skiing responds during a run. An automatic descent chooses the skier and plans its line at the start. Restart a piste after changing conditions to see a new run. The guided high drops keep a checked approach speed. Snow depth is relative to the snow surface, so it leaves the elevation survey and built structures intact.
+
+In **Pistes → Big mountain**, select [Aiguilles Open](http://127.0.0.1:8000/#aiguilles-open). Choose a skier, then watch their run or ski it from the summit gate. The **Skiers** button reopens the field. Closing the picker resumes the same run. Each skier uses the same outfit and equipment in the preview and in free skiing.
+
+| Skier | Line | Preview |
+| --- | --- | --- |
+| Manon Viallet · France | [Couloir Est](http://127.0.0.1:8000/#brevent-follow-pourrie) | Four airs, ending with a 720 above the finish |
+| Albin Lind · Sweden | [Couloir Ouest](http://127.0.0.1:8000/#brevent-follow-pourrie-west) | Six airs, including a grab in the chute and a backflip grab |
+| Wyatt Cole · United States | [La Crête](http://127.0.0.1:8000/#brevent-follow-pourrie-ridge) | Four airs, opening with a layout backflip over the spine |
+
+While skiing, pause to estimate which trick fits the next lip on your current heading. Hold Jump alone for one second. On a large enough drop, release straight for a layout backflip or tap a turn at release for a 720. Centre the steering after takeoff. Steering with the rotation speeds it up and steering against it slows it down. A shorter charge with a turn requests a 360. Takeoff speed, airtime and landing clearance determine what is possible.
+
+Finish between the red pads. The five 20-point categories reward line, control, changes of direction on both edges, flow and cleanly landed airs. Only the best air in each half counts. There is no race clock or time penalty. The timeline under a preview controls playback.
+
+[Watch Albin’s finish](http://127.0.0.1:8000/?air=finish#brevent-follow-pourrie-west). Press **M** to enable sound and press Play. Two groups cheer and four spectators ring cowbells as you ski through the fences. Their position in the stereo mix follows the camera. The same sound cues work when you ski the event.
+
+The Aiguilles Open is an original, fictional event inspired by [the 2016 face at La Flégère](https://www.skipass.com/news/130321-fwt-chamonix-la-face.html). The competitors, lines, event structures and judging are invented. The [Cornu line](http://127.0.0.1:8000/#brevent-follow-chamois-face) draws on [Le Chamois](https://www.seechamonix.com/reviews/the-swatch-freeride-world-tour-2015-chamonix-mont-blanc-region-680120). Grands Montets adds [Italian Bowl](https://www.chamonix.net/english/winter-activities/off-piste-skiing/grands-montets) and [Lavancher](https://pistehors.com/backcountry/wiki/Haute-Savoie/Le-Lavancher).
+
+The Aiguilles Open starts near the summit at 2,561 m. All three lines finish at about 1,982 m. The two eastern lines stay more than 150 m from mapped piste centrelines. The west line crosses the lower apron about 88 m from the nearest mapped piste. The summit tile uses IGN LiDAR HD sampled at 0.5 m for a 2 m riding surface and 1 m shading normals.
+
+The six big mountain runs include 17 airs. The west line, ridge and final east lip use the original snow. Elsewhere, six snow samples just uphill of takeoffs are trimmed by up to 20 cm per sample in memory. Ground elevation at the landing is unchanged. The solver searches the resulting surface, rejects obstructed trajectories and checks the rollout. A 28 m drop means the difference in elevation between takeoff and landing. The maximum gap above the falling slope is much smaller. Neither the simulated lines nor the measured drops establish real-world geography or safety.
+
+## People in the valley
+
+- [Ten more steps](http://127.0.0.1:8000/#grands-mulets-story) is a fictional, captioned sibling story set on the [Grands Mulets tour](https://www.chamonix-guides.com/fr/activites/details/ski-de-randonnee-mont-blanc). The camera samples the moving party on the full route. The cuts compress the journey into 146 seconds. [Jump to the summit](http://127.0.0.1:8000/?scene=summit#grands-mulets-story) and press Play to see the last 31 seconds. The siblings leave their gear on the snow, step together and hold each other through the call home. The camera pulls back to a view over the glacier. The film stages the siblings on a rocky traverse and the [refuge stairs](MOUNTAIN-HOMES.md) for the last few metres. With sound on, listen for their boots scraping rock and ringing against the steel treads. Move the pointer or press Tab to reveal the timeline. The pause button stays visible when the bar fades. Press Space to pause or resume.
+- [Bois du Bouchet](http://127.0.0.1:8000/#cross-country-skiing) follows a game adaptation of the [Chamonix green Nordic loop](https://en.chamonix.com/things-to-see-and-do/sports-and-outdoor/skiing-in-the-chamonix-mont-blanc-valley/cross-country-choose-your-ski-school/pistes-de-ski-de-fond/domaine-nordique-chamonix-piste-bois-du-bouchet). Choose **Ski the loop**. Use **W** to drive, **A/D** to change tracks, **S** to brake and **J** to cycle between classic, skating and double poling.
+- [Cascade de Bérard](http://127.0.0.1:8000/#ice-climbing) follows a climber on an illustrated icefall. See [setting and movement references](dist/iceClimbSources.txt).
+- Lines 14, 15, 1 and 5 link the valley and ski areas. Look in Experiences for four rides. The buses use [Chamonix Mobilité open data](dist/skiBusSources.txt) and compressed schedules.
+
 ## Route Blanche and the Mont Blanc Tunnel
 
 Choose **Explore → Route Blanche · N205**. **Fly route** opens at Les Chavants, one minute into the film. Rewind or choose **Viaduc des Égratz** to see the earlier bridges. Follow the motorway and switchbacks to the French toll station, or choose **Tunnel du Mont Blanc → Enter tunnel** to start at the portal. See [Route Blanche views and survey notes](ROUTE-BLANCHE.md) for links, sources and checks.

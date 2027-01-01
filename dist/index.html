@@ -19,7 +19,7 @@ function atlasLink(rel, href) {
  document.head.append(link)
  return link
 }
-const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=glory1')
+const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=field14')
 document.documentElement.style.visibility = 'hidden'
 sheet.onload = sheet.onerror = () => { document.documentElement.style.visibility = '' }
 atlasLink('icon', inInstagram ? 'data:,' : 'atlas-192.png')
@@ -53,6 +53,7 @@ if (!inInstagram) {
  <div class="tools glass">
   <button data-section="find" aria-controls="drawer" aria-label="Search atlas" aria-keyshortcuts="/" title="Search atlas (/)" aria-expanded="false"><i data-icon="search"></i></button>
   <button id="time" title="Change light" aria-label="Change lighting"><i data-icon="sun"></i><span>Morning</span></button>
+  <label id="snowDock"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3.3 7l17.4 10M3.5 10.6l4.1-1.1-1.1-4.1m11 13.2-1.1-4.1 4.1-1.1M3.3 17 20.7 7M3.5 13.4l4.1 1.1-1.1 4.1m11-13.2-1.1 4.1 4.1 1.1"/></svg><select class="snowPick" aria-keyshortcuts="P"></select></label>
   <div id="soundDock">
    <button id="sound" aria-label="Enable sound" title="Enable sound (M)" aria-keyshortcuts="M" aria-pressed="false" aria-controls="soundPanel">
     <i data-icon="muted"></i><i data-icon="sound"></i>
@@ -66,6 +67,7 @@ if (!inInstagram) {
   <div id="settings" class="glass" popover>
   <button id="names" aria-pressed="true" title="Place names" aria-label="Toggle place names"><i data-icon="pin"></i>Place names</button>
   <button id="full" aria-label="Full screen" title="Full screen"><i data-icon="expand"></i>Full screen</button>
+  <label id="snowSettings"><select class="snowPick" aria-keyshortcuts="P"></select></label>
   <label class="locale" title="Language"><span>Language</span>
    <span id="langCode" aria-hidden="true">EN</span><i data-icon="chevron"></i>
    <select id="language" aria-label="Language">
@@ -116,7 +118,7 @@ if (!inInstagram) {
    <div class="trail"><button class="lineName" data-show="10"><i style="--c:#56f2dc"></i>Pente de l’Hôtel</button><label style="--c:#56f2dc"><input type="checkbox" data-route="10" aria-label="Show Pente de l’Hôtel"></label></div>
    <h3>Ski tours</h3>
    <div id="skiTour"><div class="trail"><button class="lineName" data-show="6"><i style="--c:#ffe53f"></i>Tour des Périades</button><label style="--c:#ffe53f"><input type="checkbox" data-route="6" aria-label="Show Tour des Périades"></label></div><div class="actions"><button data-detail="17">Tour map</button><button data-detail="18">Ascent</button><button data-film="tour"><i data-icon="play"></i>Fly tour</button></div>
-<div class="trail"><button class="lineName" data-show="3"><i style="--c:#ff9e32"></i>Grands Mulets</button><label style="--c:#ff9e32"><input type="checkbox" data-route="3" aria-label="Show Grands Mulets"></label></div><div class="actions"><button data-detail="19">Tour map</button><button data-detail="20">Ascent</button><button data-film="mulets"><i data-icon="play"></i>Fly tour</button></div></div>
+<div class="trail"><button class="lineName" data-show="3"><i style="--c:#ff9e32"></i>Grands Mulets</button><label style="--c:#ff9e32"><input type="checkbox" data-route="3" aria-label="Show Grands Mulets"></label></div><div class="actions"><button data-detail="19">Tour map</button><button data-detail="20">Ascent</button><button data-film="muletsStory"><i data-icon="play"></i>Ten more steps</button><button data-film="mulets"><i data-icon="play"></i>Fly tour</button></div></div>
    <div class="trail"><button class="lineName" data-show="11"><i style="--c:#ff984f"></i>Col du Passon</button><label style="--c:#ff984f"><input type="checkbox" data-route="11" aria-label="Show Col du Passon"></label></div>
    <div class="actions"><button data-detail="36">Tour map</button><button data-detail="38">Séracs d’Argentière</button><button data-detail="37">Couloir du Passon</button></div>
    <h3>Tours from La Flégère</h3>
@@ -158,13 +160,14 @@ if (!inInstagram) {
   <button id="closeArea" class="glass" aria-label="Close ski area" title="Back to the massif"><i data-icon="close"></i></button>
  </div>
 </section>
+<output id="snowNote" role="status" hidden></output>
 <div id="skiControls" hidden>
  <div id="skiBar" class="glass">
   <div id="skiCamera" role="group" aria-label="Ski camera" title="Switch camera (V)" aria-keyshortcuts="V">
    <button data-camera="follow" aria-label="Ski 3rd person">3rd person</button>
    <button data-camera="ski" aria-label="Ski 1st person">1st person</button>
   </div>
-  <button id="freeToggle"></button><output id="velocity" hidden></output><button id="centerLook"><i data-icon="target" aria-hidden="true"></i><span></span></button>
+  <button id="freeToggle"></button><button id="skiKeys" aria-haspopup="dialog" aria-keyshortcuts="?" hidden><span aria-hidden="true">?</span><span></span></button><output id="velocity" hidden></output><button id="centerLook"><i data-icon="target" aria-hidden="true"></i><span></span></button>
  </div>
  <div id="rideInfo" class="glass" hidden>
   <div id="course"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 27 27 16 22 5 27Z" fill="currentColor"/><path d="M16 3 16 22 5 27Z" fill="#fff" opacity=".35"/></svg></div>
@@ -174,11 +177,19 @@ if (!inInstagram) {
  </div>
 </div>
 <div id="steer" class="glass" hidden>
- <button data-drive="left">←</button><button data-drive="push"></button><button data-drive="brake"></button><button data-drive="right">→</button>
+ <div id="skiTip" role="status" hidden></div>
+ <button data-drive="left">←</button><button data-drive="push"></button><button data-drive="jump" hidden></button><button data-drive="brake"></button><button data-drive="right">→</button>
 </div>
+<dialog id="skiGuide" aria-labelledby="skiGuideTitle">
+ <form method="dialog"><h2 id="skiGuideTitle"></h2><button autofocus>×</button></form>
+ <div id="skiDevices" role="group"></div>
+ <dl id="skiMoves"></dl>
+ <p id="skiPractice"></p>
+ <form method="dialog"><button id="skiGuideDone"></button></form>
+</dialog>
 <section id="player" aria-label="Flight controls" class="glass">
  <button id="nextTransition" hidden aria-keyshortcuts="N" title="Next transition (N)"><i data-icon="skip"></i><span>Next transition</span><strong></strong><kbd>N</kbd></button>
- <button id="play" aria-label="Pause flight">Ⅱ</button>
+ <button id="play" aria-label="Pause flight" aria-keyshortcuts="Space">Ⅱ</button>
  <div id="chapter"><small id="filmName"></small><select id="sceneName" aria-label="Flight chapter"></select><i data-icon="chevron"></i></div>
  <div id="timeline"><input id="seek" type="range" aria-label="Flight position" min="0" max="135" step=".1" value="0"><div id="ticks"></div></div>
  <span id="elapsed">0:00</span><span id="total"></span>
@@ -193,12 +204,16 @@ if (!inInstagram) {
 <p>On a button lift, watch a skier pick up the tow at Base. Listen for the spring as the grip passes a Pylon. These sounds use edited recordings by <a href="https://freesound.org/people/Dan_AudioFile/sounds/631819/">Dan_AudioFile</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>) and <a href="https://freesound.org/people/facemusic/sounds/39082/">facemusic</a> (CC0). <a href="sound-credits.txt">Sound credits</a></p>
 <h3>Sea of clouds</h3>
 <p>Choose Fly → Sea of clouds. Watch the red wing cross its own shadow, or select Fly to take over above Chamonix. Look for three circling Alpine choughs. Bank gently with them and listen for the rising variometer. The lift and cloud cover are simulated. Press H for a clear view and H again to restore the controls.</p>
+<h3>Snow and big mountain skiing</h3>
+<p>Choose snow in Settings or use the snowflake beside Sound during a run. Press P to cycle. Deep snow buries the grooming, slows the skis and makes turns wider. Free skiing responds immediately. Reopen a piste for a newly planned descent.</p>
+<p>Open Pistes → Big mountain → Aiguilles Open and choose a skier. Watch the run or ski it yourself. Use Skiers to switch lines. The event scores line, control, turns, flow and air out of 20 each. There is no time bonus. Finish between the red pads. Open Controls or press ? for keyboard, controller and touch help. Pause on the approach to check the next lip. Hold Jump for one second on a big drop, then release straight for a backflip or tap a turn at release for a 720. The landing must be clear and the jump high enough. The event and its skiers are fictional.</p>
+<p>In Experiences, choose Ten more steps for a fictional Grands Mulets story, <a href="iceClimbSources.txt" target="_blank" rel="noopener">ice climbing at Bérard</a> or the Nordic loop at Bois du Bouchet. Choose Ski the loop, then J or Stride to change technique.</p>
 <h3>The ski areas</h3><p>Open Pistes to browse each ski area by lift or piste. Choose a lift for the line, carrier, stations where modelled and a flight. Choose a named piste for the whole run or a close-up. Trace highlights the selected run. On longer descents, press Ski 1st person for the skier’s view or Ski 3rd person to watch from behind. The turns and speeds are simulated. The piste map colours all runs by difficulty. The map uses historical data, with no opening or safety information.</p>
 <p>The four ski areas and Bérard valley stream © IGN LiDAR HD ground samples at 2 m near the runs and cables and 4 m farther away. Station and carrier designs, tower heights, sag, trail widths, snowmaking, fencing, grooming and movement are illustrations. Trees and roof heights are derived from IGN surface returns. Mapped lift and piste geometry and chalet locations are adapted from © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Area data and notes</a></p>
 <p>Panoramic Mont Blanc cabins are shown as a static study of the summer lift. The Grands Montets summit line is a preview based on published designs for 2027–28. Station and livery details are approximate. <a href="ski/sources.txt?v=3">Cabin and station references</a></p>
 <p>Chairlift stations have separate base and summit views. Their shapes, materials and machinery are based on photographs and terrain surveys. Dimensions and moving parts are approximate. See the references for <a href="ski/chairs-brevent.txt">Brévent and Flégère</a>, <a href="ski/chairs-north.txt">Grands Montets and Balme</a> and <a href="ski/chairs-houches.txt">Les Houches</a>.</p>
 <h3>Free skiing</h3>
-<p>Choose Free skiing to take over at the skier’s current speed. The orange arrow points ahead along the original route. Use A and D to turn, W to push and S to brake, or use the arrow keys. Press Space to pause or resume and R to retry from the same point at the same speed. Escape returns to the route.</p>
+<p>Choose Free skiing to take over at the skier’s current speed. Open Controls (?) for a quick guide. It pauses the run. The orange arrow points ahead along the original route. Use A and D to turn, W to push and S to brake, or use the arrow keys. Hold J or Jump to crouch, then release to jump on a clear line. For a grab, hold Push as you take off or slide up from Jump and lift your thumb. Steer at takeoff for a spin. Tricks need enough airtime and are limited on glacier routes. On a standard controller use the left stick to turn, the left trigger to brake, the right trigger to push or grab, and the bottom face button to jump. Press Space to pause or resume and R to retry from the same point at the same speed. After a fall, wait to get back up or retry immediately. Escape returns to the route.</p>
 <h3>Pas de Chèvre freeride</h3>
 <p>Choose Freeride during Speed flying to start riding immediately from the current position. Hold the on-screen arrows or A and D to turn. W accelerates on skis and dives in flight. S brakes on snow and flares in the air. Stop fully on snow to bring the wing down. The arrow keys work too. The small orange pointer indicates the filmed line. Press Space to pause, R to try that section again, V to change camera or Escape to return to the film.</p>
 <p>The first reading shows height above the ground directly below you. The second shows vertical speed in m/s. Positive values indicate a climb. With sound enabled, faster beeps mean stronger lift. The wind and thermals are simulated.</p>
@@ -220,6 +235,8 @@ if (!inInstagram) {
 <p>Tree heights and positions are estimated from surface and ground returns. © <a href="https://geoservices.ign.fr/bdtopo">IGN BD TOPO</a> provides building outlines, roads, railway and waterways. In Chamonix, 4,595 building models use roofs fitted to survey returns. Branches, species, façades, terraces and cables are approximations.</p>
 <p>Italian ridges use resampled elevations from Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). <a href="https://doi.org/10.13127/tinitaly/1.1">TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)</a>. Istituto Nazionale di Geofisica e Vulcanologia (INGV), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <p>Surrounding terrain and gaps produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+<p><a href="skiBusSources.txt">Bus routes and sources</a> · Transdev Chamonix, GTFS Chamonix Mobilité, 7 December 2026, Licence Ouverte 2.0. Routes and times are condensed for the simulation.</p>
+<p>The <a href="https://www.skipass.com/news/130321-fwt-chamonix-la-face.html">Aiguille Pourrie</a> and Cornu lines interpret historical Freeride World Tour terrain. Game lines follow the survey. Only the snow on a few metres of approach can be trimmed, by up to 20 cm. The competition is fictional. These lines are unsuitable for navigation.</p>
 <p><a href="routes.json">Route data</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, adapted under <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Source notes</a> · <a href="three-license.txt">Three.js</a></p></div>
 <div data-help lang="fr"><h2>Mont Blanc · Atlas d’hiver</h2>
 <p>Faites glisser la vue pour tourner autour du relief. Utilisez la molette ou pincez l’écran pour zoomer. Double-cliquez sur une pente pour la centrer. Pour déplacer la vue, faites glisser deux doigts ou maintenez le bouton droit de la souris ou la touche Maj enfoncés. Touchez la boussole pour orienter la vue vers le nord.</p>
@@ -230,12 +247,15 @@ if (!inInstagram) {
 <h3>Mer de nuages</h3>
 <p>Choisissez Voler → Mer de nuages. Regardez la voile rouge passer devant son ombre ou sélectionnez Voler pour prendre les commandes au-dessus de Chamonix. Repérez les trois chocards qui tournent dans l’ascendance. Virez doucement avec eux et écoutez le variomètre. L’ascendance et la couverture nuageuse sont simulées. Appuyez sur H pour masquer ou rétablir les commandes.</p>
 <h3>Les domaines skiables</h3>
+<p>Choisissez la neige dans les réglages ou touchez le flocon à côté du son pendant une descente. La touche P change les conditions. La poudreuse recouvre le damage, ralentit les skis et élargit les virages. Le ski libre réagit immédiatement. Rouvrez la piste pour une nouvelle descente.</p>
+<p>Dans Pistes → Grand ski → Aiguilles Open, choisissez un skieur. Regardez sa ligne ou prenez le départ. Utilisez Skieurs pour changer de ligne. Ligne, contrôle, virages, fluidité et sauts valent chacun 20 points. Le temps ne rapporte aucun point. Passez entre les protections rouges à l’arrivée. Ouvrez Commandes ou appuyez sur ? pour les commandes au clavier, à la manette et à l’écran. En pause, vérifiez le prochain saut. Sur une grosse barre, maintenez Saut une seconde puis relâchez tout droit pour un salto ou tournez brièvement en relâchant pour un 720. Il faut assez de hauteur et une réception dégagée. La compétition et les skieurs sont fictifs.</p>
+<p>Dans Expériences, découvrez Encore dix pas, une fiction aux Grands Mulets, <a href="iceClimbSources.txt" target="_blank" rel="noopener">la cascade de glace de Bérard</a> ou la boucle nordique du Bois du Bouchet. Choisissez Skier la boucle, puis J pour changer de pas.</p>
 <p>Dans Pistes, choisissez un domaine, puis une remontée ou une piste. Vous pouvez voir la ligne, les sièges ou cabines et les gares modélisées, ou lancer un survol. Pour les pistes nommées, choisissez une vue d’ensemble ou un gros plan. Tracé met en évidence la piste sélectionnée. Sur les longues descentes, touchez Ski 1ʳᵉ pers. pour voir la piste à la première personne ou Ski 3ᵉ pers. pour observer le skieur de dos. Les virages et les vitesses sont simulés. Le plan des pistes indique leur difficulté par couleur. Ces données historiques ne renseignent ni sur l’ouverture des pistes ni sur leur sécurité.</p>
 <p>Dans les quatre domaines et le vallon de Bérard, le relief © IGN LiDAR HD se charge à la demande, avec un pas de 2 m près des pistes et des câbles et de 4 m ailleurs. Les gares, les véhicules, la hauteur des pylônes, la flèche des câbles, la largeur des pistes, les enneigeurs, les clôtures, le damage et les mouvements sont des illustrations. Les hauteurs des arbres et des toits proviennent des relevés de surface de l’IGN. Les remontées, les pistes et les emplacements des chalets sont adaptés des données © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a> sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="ski/sources.txt?v=3">Données des domaines et notes</a></p>
 <p>Les cabines du Panoramic Mont Blanc illustrent la liaison estivale à l’arrêt. La remontée vers le sommet des Grands Montets est une prévisualisation des plans publiés pour 2027–2028. Les détails des gares et des habillages sont approximatifs. <a href="ski/sources.txt?v=3">Références des cabines et des gares</a></p>
 <p>Les télésièges disposent de vues distinctes au départ et à l’arrivée. La forme des gares, les matériaux et les mécanismes s’inspirent de photographies et de relevés de terrain. Les dimensions et les pièces mobiles sont approximatives. Consultez les références pour <a href="ski/chairs-brevent.txt">Brévent et Flégère</a>, <a href="ski/chairs-north.txt">les Grands Montets et Balme</a> et <a href="ski/chairs-houches.txt">les Houches</a>.</p>
 <h3>Ski libre</h3>
-<p>Choisissez Ski libre pour prendre les commandes à la vitesse du skieur. La flèche orange indique la suite du parcours initial. Utilisez A et D pour tourner, W pour pousser et S pour freiner, ou les flèches du clavier. Espace permet de mettre en pause ou de reprendre. Appuyez sur R pour repartir du même endroit à la même vitesse et sur Échap pour revenir au parcours.</p>
+<p>Choisissez Ski libre pour prendre les commandes à la vitesse du skieur. Ouvrez Commandes (?) pour mettre la descente en pause et consulter le guide. La flèche orange indique la suite du parcours initial. Utilisez A et D pour tourner, W pour pousser et S pour freiner, ou les flèches du clavier. Maintenez J ou Saut pour fléchir les jambes, puis relâchez pour sauter si la voie est libre. Pour un grab, maintenez Pousser au décollage ou glissez vers le haut depuis Saut et levez le pouce. Tournez au décollage pour une rotation. Les figures exigent assez de temps en l’air et sont limitées sur glacier. Avec une manette standard, tournez avec le stick gauche, freinez avec la gâchette gauche, poussez ou faites un grab avec la gâchette droite et sautez avec le bouton du bas sur la droite. Espace permet de mettre en pause ou de reprendre. Après une chute, le skieur se relève automatiquement. Appuyez sur R pour repartir du même endroit à la même vitesse et sur Échap pour revenir au parcours.</p>
 <h3>Vol libre au Pas de Chèvre</h3>
 <p>Choisissez Vol libre pendant le film pour commencer à piloter immédiatement à cet endroit. Maintenez les flèches à l’écran ou les touches A et D pour tourner. W accélère à skis et fait plonger la voile en vol. S freine à skis et permet d’arrondir en vol. La voile retombe dès que vous vous arrêtez complètement sur la neige. Les flèches du clavier fonctionnent aussi. La flèche orange indique le parcours filmé. Appuyez sur Espace pour faire une pause, R pour recommencer le passage, V pour changer de vue ou Échap pour revenir au film.</p>
 <p>La première valeur indique la hauteur au-dessus du sol à la verticale du skieur. La deuxième indique la vitesse verticale en m/s. Elle est positive en montée. Si le son est activé, les bips se rapprochent quand la montée s’accélère. Le vent et les thermiques sont simulés.</p>
@@ -258,6 +278,8 @@ if (!inInstagram) {
 <p>Les positions et hauteurs des arbres sont estimées à partir des relevés de surface et du sol. La © <a href="https://geoservices.ign.fr/bdtopo">BD TOPO de l’IGN</a> fournit les contours des bâtiments, les routes, les voies ferrées et les cours d’eau. À Chamonix, les toits de 4 595 bâtiments ont été ajustés aux relevés. Les branches, les essences, les façades, les terrasses et les câbles sont approximatifs.</p>
 <p>Le relief des crêtes italiennes utilise les altitudes rééchantillonnées de Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). <a href="https://doi.org/10.13127/tinitaly/1.1">TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)</a>. Istituto Nazionale di Geofisica e Vulcanologia (INGV), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <p>Le relief environnant et les zones sans données sont complétés par Copernicus WorldDEM-30 © DLR e.V. 2010–2014 et © Airbus Defence and Space GmbH 2014–2018, fourni dans le cadre de COPERNICUS par l’Union européenne et l’ESA. Tous droits réservés.</p>
+<p><a href="skiBusSources.txt">Lignes de bus et sources</a> · Transdev Chamonix, GTFS Chamonix Mobilité, 7 décembre 2026, Licence Ouverte 2.0. Trajets et horaires condensés pour la simulation.</p>
+<p>Les lignes de <a href="https://www.skipass.com/news/130321-fwt-chamonix-la-face.html">l’Aiguille Pourrie</a> et de Cornu s’inspirent du Freeride World Tour. Les tracés suivent le relief du relevé. Seuls quelques mètres de neige avant les sauts sont rabotés, de 20 cm au maximum. La compétition est fictive. Ne pas utiliser pour s’orienter.</p>
 <p><a href="routes.json">Données des itinéraires</a> © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>, adaptées sous licence <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. <a href="routes.md">Notes sur les sources</a> · <a href="three-license.txt">Three.js</a></p></div>
 </dialog>
 <div id=load><small>WINTER ATLAS</small>Mont Blanc<div><i id=bar></i></div></div>
@@ -268,7 +290,7 @@ function atlasScript(src) {
  script.src = src
  document.head.append(script)
 }
-if (!inInstagram) atlasScript('app.js?v=bench-short2')
+if (!inInstagram) atlasScript('app.js?v=combined-winter1')
 if (inInstagram || atlasAndroid || atlasIOS) {
  atlasScript('mobile.js?v=2')
 }

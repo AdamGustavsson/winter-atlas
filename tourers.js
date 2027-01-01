@@ -1,4 +1,6 @@
 import {partyRoles,reaction} from './conversation.js'
+import {groomed} from './snowDay.js'
+import {steepRun,steepPose} from './steepSki.js'
 import {airApproach,planAirs,rideAir} from './airs.js'
 import {requin,terraceFloor} from './requin.js'
 import {detours} from './glacier.js'
@@ -10,6 +12,9 @@ import {breventDistance,planeHeight} from './terrain.js'
 import {looks,skier} from './skier.js'
 import {draw as drawSkis} from './skis.js'
 import {tourPose} from './motion.js'
+import {arrival,arrivalPose} from './refugeClimb.js'
+import {hesitation} from './muletsStory.js'
+import {bootBearing} from './tourSupport.js'
 import {bridge} from './outing.js'
 import {trailGrooming} from './mottets.js'
 import {KICK,STEP,kickTurn,uphill,wrap} from './kickturn.js'
@@ -380,6 +385,10 @@ function descent(s,height,solid){
  })
  const taper=smooth(clear.map((_,i)=>Math.min(...clear.slice(Math.max(0,i-5),i+6))),3)
  s.wide=s.wide.map((w,i)=>Math.min(s.turnLimit??WIDE,w*taper[i])*(1-(s.narrow?.[i]||0)))
+ if(s.steep){
+  s.headwall=steepRun(v,drop,bend,tight,step,{xs,zs,h,wide:s.wide,narrow:s.narrow,height})
+  v=s.headwall.v
+ }
  // Push off, and finish with one hard turn across the slope.
  v=v.map((v,i)=>Math.min(v,Math.sqrt(4.4*i*step)));s.brake=v.map((v,i)=>Math.sqrt(9*(n-1-i)*step)<v)
  v=v.map((v,i)=>Math.min(v,Math.sqrt(9*(n-1-i)*step)))
@@ -498,7 +507,7 @@ export function puiseux(points){
  return [{kind:'foot',points:points.slice(0,-1)},{kind:'rope',points:points.slice(-2)}]
 }
 function journey(pieces,height,solid,onIce=false){
- const list=[],cuts=pieces.flatMap(({points,kind,night,terrace,turnLimit,runIn,step,glacier=onIce})=>stretches(points,kind,height,step).filter(s=>s.xs.length>1).map((s,i)=>({...s,glacier,turnLimit,runIn,fixed:!!kind,terrace:!i&&terrace,night:!i&&night})))
+ const list=[],cuts=pieces.flatMap(({points,kind,night,terrace,steep,turnLimit,runIn,step,glacier=onIce})=>stretches(points,kind,height,step).filter(s=>s.xs.length>1).map((s,i)=>({...s,glacier,steep,turnLimit,runIn,fixed:!!kind,terrace:!i&&terrace,night:!i&&night})))
  // Nobody takes skins on or off for a few metres. They push along or walk down.
  for(let i=0;i<cuts.length;i++){
   const s=cuts[i],near=[cuts[i-1],cuts[i+1]].filter(n=>onSkis[n?.kind]).sort((a,b)=>b.xs.length-a.xs.length)[0]
@@ -560,7 +569,7 @@ function journey(pieces,height,solid,onIce=false){
  const every=list.some(s=>s.kind==='rope')?310:clamp(clock/groups,75,240)
  return {list,night:list.findIndex(s=>s.night),length:clock,groups:Math.max(2,Math.round(clock/every))}
 }
-export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid,still,routes,draw}){
+export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid,still,routes,draw,topography}){
  const mat=finish(u,extra,air),kickMat=finish(u,extra,air,true),people=[],picnics=[]
  let seed=7
  const rnd=()=>{seed=(seed*48271)%2147483647;return seed/2147483647}
@@ -735,6 +744,12 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const calm=S(d,4,50)*S(s.stop-d,-4,30),wide=lerp(s.wide[k],s.wide[k+1],f)*calm
   const time=lerp(s.tau[k],s.tau[k+1],f)
   let side=turnOffset(one,time,wide,s.glacier)
+  if(s.headwall){
+   const {phase,pitch}=s.headwall
+   const power=lerp(pitch[k],pitch[k+1],f)
+   const arc=lerp(phase[k],phase[k+1],f)
+   side=lerp(side,-Math.min(wide,1.9)*Math.cos(arc),power)
+  }
   if(!s.glacier&&one.lines&&!mapped){
    const guide=one.k===0,[left,right]=one.lines.get(s)
    const ease=S(d,3,26)*(1-S(d,s.stop-23,s.stop+2))
@@ -800,7 +815,12 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   const l=Math.hypot(b.x-a.x,b.z-a.z)||1
   o.u=one.spot*(b.z-a.z)/l;o.w=-one.spot*(b.x-a.x)/l;return o
  }
- const heading=(s,d,leg)=>{const r=s.kind==='skin'?1.1:1.6;at(s,Math.max(leg?.a??0,d-r),a);at(s,Math.min(leg?.b??s.L,d+r),b);return Math.atan2(b.x-a.x,b.z-a.z)+(s.kind==='rope'?Math.PI:0)}
+ const heading=(s,d,leg)=>{
+  if(s.kind==='boot')return bootBearing(s,d)
+  const r=s.kind==='skin'?1.1:1.6
+  at(s,Math.max(leg?.a??0,d-r),a);at(s,Math.min(leg?.b??s.L,d+r),b)
+  return Math.atan2(b.x-a.x,b.z-a.z)+(s.kind==='rope'?Math.PI:0)
+ }
  // Everyone uses the same traverse, including the step up into the
  // next switchback. Only their progress and changeover positions differ.
  function traverse(s,i,d,o){
@@ -835,7 +855,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  }
  function place(one,time,o){
   const {list,length}=one.trip,t=((one.start+time)%length+length)%length
-  o.air=null;o.pause=null;o.elapsed=0;o.speed=0;o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
+  o.air=null;o.pause=null;o.elapsed=0;o.speed=0;o.slip=0;o.cover=0;o.lean=0;o.mix=1;o.last=null;o.kick=null;o.soon=Infinity;o.phase=0;o.go=0;o.tuck=0;o.skid=0;o.view=undefined;o.rest=false;o.stride=1;o.dark=0;o.night=false
   // Chapter seeks can be a few ulps before the computed start after
   // wrapping the trip clock. Compare and subtract the same boundary.
   let i=0
@@ -853,7 +873,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    Math.min(s.time*.12,Math.max(0,4/s.legs[0].v-23))*(2-one.k)*
    S(elapsed,0,23*(2-one.k))*(1-S(elapsed,.5*s.time,s.time)):0
   const now=elapsed+advance+extra
-  o.stretch=null
+  o.stretch=null;o.climb=null
   if(t+1e-8<one.k*list[0].gap||wait>0&&i===list.length-1)return o
   o.stretch=s
   o.hour=9+t/3600
@@ -886,13 +906,25 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
     o.lean=clamp(-1.05*Math.atan(wrap(q-p)/Math.max(1,l)*(v*l/f)**2/9.81),-.78,.78)*S(e,.5,5)
     o.speed=v
     o.tuck=S(v,12,16)*(1-S(o.wide,1,4))*S(s.stop-d,5,40)
+    if(s.headwall){
+     const stance=steepPose(s.headwall,j|0,j%1,v,Math.min(d,s.stop-d))
+     o.slip=stance.slip
+     o.yaw+=stance.slip
+     o.lean=clamp(o.lean-stance.bank,-.85,.85)
+     o.skid=stance.brake
+     o.tuck*=1-stance.power
+    }
     if(one.airs)rideAir(one.airs.get(s),now,o,t=>track(one,s,t))
     // Skis across and edges in for the stop, as at the end of a piste.
     const skid=s.brisk*S(d,s.stop-9,s.stop+6)
     if(skid>0){const c=across(one,i,s);o.yaw+=c*SKID*skid;o.lean=lerp(o.lean,-c*.62*S(v,.3,4.5),skid);o.skid=skid*S(v,1,4)}
    }else if(bend&&now>leg.from+leg.time){
     o.kind='kick';o.turned=clamp((now-leg.from-leg.time)/KICK,0,1)
-    o.kick=kickTurn(o.turned,bend.yaw,bend.delta)
+    if(bend.rise==null){
+     const {x,z}=bend,[a,b]=uphill(bend.yaw,bend.delta)
+     bend.rise=height(x+.5*a,z+.5*b)-height(x-.5*a,z-.5*b)
+    }
+    o.kick=kickTurn(o.turned,bend.yaw,bend.delta,bend.rise)
     o.x=bend.x+o.kick.hip[0];o.z=bend.z+o.kick.hip[1];o.g=0;o.yaw=o.kick.yaw
    }else traverse(s,Math.max(0,j0),o.d,o)
    const reach=s.kind==='ski'?22:7
@@ -1018,8 +1050,8 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  // The person on a piste ride: x, z, yaw, lean and whether the view is their own.
  let rider=null
  const riderLight={shade:null}
- const grooming=(x,z)=>Math.max(lane(x,z),trailGrooming(x,z))
- const guest=skier({tracks,scene,u,extra,air,snow,grooming}),friends=[],mate={}
+ const grooming=(x,z)=>groomed(Math.max(lane(x,z),trailGrooming(x,z)))
+ const guest=skier({tracks,scene,u,extra,air,snow,grooming,topography}),friends=[],mate={}
  // Meet and the ski cameras share the same guide, two guests and three rigs.
  function makeTeam(group,trip,start){
   const team=[0,1,2].map(k=>({group,trip,start,k,spot:[0,-1.5,1.6][k],seed:7+k*11,off:(k-1)*1.6,wave:.96+k*.03,shade:null}))
@@ -1053,13 +1085,20 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  function join(one,sceneTime,now){
   const figure=friends[one.k],s=one.trip.list.at(-1),end=s.from+one.k*s.gap+s.time-.05
   // Whoever arrives first waits for the others.
-  const o=place(one,Math.min(sceneTime,end-one.start),mate),D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
+  const delay=one.story?hesitation(rider?.storyTime):0
+  const o=place(one,Math.min(sceneTime-delay,end-one.start),mate)
+  const paired=one.story&&rider?.jules
+  if(paired){o.x=paired.x;o.z=paired.z}
+  const climb=one.story&&arrival(rider?.storyTime,true,height)
+  if(climb)arrivalPose(o,climb)
+  const D=Math.hypot(o.x-camera.position.x,o.z-camera.position.z)
   if(o.stretch?.kind==='boot')tracks?.boot(o.stretch,o.d,one,foothold)
   if(o.stretch?.kind==='skin')tracks?.skin(o.stretch,o.d,traverse)
-  if(!figure||!o.stretch||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
+  if(one.k===0&&(rider?.storyTime>=110||rider?.storyTime>=34&&rider.storyTime<52)){figure.update(null);return true}
+  if(!figure||!o.stretch&&!climb||D>(one.near?170:150)||one.start+sceneTime<0){one.near=false;return false}
   one.near=true
   // Don't put the lens inside a companion when the track doubles back.
-  if((D<2&&!rider?.scene)||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1){figure.update(null);return true}
+  if(!paired&&(D<2&&!rider?.scene||rider&&Math.hypot(o.x-rider.x,o.z-rider.z)<1.1)){figure.update(null);return true}
   const over=one.start+sceneTime-end
   if(over>0){
    o.pause={wait:over,remaining:Infinity,part:11,from:s.kind,to:s.kind,seed:one.k,rack:o.yaw}
@@ -1078,12 +1117,37 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  }
  function drawMember(figure,one,o,sceneTime,now){
   const y=height(o.x,o.z),lamp=shade(one,o.x,y,o.z,now);one.next=Math.min(one.next,now+.3)
-  const tour=tourPose(o),face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
-  if(sunk>.3)torch(o.x,y,o.z,face)
+  const tour=tourPose(o)
+  let face=o.yaw+(tour.scan??.25*Math.sin(sceneTime/9+one.k*2))
+  if(one.story&&rider){
+   const t=rider.storyTime
+   if(t>=52&&t<65){
+    const stop=S(t,54.5,55.5)*(1-S(t,59.25,60.25))
+    tour.go*=1-stop
+    tour.heave=stop*(.56+.18*Math.sin(t*3))
+    face+=1.72*S(t,55,57.8)*(1-S(t,59.5,61.55))
+   }
+   if(t>=115){
+    const toward=Math.atan2(rider.x-o.x,rider.z-o.z)
+    tour.summit=true
+    tour.screenTime=t
+    tour.embrace=rider.jules.pose
+    tour.hold=S(t,115.13,116.75)*(1-S(t,122.25,123.8))
+    // Let the shoulders rise on the intake and tip over the grips
+    // again on the slower exhalation. Both gestures follow film time.
+    const lift=p=>S(p,0,1.32)*(1-S(p,1.72,2.96))
+    const intake=lift((t-117.15)*.96)
+    tour.heave=S(t,115.5,117.35)*(1-S(t,121.5,123.7))*(.88-.125*intake)
+    tour.sit=tour.brace=tour.shade=tour.point=0
+    tour.scan=0
+    o.yaw=toward
+   }
+  }
   if(rider?.scene&&one.followed===false)tour.portrait=reaction(rider.scene,one.k)
-  figure.update({air:o.air,x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:face,lamp:sunk>.3,
+  figure.update({air:o.air,x:o.x,z:o.z,yaw:o.yaw,lean:o.lean,tuck:o.tuck,slip:o.slip,skid:o.skid,speed:o.speed,deck:bridge(o,height),gaze:one.story&&rider?.storyTime>=115?o.yaw:face,lamp:sunk>.3,
    dip:0,own:false,harness:one.group.harness,woman:one.woman,look:one.look,skis:one.skis,tour},camera.position,lamp,sceneTime)
   if(one.followed===false)benchGear(figure,tour)
+  if(sunk>.3)lit24.push(figure.lampPose())
   if(tour.line)thread(figure,tour.line,camera.position)
  }
  // Keep the selected stretch and its clock without starting film playback.
@@ -1235,7 +1299,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
       const f=o.kick.feet[k],[dx,dz]=f.at,x=o.x+dx,z=o.z+dz,A=Math.sin(f.yaw)*.7,B=Math.cos(f.yaw)*.7
       const ahead=snow(x+A,z+B,eye),behind=snow(x-A,z-B,eye)
       feet[k]=[dx*Z-dz*X,Math.max(snow(x,z,eye),(ahead+behind)/2)-y+f.lift,dx*X+dz*Z,wrap(f.yaw-o.yaw)]
-      return Math.atan((ahead-behind)/1.4)+f.tip
+      return Math.atan((ahead-behind)/1.4+Math.tan(f.tip))
      })
      show(one.group.harness,kind,o.x,y,o.z,o.yaw,0,0,0,one.outfit,lit,...tips,cover,feet);return
     }
@@ -1259,11 +1323,14 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
    // On the move, so look for shadows several times a second.
    const lamp=shade(riderLight,x,y,z,now)
    rider.lamp=night&&!!rider.tour
-   if(rider.lamp)torch(x,y,z,rider.gaze??rider.yaw,rider.own?Math.min(-.16,-rider.dip):-.27,rider.own)
    riderLight.next=Math.min(riderLight.next,now+.2)
    rider.stabilize=rider.own&&still.matches
    guest.update(rider,eye,lamp,sceneTime,camera)
    benchGear(guest,rider.tour)
+   if(rider.lamp){
+    if(rider.own)torch(x,y,z,rider.gaze??rider.yaw,Math.min(-.16,-rider.dip),true)
+    else lit24.push(guest.lampPose())
+   }
    if(rider.tour?.line)thread(guest,rider.tour.line,eye)
   }else if(meeting){
    drawMeeting(time,now);moving=true
@@ -1292,7 +1359,7 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
  // Go along on one route from the first step to the last. Three people set out
  // together and the last of them is the one to follow. Time runs from zero.
  let party=null,participants=null
- function depart(route,epoch,woman=false,pieces){
+ function depart(route,epoch,woman=false,pieces,story=false){
   const found=people.find(p=>p.group.ids.includes(route));if(!found)return null
   // Re-evaluate the turns against the loaded fine survey, including nearby drops.
   const glacier=routes.some(r=>r.glacier&&r.ids.includes(route)),lines=new Map()
@@ -1302,11 +1369,19 @@ export function tourers({tracks,scene,camera,u,extra,air,height,lane,drift,solid
   // trail, the middle skier follows, the camera skier brings up the rear.
   party=makeTeam(group,trip,lag-epoch)
   equipTeam(party,woman,true)
+  if(story){
+   const jules=party[1]
+   jules.story=true
+   jules.woman=false
+   jules.look=looks.herFriend
+   jules.outfit=outfitFor('herFriend')
+   jules.skis=drawSkis(false)
+  }
   for(const one of party){
    if(!one.followed){one.lines=lines;one.targets=new Map()}
    if(one.k===0)continue
    one.airs=new Map()
-   for(const s of trip.list)if(s.kind==='ski'&&s.turnLimit==null){
+   for(const s of trip.list)if(s.kind==='ski'&&!s.steep&&s.turnLimit==null){
     const plan=mapped=>planAirs(s.time,t=>track(one,s,t,mapped),height,(x,z)=>surface(x,z,1),solid,one.k,glacier)
     // Keep the rare lips with room for a grab or rotation. Find the other
     // jumps along each new line, leaving six seconds between landings

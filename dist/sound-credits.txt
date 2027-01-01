@@ -70,3 +70,8 @@ relay and skier breathing were generated with OpenAI Sound. Edited,
 filtered and levelled for kit.mp3, winch.mp3 and collapse.mp3. The collapse
 also uses the atlas ice effect and staggered reflections from the sides
 of the crevasse.
+
+The Aiguilles Open spectators and Alpine cowbell were generated with
+OpenAI Sound. Two crowd reactions and one bell performance were trimmed,
+filtered, levelled and packed into fence.mp3. The game positions them
+along the finish fences and adds individual synthesized handclaps.
