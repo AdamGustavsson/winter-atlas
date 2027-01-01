@@ -1,4 +1,4 @@
-import {dropTumble} from './skiImpact.js'
+import {backslap,dropTumble} from './skiImpact.js'
 import {day} from './snowDay.js'
 import {mountainLine,insideFinish,cliffJumps,checkSpeed} from './bigMountain.js'
 // Sample once for the whole run. The same rider survives camera changes,
@@ -496,6 +496,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return fall?{...fall,time:t-fall.touch}:null
  }
  const air=t=>crash(t)?null:trailPose(flights,t)
+ const slaps=flights.filter(backslap).map(j=>j.time+j.duration)
  const poses=flights.length?sx.map((_,i)=>air(i/10)):[]
  // Reserve any public piste that crosses the finish corral for the
  // whole heat. This also keeps passers from popping out at a fence.
@@ -549,7 +550,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
  const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
- const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,crash,jumps,flights,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,crash,jumps,flights,slaps,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
   next:run.park||run.mountain?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))

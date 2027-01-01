@@ -173,10 +173,20 @@ export function slideStep(slide,t,dt,grade=0,brake=0,rise){
 
 // Gameplay thresholds. Impact is speed into the landing surface, while
 // total speed also accounts for momentum carried down the slope.
+function dropLoad(j,speed){
+ return j.impact+.12*j.drop+.06*max(0,speed*3.6-70)
+}
+
+export function backslap(j){
+ if(j.rail||!(j.drop>=4&&j.drop<40&&j.impact>=10))return false
+ const load=dropLoad(j,hypot(j.speed,j.vy-9.81*j.duration))
+ return load>=14.4&&load<15
+}
+
 export function dropTumble(j){
  if(!j||j.rail||!(j.drop>=4))return null
  const speed=hypot(j.speed,j.vy-9.81*j.duration)
- const load=j.impact+.12*j.drop+.06*max(0,speed*3.6-70)
+ const load=dropLoad(j,speed)
  if(load<15&&j.drop<40)return null
  const severity=min(1,.55+.075*max(0,load-15))
  return {hard:true,tumble:true,sign:j.sign||1,speed,time:0,severity,rise:1.04,duration:1.8}

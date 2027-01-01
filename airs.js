@@ -1,3 +1,4 @@
+import {backslap} from './skiImpact.js'
 import {kickPose} from './kickAir.js'
 // Distances in metres, speed along the horizontal track in m/s.
 const {sin,cos,abs,min,max,exp,PI}=Math
@@ -199,7 +200,12 @@ export function airPose(j,t){
  }
  const sink=absorb(0,.115),fold=absorb(.032,.15),hands=absorb(.064,.16)
  const rebound=absorb(.27,.16)
- const compression=.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
+ // The legs take the first shock. On the hardest saves the hips
+ // slide back before the shoulders touch and rock forward again.
+ const flex=j.rail?0:.105*smooth(j.impact,5.5,10)*smooth(after,.075,.22)*(1-smooth(after,.22,.54))
+ const slapped=after>=0&&backslap(j)
+ const slap=slapped?smooth(after,.09,.35)*(1-smooth(after,.4,.82)):0
+ const compression=flex+.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
  // Pull the ski to the glove or swing the tails across the fall line.
  // Let go and square up before extending for contact.
  const hold=smooth(u,.1,.4)*(1-smooth(u,.57,.84))
@@ -219,7 +225,7 @@ export function airPose(j,t){
  const angle=j.layout&&airborne?rotation(t,j.duration,.33):j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
   airborne&&(j.trick==='360'||j.trick==='720'||j.trick==='backflip')?spinAt(j,t):0
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
- const pose={spread:j.trick==='spread eagle'?hold:0,layout:j.layout?hold:0,airborne,after,error:j.error,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ const pose={flex,slap,slapped,spread:j.trick==='spread eagle'?hold:0,layout:j.layout?hold:0,airborne,after,error:j.error,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&(j.trick==='720'||j.trick==='360')?angle*j.sign-pivot+(j.trim||0):0,
   flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}

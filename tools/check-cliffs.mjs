@@ -26,6 +26,11 @@ for(const key of ['brevent','montets']){
    Math.random=random
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
+   if(line.id==='pourrie-west'){
+    const j=ride.jumps[3],touch=j.time+j.duration
+    assert(j.withGrab&&ride.slaps.includes(touch)&&ride.air(touch+.37).slap===1)
+    assert(!ride.crash(touch+.37)&&ride.air(touch+.9).slap===0)
+   }
    for(const j of ride.flights){
     assert(!dropTumble(j),line.id+' unsafe flight at '+j.time)
     const start=Math.round(j.time*10)
