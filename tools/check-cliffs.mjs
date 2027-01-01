@@ -25,6 +25,15 @@ for(const key of ['brevent','montets']){
    const ride=descend(line,h,above,'follow',terminals(paths),[],0,{trees})
    Math.random=random
    const helmet=ride.cameraFor('ski')
+   assert.equal(ride.jumps.length,line.features.length)
+   for(const j of ride.flights){
+    assert(!dropTumble(j),line.id+' unsafe flight at '+j.time)
+    const start=Math.round(j.time*10)
+    for(let k=0;k<j.duration*10;k++){
+     const [x,z]=ride[start+k].slice(7)
+     assert(Math.hypot(x-j.x-k*.1*j.speed*Math.sin(j.yaw),z-j.z-k*.1*j.speed*Math.cos(j.yaw))<.001)
+    }
+   }
    const extras=ride.flights.filter(j=>!ride.jumps.includes(j))
    counts.push(extras.length)
    assert(extras.length>0)
@@ -49,10 +58,7 @@ for(const key of ['brevent','montets']){
     const t=i/10,crash=ride.crash(t),[x,z]=ride[i].slice(7)
     assert(ride[i].every(Number.isFinite)&&helmet[i].every(Number.isFinite))
     assert.equal(x,helmet[i][7]);assert.equal(z,helmet[i][8])
-    if(crash){
-     assert(!ride.air(t))
-     assert(Math.hypot(x-ride[i-1][7],z-ride[i-1][8])>.01)
-    }
+    assert(!crash,line.id+' fell at '+t)
     if(judge)result=judge({x,z,crash,air:ride.air(t),speed:12},t)
    }
    if(judge){

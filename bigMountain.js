@@ -1,3 +1,4 @@
+import {dropTumble} from './skiImpact.js'
 import {contestants} from './contestants.js'
 import {launch,cliffValue,cliffFlights} from './airs.js'
 
@@ -13,18 +14,20 @@ const routes={
    [-1258,-7032,1.41,13,25,18,45,[[-1298,-7116],[-1290,-7110],[-1289,-7098],[-1286,-7079],[-1280,-7052]]],
    [-1068,-6976,1.07,18,27,38,53,[[-1172,-7016],[-1132,-7007]]],
    [-926,-6910,.22,14,29,25,62,[[-986,-6959],[-950,-6944]]],
-   [-805,-6742,.80,18,24.4,19,54,[[-890,-6791],[-875,-6777],[-846,-6772]]]
-  ],[[-739,-6698],[-711,-6696],[-692,-6688],[-668,-6640]]],
+   // Traverse the shoulder above the flat shelf before the 720.
+   [-805,-6742,.80,18,24.4,19,54,[[-890,-6791],[-883,-6769],[-846,-6760]]]
+  ],[[-739,-6678],[-711,-6696],[-692,-6688],[-668,-6640]]],
   // The western line doubles back across
   // the rock band and rejoins the same finish on the lower apron.
   ['Aiguille Pourrie · Couloir Ouest','pourrie-west',[-1306,-7132],[
    [-1332,-7088,-0.95,15,16,17,51,[[-1313,-7113]]],
    [-1364,-7032,1.08,12.5,21,16,34,[[-1385,-7046]]],
    [-1312,-6976,0.23,15,25.5,23,36,[[-1323,-7016],[-1319,-7008]]],
-   [-1305.5,-6922.5,-0.275,12.5,28,12,37],
+   // Check speed between the grab and backflip, releasing higher on the rib.
+   [-1306,-6925.5,-.235,10,26.4,12,37],
    [-1216,-6816,0.54,16,27,19,43,[[-1301,-6869],[-1231,-6832]]],
    [-892,-6760,1.1,17,20,20,51,[[-1169,-6780],[-1103,-6771],[-1050,-6766],[-1013,-6765],[-964,-6760]]]
-  ],[[-821,-6720],[-750,-6700],[-692,-6688],[-668,-6640]]],
+  ],[[-821,-6720],[-739,-6686],[-692,-6688],[-668,-6640]]],
   ['Aiguille Pourrie · La Crête','pourrie-ridge',[-1306,-7132],
    [
     [-1303,-7085.5,1.3,16.1,25.5,12,51,[[-1319,-7120],[-1323,-7108]]],
@@ -135,7 +138,7 @@ function findFlight(feature,h,blocked){
  let best,score=Infinity
  for(const d of [0,-.5,.5,-1,1,-1.5,1.5,-2,2,-3])for(const dv of [0,-.5,.5,-1,1,-2,2]){
   const j=launch(x+sin(yaw)*d,z+cos(yaw)*d,yaw,speed+dv,h,blocked,0,null,pop,true)
-  if(!j||j.drop<10||j.peak<1.6)continue
+  if(!j||j.drop<10||j.peak<1.6||dropTumble(j))continue
   const cost=abs(j.drop-drop)+.56*abs(d)+.21*abs(dv)+max(0,j.impact-8.5)*1.8
   if(cost<score){score=cost;best={...j,lip:lip+d,pop}}
  }
@@ -231,8 +234,10 @@ export function cliffJumps(xs,zs,stop,planned,snow,blocked){
     if(end+10>=stop||planned.some(p=>time<p.time&&end+15>p.time*10))continue
     const error=k=>hypot(xs[k]-x-(k-i)*dx,zs[k]-z-(k-i)*dz)
     if(error(end)>1.5||error(i-3)>1.5||error(end+3)>2.5)continue
-    const flight={...j,time}
-    candidates[i].push({flight,end,start:i,value:cliffValue(j)-error(end)})
+    const flight=checkedFlight(j,frames,snow,blocked)
+    if(!flight)continue
+    flight.time=time
+    candidates[i].push({flight,end,start:i,speed,value:cliffValue(flight)-error(end)})
    }
   }
  }
@@ -251,13 +256,51 @@ export function cliffJumps(xs,zs,stop,planned,snow,blocked){
  }
  const extra=[]
  for(let node=best[0];node?.count;node=node.next){
-  const {flight:j,start,end}=node
+  const {flight:j,start,end,speed}=node
   extra.push(j)
   for(let i=start-4;i<=end+5;i++){
-   const d=(i-start)*j.speed*.1,w=S(i,start-5,start)*(1-S(i,end,end+6))
+   const d=(i-start)*speed*.1,w=S(i,start-5,start)*(1-S(i,end,end+6))
    xs[i]=mix(xs[i],j.x+d*sin(j.yaw),w)
    zs[i]=mix(zs[i],j.z+d*cos(j.yaw),w)
   }
  }
  return [...planned,...extra].sort((a,b)=>a.time-b.time)
+}
+
+// A shorter flight can touch the steep face above a flat apron.
+// Keep the original heading and check each landing against the same
+// impact rule as the player before committing to a line.
+function checkedFlight(j,span,snow,blocked){
+ if(!dropTumble(j))return {...j}
+ for(let extra=1;extra<=Math.ceil(span*.5);extra++){
+  const speed=j.speed*span/(span+extra)
+  for(const arc of cliffFlights(j.x,j.z,j.yaw,speed,snow,blocked)){
+   if(!dropTumble(arc)&&arc.duration*10<=span+extra)return {...arc,span,extra}
+  }
+ }
+ return null
+}
+
+// Add time to the same stretch of terrain. Ease into the check over
+// six frames and ease out on the snow, preserving later trick positions.
+export function checkSpeed(flights,xs,zs,dist,pace){
+ let added=0
+ for(const j of flights){
+  j.time+=added/10
+  if(!j.extra)continue
+  const {span,extra}=j,start=Math.round(j.time*10),ratio=span/(span+extra)
+  for(const a of [xs,zs,dist,pace]){
+   const frames=[]
+   for(let k=-5;k<span+extra+6;k++){
+    const out=k-span-extra
+    const scale=k<0?mix(1,ratio,S(k,-6,0)):mix(ratio,1,S(out,0,6))
+    const d=out>0?span+out*scale:k*scale,i=Math.floor(d)
+    const v=mix(a[start+i],a[start+i+1],d-i)
+    frames.push(a===pace?v*scale:v)
+   }
+   a.splice(start-5,frames.length-extra,...frames)
+  }
+  added+=extra
+ }
+ return added
 }

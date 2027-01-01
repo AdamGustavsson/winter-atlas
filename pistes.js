@@ -1,6 +1,6 @@
 import {dropTumble} from './skiImpact.js'
 import {day} from './snowDay.js'
-import {mountainLine,insideFinish,cliffJumps} from './bigMountain.js'
+import {mountainLine,insideFinish,cliffJumps,checkSpeed} from './bigMountain.js'
 // Sample once for the whole run. The same rider survives camera changes,
 // scrubbing and restarts. Terrain constrains which styles can appear.
 export function riderStyle(run,roll=Math.random()){
@@ -470,6 +470,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  // Keep the numbered highlights and their camera moves stable.
  // Both views and the skier use the complete flight schedule.
  const flights=run.mountain?cliffJumps(sx,sz,skids,jumps,snow,blocked):jumps
+ if(run.mountain)skids+=checkSpeed(flights,sx,sz,dist,pace)
  // Stretch one second of runout across the moving fall. Both cameras,
  // chapter times and the next takeoff follow the same resampled path.
  const falls=[]
