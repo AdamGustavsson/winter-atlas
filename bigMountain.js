@@ -1,5 +1,5 @@
 import {contestants} from './contestants.js'
-import {launch} from './airs.js'
+import {launch,cliffValue,cliffFlights} from './airs.js'
 
 // Survey coordinates, direction, target approach speed and nominal height
 // loss. Search the loaded snow again, including wind drift. These are game
@@ -214,4 +214,50 @@ export function mountainLine(line,h,blocked,random=Math.random){
  }
  if(landed)connect(landed,Math.min(landed+16,dist.length-1))
  return {dist,pace,skids:skids||dist.length-10,X:px,Z:pz,px,pz,speed,jumps}
+}
+
+// Scan the actual ten-Hz turns between choreographed tricks. Try chords
+// across the bend so the skier flies straight and rejoins the same turn.
+export function cliffJumps(xs,zs,stop,planned,snow,blocked){
+ const candidates=Array.from({length:stop},()=>[])
+ for(let i=6;i<stop-20;i++){
+  const time=i/10,x=xs[i],z=zs[i]
+  if(planned.some(j=>time>j.time-1.5&&time<j.time+j.duration+1.5))continue
+  for(const span of [8,14,21]){
+   const dx=(xs[i+span]-x)/span,dz=(zs[i+span]-z)/span
+   const speed=hypot(dx,dz)*10,yaw=atan2(dx,dz)
+   for(const j of cliffFlights(x,z,yaw,speed,snow,blocked)){
+    const frames=Math.ceil(j.duration*10),end=i+frames
+    if(end+10>=stop||planned.some(p=>time<p.time&&end+15>p.time*10))continue
+    const error=k=>hypot(xs[k]-x-(k-i)*dx,zs[k]-z-(k-i)*dz)
+    if(error(end)>1.5||error(i-3)>1.5||error(end+3)>2.5)continue
+    const flight={...j,time}
+    candidates[i].push({flight,end,start:i,value:cliffValue(j)-error(end)})
+   }
+  }
+ }
+ // Maximize the number of distinct drops with time to absorb each
+ // landing and preload again. Prefer more clearance on equal counts.
+ const done={count:0,value:0},best=[]
+ for(let i=stop-1;i>=0;i--){
+  let choice=best[i+1]??done
+  for(const c of candidates[i]){
+   const next=best[c.end+15]??done
+   const count=next.count+1,value=next.value+c.value
+   if(count>choice.count||count===choice.count&&value>choice.value)
+    choice={...c,next,count,value}
+  }
+  best[i]=choice
+ }
+ const extra=[]
+ for(let node=best[0];node?.count;node=node.next){
+  const {flight:j,start,end}=node
+  extra.push(j)
+  for(let i=start-4;i<=end+5;i++){
+   const d=(i-start)*j.speed*.1,w=S(i,start-5,start)*(1-S(i,end,end+6))
+   xs[i]=mix(xs[i],j.x+d*sin(j.yaw),w)
+   zs[i]=mix(zs[i],j.z+d*cos(j.yaw),w)
+  }
+ }
+ return [...planned,...extra].sort((a,b)=>a.time-b.time)
 }

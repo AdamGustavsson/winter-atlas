@@ -62,7 +62,7 @@ export function coastDrop(x,z,yaw,pace,snow,solid){
 
 // All takeoffs share one first-contact solve, obstacle envelope and runout.
 function flightPath(jump,bed,solid,mountain,impulse,edge){
- const {x,z,y,yaw,speed,vy,passive}=jump,X=sin(yaw),Z=cos(yaw)
+ const {x,z,y,yaw,speed,vy,passive,steep}=jump,X=sin(yaw),Z=cos(yaw)
  const limit=mountain?30:10
  let peak=0
  // Bound both the terrain drop and the space under the skis, even over
@@ -81,12 +81,15 @@ function flightPath(jump,bed,solid,mountain,impulse,edge){
    const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
    const landing=(bed(end-1)-bed(end+1))/2
    const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
-   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
+   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<(steep?1.7:.92)&&impact>1&&impact<10.5))return null
    // Need room to absorb the landing on both skis and glide out of it.
+   // On a steep face check the actual stance width. A metre-wide
+   // level platform would rule out a traverse across a couloir.
+   const width=steep?.18:.5
    let last=bed(end)
    for(let j=0;j<=16;j++){
     const r=end+j*.5,h=bed(r)
-    if(!(abs(h-last)<.56&&abs(bed(r,.5)-bed(r,-.5))<.64)||
+    if(!(abs(h-last)<(steep?.98:.56)&&abs(bed(r,width)-bed(r,-width))<.64)||
        solid(x+r*X,z+r*Z,1)>h+.45)return null
     last=h
    }
@@ -260,8 +263,28 @@ export function crossEdge(x,z,yaw,speed,snow,solid,lane,sequence,side){
 // A steep planar pitch can lose many metres with very little air.
 // Look for a distinct lip and clearance above the face as well.
 export function cliffValue(j){
- if(j.drop<5||j.relief<.65||j.peak<1.8)return 0
+ if(!j.steep&&(j.drop<5||j.relief<.65||j.peak<1.8))return 0
  return j.peak+.45*min(j.relief,4)+.14*j.drop
+}
+
+// A cliff needs a break in slope and enough clearance for the skis.
+// Vary only the leg extension, never the rider's speed or heading.
+export function* cliffFlights(x,z,yaw,pace,snow,solid,surface=false,impulses=[2,3.5,4.5]){
+ if(pace<7)return
+ const X=sin(yaw),Z=cos(yaw)
+ const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
+ const y=bed(0),grade=(bed(-2.5)-y)/2.5,fall=y-bed(4),relief=fall-4*grade
+ const speed=surface?pace/Math.hypot(1,grade):pace
+ if(speed<5||speed>30||grade<=-.38||grade>1.55)return
+ // A sharp lip or the start of a sustained face steeper than 45°.
+ // Require a slope change even on steep terrain to avoid repeated hops.
+ if(relief<.65&&!(fall>4&&relief>.22))return
+ if(abs(bed(0,.18)-bed(0,-.18))>.64||solid(x,z,1)>y+.45)return
+ for(const pop of impulses){
+  const j={x,z,y,yaw,speed,vy:pop-speed*grade,grade,relief,steep:true,trick:'straight',sign:1}
+  const arc=flightPath(j,bed,solid,true,pop,null)
+  if(arc&&arc.drop>=4&&arc.peak>=1.35)yield arc
+ }
 }
 
 // Look a little to either side of the current line. Only commit to a

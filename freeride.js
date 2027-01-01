@@ -5,7 +5,7 @@ import {popFlight,skiPop} from './skiPop.js'
 import {landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
 import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
-import {airPose,airSpeed,cliffValue,coastDrop,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
+import {airPose,airSpeed,cliffFlights,cliffValue,coastDrop,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
 import {trailGrooming} from './mottets.js'
 // World yaw increases to the skier's left. Sample a ski length either
 // side of the bindings so small bumps don't dominate acceleration.
@@ -267,9 +267,17 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     if(j){blockedUntil=0;lift(j,j.speed*dt,push);continue}
     blockedUntil=elapsed+1.2
    }
+   // Check under the skis even during search cooldown or a carve.
+   // Preserve an imminent trick and leave a held jump to the player.
+   if(start.mountain&&!start.glacier&&!crash&&!jump&&!held&&!brake&&!jumpControl.busy&&
+      speed>=7&&Math.abs(slip)<.25&&brace<.18&&
+      (!target||(target.remaining??hypot(target.x-x,target.z-z))>4)){
+    const j=cliffFlights(x,z,yaw,speed,snow,solid,true).next().value
+    if(j){lift({...j,passive:true},j.speed*dt,false);continue}
+   }
    // Short patches of negative normal force are taken up by the legs.
    // Only let go through a sustained loss of support on a clean line.
-   if(start.mountain&&!start.glacier&&!crash&&!jump&&!target&&!jumpControl.busy&&
+   if(start.mountain&&!start.glacier&&!crash&&!jump&&!target&&!held&&!brake&&!jumpControl.busy&&
       speed>=7&&patch.reaction<0&&Math.abs(slip)<.25&&brace<.18){
     unloaded+=dt
     if(unloaded>=.15-1e-8){

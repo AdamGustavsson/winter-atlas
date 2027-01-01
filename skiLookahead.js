@@ -29,12 +29,12 @@ export function checkDrop({x,z,yaw,speed,edge,drift,brace,check,soft,support,gea
    const layout=(paused?0:heldTime)+(i-release)*dt>=1-1e-8
    const j=popFlight(x,z,yaw,speed/p.scale,1,0,false,snow,solid,false,edge,true,layout)
    if(j){
-    const type=j.layout?'layout':canKick(j)?'grab':'straight'
+    const type=j.steep?'straight':j.layout?'layout':canKick(j)?'grab':'straight'
     if(!paused&&i>release){
      if(type!=='straight')return {type:'approach',upcoming:type}
     }else{
      const rank=(j.layout?10:type==='grab'?5:0)+j.duration
-     if(!best||rank>best.rank)best={type,rank,travel,drop:j.drop,double:layout&&!!canDouble(j),spin:j.speed>=10&&j.duration>=.9&&j.peak>.93}
+     if(!best||rank>best.rank)best={type,rank,travel,drop:j.drop,double:!j.steep&&layout&&!!canDouble(j),spin:!j.steep&&j.speed>=10&&j.duration>=.9&&j.peak>.93}
      if(!paused&&type!=='straight')return best
     }
    }

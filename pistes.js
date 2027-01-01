@@ -1,5 +1,5 @@
 import {day} from './snowDay.js'
-import {mountainLine,insideFinish} from './bigMountain.js'
+import {mountainLine,insideFinish,cliffJumps} from './bigMountain.js'
 // Sample once for the whole run. The same rider survives camera changes,
 // scrubbing and restarts. Terrain constrains which styles can appear.
 export function riderStyle(run,roll=Math.random()){
@@ -465,8 +465,11 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
    sx[i]=jump.x+r*Math.sin(jump.yaw);sz[i]=jump.z+r*Math.cos(jump.yaw)
   }
  }
- const air=t=>trailPose(jumps,t)
- const poses=jumps.length?sx.map((_,i)=>air(i/10)):[]
+ // Keep the numbered highlights and their camera moves stable.
+ // Both views and the skier use the complete flight schedule.
+ const flights=run.mountain?cliffJumps(sx,sz,skids,jumps,snow,blocked):jumps
+ const air=t=>trailPose(flights,t)
+ const poses=flights.length?sx.map((_,i)=>air(i/10)):[]
  // Reserve any public piste that crosses the finish corral for the
  // whole heat. This also keeps passers from popping out at a fence.
  const reserved=new Set()
@@ -519,7 +522,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
  const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
- const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,jumps,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,jumps,flights,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
   next:run.park||run.mountain?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))
