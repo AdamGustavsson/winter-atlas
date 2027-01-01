@@ -1,5 +1,6 @@
 import {terraceFloor} from './requin.js'
 import {footfall} from './motion.js'
+import {groomed} from './snowDay.js'
 import {skiContact} from './skiAudio.js'
 import {trailGrooming} from './mottets.js'
 import {nearestArve} from './arve.js'
@@ -319,7 +320,8 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
     pan:near?.12:pan(eye,rx,rz,x,z),cutoff:near?11500:9200})
   }
   const kind=rider.tour?.kind
-  if(!still&&!rider.air?.airborne&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
+  // The rock and steel approach has its own two-person contact track.
+  if(!still&&!rider.air?.airborne&&!rider.tour?.climb&&(kind==='skin'||kind==='boot'||rider.stroke!=null)){
    const reach=own?1:.76*fade(40,Math.hypot(x-eye.x,z-eye.z))
    // A walking boot lands at π/2 and every half-cycle thereafter.
    // In free skiing both tips touch at 19% of the push animation.
@@ -343,7 +345,7 @@ export function landscape({eye,rx,rz,ground,height,canopy,sectors=[],high=[],peo
    if(gain>step.gain){step.gain=gain;step.pan=direction;step.speed=.86;step.cutoff=8200}
   }
   if(!walking){
-   const firm=grooming?Math.max(trailGrooming(x,z),grooming(x,z)):1
+   const firm=grooming?groomed(Math.max(trailGrooming(x,z),grooming(x,z))):1
    underfoot=skiContact(rider,direction,firm)
    underfoot.reflect=()=>skiReturn(eye,rx,rz,height)
   }

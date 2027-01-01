@@ -435,7 +435,7 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #volume::-moz-range-progress{height:4px;background:var(--ember);border-radius:8px}
 #volume::-moz-range-thumb{width:14px;height:14px;background:var(--paper);border:0;border-radius:50%}
 .cinema header{justify-content:flex-end}
-.cinema header :is(#home,#atlasNav),.cinema .tools>:not(#soundDock){display:none}
+.cinema header :is(#home,#atlasNav),.cinema .tools>:not(#soundDock,#snowDock){display:none}
 .cinema #soundPanel{right:-4px}
 .cinema .tools{border-radius:15px}
 @media(min-width:961px) and (max-width:1140px){
@@ -461,7 +461,7 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 /* A tour in real time also serves as a screen saver. */
 .actions [data-along]{color:#a9e2ff}
 .cinema :is(#player,header){transition:opacity .6s}
-.resting,.resting *{cursor:none!important}
+.resting:not(:has(#player.story)),.resting:not(:has(#player.story)) *{cursor:none!important}
 .resting :is(#player,header){opacity:0;pointer-events:none}
 
 .actions.along button{height:38px;font-size:13px}
@@ -506,6 +506,7 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
  #skiBar{gap:0}
  #skiControls button,#steer button{padding:0 8px}
  #steer{font-size:13px}
+ #steer:has([data-drive=jump]:not([hidden])) button{padding-inline:6px;min-width:44px;white-space:nowrap}
 }
 
 #context #followPiste{background:#ffab80;color:var(--ink)}
@@ -677,3 +678,163 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 body.cinema.cleanFilm :is(#player,#skiControls,#restore,#steer,#rideInfo,header,.shade,#nextTransition){display:none}
 body.cinema.cleanFilm,body.cinema.cleanFilm *{cursor:none}
 .cinema.resting .shade{opacity:0}
+
+/* Keep the control reference within reach before and during a run. */
+#freeToggle[hidden]+#skiKeys{display:none}
+#skiControls #skiKeys{color:#ffbf9d;gap:5px}
+#skiKeys span:first-child{border:1.4px solid currentColor;width:18px;height:18px;line-height:16px;border-radius:50%;font-size:12px}
+#skiKeys:hover{background:#ffffff1a}
+#skiGuide{width:min(454px,94vw);max-height:90dvh;color:var(--paper);background:#102638fa;border:var(--border);border-radius:22px;padding:20px 24px;overscroll-behavior:contain}
+#skiGuide::backdrop{background:#04111f85;backdrop-filter:blur(4px)}
+#skiGuide form{display:flex;align-items:center;justify-content:space-between}
+#skiGuide h2{font:normal 30px/1.1 var(--book);letter-spacing:-.7px}
+#skiGuide button{min-height:40px;padding:0 12px}
+#skiGuide button:hover{background:#ffffff20}
+#skiGuide button[autofocus]{font-size:24px;width:40px;font-weight:400;background:#ffffff12}
+#skiDevices{display:flex;padding:4px;background:#071928;border-radius:14px;gap:3px;margin:14px 0}
+#skiDevices button{font-size:13px;flex:auto;padding-inline:5px}
+#skiDevices button[aria-pressed=true],#skiGuide #skiGuideDone{background:#ffab80;color:var(--ink)}
+#skiGuide #skiGuideDone{width:100%;margin-top:14px;min-height:44px}
+#skiMoves{margin:0;font-size:14px}
+#skiMoves>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:7px 0;border-bottom:1px solid #d5eeff22}
+#skiMoves dd{margin:0}
+#skiMoves dd:first-of-type{font-weight:650;color:#ffbf9d;text-align:right;white-space:pre-wrap}
+#skiMoves dt{font-weight:650}
+#skiMoves dd+dd,#skiPractice{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.42}
+#skiPractice{margin-top:12px}
+#skiTip{position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);text-align:center;pointer-events:none;background:#102638e8;color:var(--paper);padding:8px 14px;border-radius:11px;font-size:13px;font-weight:600;box-shadow:0 2px 8px #08172722}
+#steer [data-drive=jump]{position:relative;overflow:hidden}
+#steer [data-drive=jump]::before{content:'';position:absolute;bottom:0;left:0;height:4px;background:#ffe4b9;width:var(--charge,0)}
+@media(min-width:660px) and (min-height:440px){
+ #steer.keyed button::after{content:attr(data-key);font-size:12px;color:var(--muted);border:1px solid #ffffff50;border-radius:5px;padding:1px 5px}
+ #steer.keyed button.active::after{color:inherit;border-color:#10263880}
+}
+@media(max-width:600px){
+ #skiGuide{padding:15px 17px}
+ #skiGuide h2{font-size:25px}
+ #skiMoves>div{padding-block:4px}
+ #skiGuide{max-height:94dvh}
+ #skiDevices{margin:10px 0}
+ #skiControls #skiKeys{flex:auto}
+ .manual #skiControls #skiKeys{min-width:36px}
+ .manual #skiKeys span:last-child{display:none}
+ #skiTip{font-size:12px}
+}
+@media(max-height:460px){
+ #skiTip{font-size:12px;padding:4px 8px;bottom:calc(100% + 3px)}
+ #steer{bottom:calc(8px + var(--safe))}
+}
+
+/* Grands Mulets. Keep the subtitle outside the playback bar. */
+/* Keep the same button under a fingertip as the timeline fades and returns. */
+.cinema #player.story{transition:background-color .36s,box-shadow .36s}
+#player.story>:not(#play){transition:opacity .32s,visibility .32s}
+#player.story #play{position:relative}
+#player.story #play::before{content:"";position:absolute;width:44px;height:44px}
+.resting #player.story{opacity:1;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.resting #player.story>:not(#play){opacity:0;visibility:hidden}
+.resting #player.story #play{
+ pointer-events:auto;cursor:pointer!important;color:white;font-size:17px;
+ background:radial-gradient(closest-side,#102537 88%,transparent 93%),conic-gradient(var(--ember) var(--pos),#a0b4bf 0);
+ box-shadow:0 2px 9px #04182742
+}
+.muletsCaption{position:fixed;bottom:calc(118px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(90vw,760px);text-align:center;pointer-events:none;color:white;text-shadow:0 1px 5px #071422;font-size:clamp(16px,1.55vw,24px);line-height:1.55;z-index:4;text-wrap:balance}
+.muletsCaption span{background:rgba(8,19,31,.74);padding:.16em .5em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.muletsCaption.storyTitle{bottom:42%;font:italic clamp(34px,6vw,86px)/1.14 Georgia,serif;text-shadow:0 1px 9px #0f263c,0 1px 25px #0e2338}
+.muletsCaption.storyTitle span{background:none;padding:0}
+.muletsCaption small{display:block;font:600 12px/1.3 system-ui;text-transform:uppercase;letter-spacing:.18em;margin-top:14px}
+@media (max-width:685px){.muletsCaption{bottom:calc(130px + var(--safe))}}
+@media (max-height:490px){
+ .muletsCaption{font-size:14px}
+ .cleanFilm .muletsCaption:not(.storyTitle){bottom:76px}
+}
+
+#snowDock{display:none;position:relative;place-items:center;width:39px;height:39px;border-radius:12px}
+.cinema #snowDock{display:grid}
+#snowDock:hover,#snowDock:focus-within,#snowDock.fresh{color:#124f78;background:#d7e5ed}
+#snowDock:focus-within{outline:2px solid currentColor}
+#snowDock select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#snowSettings select{font:inherit;width:100%;color:inherit;background:#20384d;border:0;border-radius:8px;padding:8px}
+#snowNote{position:fixed;top:calc(var(--edge) + 60px);right:var(--edge);background:#102537ef;color:#fff;padding:10px 15px;border-radius:12px;pointer-events:none;z-index:11;font-size:13px}
+.cleanFilm #snowNote{display:none}
+body:has(#soundPanel:not([hidden])) #snowNote{top:calc(var(--edge) + 144px)}
+@media(max-width:600px){
+ #snowDock{width:32px;height:34px}
+ #skiControls{max-width:calc(100vw - 106px)}
+ .cinema:has(#skiControls:not([hidden])) #soundPanel{top:calc(100% + 63px)}
+ .cinema.manual #soundPanel{top:calc(100% + 115px)}
+ #snowNote{top:calc(var(--edge) + 154px)}
+ body.cinema:has(#soundPanel:not([hidden])) #snowNote{top:calc(var(--edge) + 238px)}
+}
+
+/* The Aiguilles Open starting field. Portraits use the same gear as the run. */
+#startList{color:var(--paper);width:min(754px,100vw - 32px);max-width:100%;max-height:calc(100dvh - 26px);border:1px solid #cce4ff3d;border-radius:22px;padding:24px;
+ background:linear-gradient(145deg,#1b3148,#101e30 65%);box-shadow:0 24px 80px #06182877;font:500 14px/1.2 var(--sans);overscroll-behavior:contain}
+#startList::backdrop{background:#04152987;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+#startList .fieldTitle{display:flex;align-items:center;gap:12px}
+#startList .fieldTitle i{width:44px;height:40px;display:grid;place-items:center;background:#e83f25;clip-path:polygon(0 0,100% 0,84% 100%,0 100%)}
+#startList .fieldTitle i svg{width:28px;height:26px;stroke:none}
+#startList .fieldTitle b{font:italic 950 16px/1.15 "Helvetica Neue",Arial,sans-serif;letter-spacing:.02em}
+#startList .fieldTitle small{display:block;color:#bcd1e1;font-size:12px;margin-top:3px}
+#startList .dismiss{margin-left:auto;width:40px;height:40px;border-radius:50%;background:#c9e6ff14}
+#startList .dismiss:hover,#startList .watch:hover{background:#e2ebff28}
+#startList h2{font:750 clamp(23px,4vw,32px)/1.13 var(--sans);margin:22px 0 16px;letter-spacing:-.03em}
+#startList .field{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#startList .contestant{--top:#34767e;--bottom:#17354c;position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;overflow:hidden;gap:0;
+ background:#203549;border:2px solid #c5e1fc26;border-radius:14px;text-align:left;white-space:normal;isolation:isolate}
+#startList .SWE{--top:#536aa7;--bottom:#182e51}
+#startList .USA{--top:#9d5354;--bottom:#341f34}
+#startList .contestant:hover{border-color:#f8feff94}
+#startList .contestant[aria-checked=true]{border-color:#ffa275;background:#2c4255;box-shadow:0 0 0 1px #ffa275}
+#startList .portrait{display:block;position:relative;overflow:hidden;height:clamp(155px,28vh,212px);background:linear-gradient(160deg,var(--top),var(--bottom))}
+#startList .portrait::before{content:"";position:absolute;inset:0;background:linear-gradient(112deg,transparent 58%,#ffffff18 58%,#ffffff18 69%,transparent 69%,transparent 72%,#ffffff12 72%,#ffffff12 78%,transparent 78%)}
+#startList .bib{position:absolute;top:-11%;right:3%;color:#ffffff38;font:italic 900 clamp(96px,15vw,126px)/1.2 Arial,sans-serif;letter-spacing:-.08em}
+#startList .portrait img{position:absolute;height:97%;bottom:0;left:50%;transform:translateX(-50%);filter:drop-shadow(3px 4px 8px #0814214d)}
+#startList .country{display:inline-flex;align-items:center;gap:6px;position:absolute;bottom:10px;left:10px;padding:4px 7px;background:#081929e8;border-radius:5px;font:800 11px/1.2 var(--sans);letter-spacing:.07em}
+#startList .nation,#eventCard .nation{width:20px;height:auto;stroke:none;border-radius:2px}
+#startList .fieldText{padding:14px 12px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#startList .riderName{font-size:clamp(15px,2.6vw,20px);letter-spacing:-.03em;font-weight:600;line-height:1.15;margin-bottom:3px}
+#startList .riderName b{font-weight:800}
+#startList .fieldLine{font-size:13px;font-weight:650;color:#ffb48c}
+#startList .fieldText small{font-size:12px;color:#d4e4f2;font-weight:500}
+#startList .contestant i{position:absolute;right:11px;top:11px;width:23px;height:23px;border:1.5px solid #ffffff9e;background:#1122367d;display:grid;place-items:center;border-radius:50%}
+#startList .contestant i svg{display:none;stroke-width:2.5;stroke:var(--ink)}
+#startList .contestant[aria-checked=true] i{background:#ffad82;border-color:transparent}
+#startList .contestant[aria-checked=true] i svg{display:block}
+#startList .fieldActions{display:flex;gap:12px;margin-top:22px}
+#startList .fieldActions button{height:48px;flex:1;font-size:15px}
+#startList .watch{background:#e2ebff14;border:1px solid #cce4ff40}
+#startList .enter{background:#ffab80;color:var(--ink)}
+#startList .enter:hover{background:#ffc2a3}
+@media(max-width:645px) and (min-height:471px){
+ #startList{width:min(440px,100vw - 20px);padding:16px;border-radius:17px}
+ #startList h2{margin:18px 0 12px}
+ #startList .field{grid-template-columns:100%;gap:9px}
+ #startList .contestant{flex-direction:row;align-items:center}
+ #startList .portrait{width:30%;height:clamp(94px,15.8dvh,126px);flex:none}
+ #startList .portrait img{height:100%}
+ #startList .bib{font-size:68px}
+ #startList .country{bottom:5px;left:5px;font-size:9px;padding:3px 5px}
+ #startList .country svg{width:15px}
+ #startList .fieldText{padding:8px 8px 8px 12px;gap:4px}
+ #startList .fieldText small{font-size:11px}
+ #startList .contestant i{width:19px;height:19px;right:6px;top:7px}
+ #startList .contestant i svg{width:16px;height:16px}
+ #startList .riderName{font-size:clamp(15px,4.6vw,18px)}
+ #startList .fieldActions{margin-top:16px;gap:8px}
+ #startList .fieldActions button{font-size:13px;gap:5px}
+}
+@media(max-width:340px){#startList .enter svg{display:none}}
+@media(max-height:470px){
+ #startList{padding:12px 16px;max-height:calc(100dvh - 12px)}
+ #startList .fieldTitle{margin-bottom:9px}
+ #startList h2{position:absolute;left:48%;top:20px;margin:0;font-size:18px}
+ #startList .portrait{height:clamp(75px,32vh,142px)}
+ #startList .bib{font-size:78px}
+ #startList .fieldText{padding:8px;gap:2px}
+ #startList .riderName{font-size:16px}
+ #startList .fieldActions{margin-top:10px}
+ #startList .fieldActions button{height:40px}
+ #startList .fieldText small{font-size:11px}
+ #startList .country{font-size:9px;bottom:4px;left:4px}
+}

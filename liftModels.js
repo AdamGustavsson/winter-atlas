@@ -104,12 +104,18 @@ function rig() {
 }
 export function shape(name){
  if(models.has(name))return models.get(name)
+ const tools=rig()
+ drawLiftModel(name,tools)
+ const g=tools.build();models.set(name,g)
+ return g
+}
+// The terminal collision pass supplies a lightweight structural drawing
+// kit here, so its posts and walls have exactly the dimensions on screen.
+export function drawLiftModel(name,tools){
  const [part,type,version,level]=name.split(':')
- const tools=rig(),{block:b,tube:t,rod:r,roundBox:soft,build}=tools,signs=[-1,1],fine=level==='1',big=type==='cable_car',gondola=type==='gondola',seat=type==='chair_lift'
+ const {block:b,tube:t,rod:r,roundBox:soft}=tools,signs=[-1,1],fine=level==='1',big=type==='cable_car',gondola=type==='gondola',seat=type==='chair_lift'
  const accent=version==='gold'?yellow:version==='blue'||version==='joran'?0x29618a:version==='black'?0x344452:red
- if(part==='car'&&carrier(tools,version,level)||montetsShape(part,type,version,level,tools)){
-  const g=build();models.set(name,g);return g
- }
+ if(part==='car'&&carrier(tools,version,level)||montetsShape(part,type,version,level,tools))return
  if(part==='button')buttonModel(tools,type,fine)
  else if(part==='chair')chairStation(tools,type,version==='top',fine)
  else if(part==='base'||part==='top')approach(tools,type,version,part==='top',fine)
@@ -270,6 +276,4 @@ export function shape(name){
   for(let i=0;i<14;i++)b(0xd7351f,0,0,i/14-.5,.024,1.07,.009)
  }else if(part==='tube')t(white,0,0,0,1,1,1)
  else b(white,0,0,0,1,1,1)
- const g=build();models.set(name,g)
- return g
 }

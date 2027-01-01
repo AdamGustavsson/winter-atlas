@@ -152,16 +152,22 @@ void main(){
 
 // Each façade and its roof share a building seed. Share the roof envelopes
 // with the ride cameras so they clear the town buildings as well as the trees.
+const surveys=new WeakMap()
+export const surveyMesh=shells=>surveys.get(shells)
 export function buildings(vertices){
- const shells=[]
+ const shells=[],large=[]
  eachBuilding(vertices,(a,b)=>{
   let x=Infinity,z=x,X=-x,Z=X,top=-Infinity
   for(let i=a;i<b;i+=6){
    x=Math.min(x,vertices[i]);X=Math.max(X,vertices[i]);z=Math.min(z,vertices[i+2]);Z=Math.max(Z,vertices[i+2])
    top=Math.max(top,vertices[i+1])
   }
-  if(X-x<247&&Z-z<247)shells.push({x:(x+X)/8,z:(z+Z)/8,w:(X-x)/8,d:(Z-z)/8,top:top/6,a,b})
+  const list=X-x<247&&Z-z<247?shells:large
+  list.push({x:(x+X)/8,z:(z+Z)/8,w:(X-x)/8,d:(Z-z)/8,top:top/6,a,b})
  })
+ // Keep the large compounds out of camera planning. A skier can still
+ // meet their individual walls. Share the buffer dressed below.
+ surveys.set(shells,{vertices,large})
  return shells
 }
 export function stationModel(obj,paths){

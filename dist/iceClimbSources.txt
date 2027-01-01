@@ -1,0 +1,43 @@
+Ice climbing · Cascade de Bérard, Vallorcine
+
+The film is an original illustration of a winter climb on the artificial ice
+below the cascade. Four edited sections take the climber from the snow apron
+to an anchor. The ice, climbing line, rope system, movements and timings are
+fictional. The film conveys no current conditions or climbing instructions.
+
+Site and scale
+
+Compagnie des Guides de Chamonix, Bérard ice climbing area. The operator
+describes the artificial site and chain belays at the top.
+https://www.cascadedeberard.com/en/
+
+Chamonix Mont-Blanc tourist office, winter ice climbing
+https://www.chamonix.com/activites/hiver/cascades-de-glaces
+
+Vallée du Trient, Bérard icefall. The site description places the lines on
+the right bank of the torrent below Cascade de Bérard, with routes of about
+25–40 metres and top ropes.
+https://www.valleedutrient.ch/en/berard-icefall-fp48686
+
+Visorando, Le Buet à partir de Vallorcine. The cascade waypoint bounds the
+search upstream. The chosen site is downstream in the Balme terrain survey.
+https://www.visorando.com/visorando-le-buet-a-partir-de-vallorcine.pdf
+
+The approximate base is at x 2532, z −14212 in the Atlas. The film samples
+the existing Balme survey and blends the apron, cliff edges and snowy crest
+into it. The bank does not reproduce an individual surveyed pitch. See the
+Atlas terrain credits for IGN data notices.
+
+Motion and equipment references
+
+Alpine Club of Canada, Leadership Development Committee, Ice Climbing
+Handbook, July 2023, Ice climbing movement. Triangular body positions,
+different phases of a tool swing and a step, and weight transfer.
+https://alpineclubofcanada.ca/wp-content/uploads/2024/08/LDC-ICL-HB-JULY-06-2023.pdf
+
+Petzl, NOMIC ice axe. Curved technical shaft, toothed pick and handrest.
+https://www.petzl.com/US/EN/Sport/Ice-axes/NOMIC
+
+No external photographs, logos, footage or recordings are embedded by the
+film. Its geometry, ice inclusions, strikes and short equipment sounds are
+generated in the game and use existing Atlas character and terrain assets.

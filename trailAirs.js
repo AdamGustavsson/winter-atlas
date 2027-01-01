@@ -13,7 +13,7 @@ const endOf=(j,d)=>[...point(j,d),sin(j.yaw)*j.speed,cos(j.yaw)*j.speed]
 
 // Piste films run at ten samples a second. Validate each roller or
 // paired ledge jump, including its approach and rejoin, before editing.
-export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]){
+export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[],style){
  const jumps=[]
  // Each rider has a preference among the tricks a lip actually allows.
  // Preferences never enter the score used to compare takeoffs.
@@ -73,13 +73,14 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
  const candidates=[]
  for(let i=20;i<stop-21;i++){
   const [x,z,vx,vz]=position(i)
-  if(hypot(vx,vz)<12||lane(x,z)<.5)continue
+  if(hypot(vx,vz)<(style==='jibber'?9:12)||lane(x,z)<.5)continue
   const dx=xs[i+9]-x,dz=zs[i+9]-z,L=hypot(dx,dz),speed=L/.9
-  if(speed<12||speed>28)continue
+  if(speed<(style==='jibber'?9:12)||speed>28)continue
   const X=dx/L,Z=dz/L
   if(2*snow(x,z)-snow(x-5*X,z-5*Z)-snow(x+5*X,z+5*Z)<.32)continue
   const j=launch(x,z,atan2(dx,dz),speed,snow,solid,preference())
-  if(!j)continue
+  if(!j||style==='carver'&&j.drop>4)continue
+  if(style==='carver')Object.assign(j,{trick:'straight',butter:false,withGrab:false})
   // Prefer smooth in-runs where the rider can load against the lip.
   const approach=(snow(x-7*X,z-7*Z)-j.y)/7
   const setup=Math.max(0,1-6*abs(j.grade-approach)-2*abs(j.grade))
@@ -88,17 +89,23 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
  }
  // A reachable rail competes with nearby rolls. Follow the actual
  // deck, with room for a lateral carve both onto and off the line.
- for(const rail of rails){
+ for(const rail of style==='carver'?[]:rails){
   const X=sin(rail.yaw),Z=cos(rail.yaw)
   for(let i=18;i<stop-32;i++){
    const dx=rail.x-xs[i],dz=rail.z-zs[i]
    if(abs(dx)>14||abs(dz)>14||abs(dx*Z-dz*X)>5)continue
-   const vx=xs[i+9]-xs[i],vz=zs[i+9]-zs[i],speed=hypot(vx,vz)/.9
-   if(vx*X+vz*Z<.85*speed)continue
    const lead=dx*X+dz*Z
-   if(abs(lead+.45-speed*.44)>1.4)continue
-   const j=grind(rail,speed,snow,solid,preference()<2?1:-1,lead)
-   if(j)candidates.push({i,j,value:1.75+2*(j.leave-j.enter)-abs(j.enter-.44)})
+   // A skier accelerating through a box can be well ahead of the
+   // approach pace by the dismount. Try both the short approach and
+   // the full manoeuvre, each measured from the unedited line.
+   let sign
+   for(const ahead of [9,15]){
+    const vx=xs[i+ahead]-xs[i],vz=zs[i+ahead]-zs[i],length=hypot(vx,vz),speed=length*10/ahead
+    if(vx*X+vz*Z<.85/.9*length||abs(lead+.45-speed*.44)>1.4)continue
+    sign??=preference()<2?1:-1
+    const j=grind(rail,speed,snow,solid,sign,lead)
+    if(j)candidates.push({i,j,value:1.75+2*(j.leave-j.enter)-abs(j.enter-.44)})
+   }
   }
  }
  // Compare whole lines. A long air can cost the next two takeoffs.
@@ -107,7 +114,11 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
  const plans=[{end:0,score:0}]
  // A longer entry and exit can accommodate changes of speed on a
  // steeper landing. Reserve the actual frames used by each option.
- const options=candidates.flatMap(c=>(c.j.rail?[16]:[10,15]).map(frames=>({
+ // The shorter turns of a jibber can need a full two seconds to match
+ // the piste velocity again after a long flight. Test the longer join
+ // against the same curvature, clearance and recovery constraints.
+ const joins=style==='jibber'?[10,15,20]:[10,15]
+ const options=candidates.flatMap(c=>(c.j.rail?[16]:joins).map(frames=>({
   ...c,frames,start:c.i-frames-1,end:c.i+Math.ceil(c.j.duration*10)+frames+1
  })))
  for(const {i,j,value,start,end,frames} of options.sort((a,b)=>a.end-b.end)){
@@ -117,6 +128,7 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
   if(apply)plans.push({end,score:prev.score+value,prev,apply})
  }
  for(let plan=plans.at(-1);plan.apply;plan=plan.prev)plan.apply()
+ if(style==='carver')return jumps.sort((a,b)=>a.time-b.time)
  search:for(let i=40;i<stop-85;i+=3){
   if(jumps.some(j=>j.time+j.duration>i/10-4&&j.time<i/10+6))continue
   for(const side of [1,-1]){
@@ -142,6 +154,12 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
    jumps[i]=other
    if(other.trick!==prev.trick||other.butter!==prev.butter)break
   }
+ }
+ if(style==='jibber')for(const [i,j] of jumps.entries()){
+  if(j.rail||j.edge)continue
+  if(j.duration>=1.55&&j.peak>2.8&&i%2===0)Object.assign(j,{trick:'720',butter:false,withGrab:false})
+  else if(j.duration>=.93&&j.peak>1.2&&i%3===1)Object.assign(j,{trick:'spread eagle',butter:false,withGrab:false})
+  else if(j.trick==='grab'&&i%2)Object.assign(j,{trick:'kick grab',kick:true})
  }
  return jumps
 }

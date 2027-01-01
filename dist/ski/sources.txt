@@ -65,6 +65,11 @@ with Forêt Verte. The shared descent is drawn once using ways 1220285512,
 https://www.openstreetmap.org/way/258170324
 https://www.openstreetmap.org/way/123620945
 
+At Aiguille Pourrie the 1,024 m square summit tile uses IGN LiDAR HD
+MNT at 0.5 m sample spacing (Géoplateforme, Lambert 93). Its lower left
+sample is at 998584, 6546496.5. The ski surface uses a 2 m grid, with 1 m
+shading normals in pourrieN.jpg. The Aiguilles Open is a fictional event.
+
 On Pente de l’Hôtel, a 16 m square of IGN LiDAR HD MNT retains the
 outcrop below the panorama. The viewer samples it at 0.5 m intervals,
 rounds elevations to decimetres and blends the edges into the 2 m grid.

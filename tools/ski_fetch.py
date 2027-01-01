@@ -22,6 +22,9 @@ def get(name,url,expected=0):
   time.sleep(2+attempt)
  print('failed',name,flush=True)
 def dem(key,kind):
+ if key=='brevent' and kind=='MNT':
+  # Pixel centres align with the Lambert-93 two-metre grid at (-1416, -7520).
+  get('pourrie-hd.bil','https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS=EPSG:2154&BBOX=998583.75,6546496.25,999607.75,6547520.25&WIDTH=2048&HEIGHT=2048&STYLES=&LAYERS=IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&FORMAT=image/x-bil;bits=32',2048**2*4)
  x,z,s,d=areas[key];size=s//d
  for a in range(2):
   for b in range(2):

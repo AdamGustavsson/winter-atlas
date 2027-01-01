@@ -78,9 +78,10 @@ export function skiers(runs,height,reach,stops){
    const rate=slow?.57:1,period=duration/rate
    const start=(k+random(k,5)*.28)/n*period
    const tight=slow||random(k,6)<.27
+   const racing=!slow&&!tight&&lvl>0&&random(k,9)<(lvl>=2?.58:.19)
    const wavelength=tight?32+random(k,2)*19:[79,98,116,88][lvl]*(.85+.35*random(k,2))
    const freq=2*Math.PI/wavelength
-   const swing=split?.18+.05*random(k,3):tight?.26+.18*random(k,3):.58+.32*random(k,3)
+   const swing=racing?.16:split?.18+.05*random(k,3):tight?.26+.18*random(k,3):.58+.32*random(k,3)
    const bias=split?(slow?-.76:.76):(random(k,4)*2-1)*(1-swing)
    const variation=Math.min(1.25,period/n*.11)
    function sample(t,out){
@@ -111,6 +112,7 @@ export function skiers(runs,height,reach,stops){
     // Signed lateral acceleration, banked into the actual curve.
     const ax=before.x+after.x-2*out.x,az=before.z+after.z-2*out.z
     out.lean=clamp((dx*az-dz*ax)/g,-.43,.43)
+    out.tuck=racing?clamp((g-3)/3,0,1)*clamp(1-2.8*Math.abs(out.lean),0,1):0
    }
    list.push({x,z,size,at,pose,snow,duration,path,rate,wavelength})
   }
