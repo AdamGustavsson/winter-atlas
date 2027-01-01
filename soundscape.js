@@ -4,7 +4,7 @@ import {avalancheMix,avalancheEffects} from './avalancheAudio.js'
 import {rescueFoley} from './rescueFoley.js'
 import {doorCloses,rescueCue,rescueMix} from './rescueAudio.js'
 import {trafficMix,trafficPlayer} from './trafficAudio.js'
-import {skiFoley} from './skiAudio.js'
+import {skiFoley,timberPCM,harnessPCM,inhaleCue} from './skiAudio.js'
 import {landscape} from './acoustics.js'
 import {buttonSample} from './buttons.js'
 import {wheelTrain} from './sheaves.js'
@@ -120,6 +120,13 @@ export function contactSide(previous,current){
  return (step%2?1:-1)*(kind==='boot'?-1:1)
 }
 
+// The rack swings forward just before the hips come to rest. Avoid
+// firing on direct chapter entry, a backwards seek or a camera cut.
+export function gearContact(previous,current){
+ return !!previous&&current.gain>.015&&current.member===previous.member&&previous.sit<.88&&current.sit>=.88&&
+  current.wait>previous.wait&&current.wait-previous.wait<=.65
+}
+
 function mixer(ctx,warn,diagnostics){
  const bus=ctx.createGain(),buffers=new Map(),layers=new Map(),pending=new Set()
  const chimes=new Map(),playing=new Set(),repeatAfter={}
@@ -127,7 +134,7 @@ function mixer(ctx,warn,diagnostics){
  const rescueEffects=avalancheEffects(ctx,bus,asset)
  const wheels=passPlayer(ctx,voice,aim),tows=passPlayer(ctx,voice,aim,buttonSample)
  const traffic=trafficPlayer(ctx,bus,voice,asset,joinLoop)
- let sheet,clips,contacts,lastContact,bootIndex=0,poleIndex=0
+ let sheet,clips,contacts,timber,lastContact,bootIndex=0,poleIndex=0
  let mix={},on=false,lastTower=null,braking=false,volume=.72,stopTimer
  bus.gain.value=0
  bus.connect(ctx.destination)
@@ -237,7 +244,22 @@ function mixer(ctx,warn,diagnostics){
   node.src.addEventListener('ended',()=>playing.delete(node),{once:true})
   node.src.start(ctx.currentTime+delay,offset,duration)
  }
+ function impact(pcm){
+  const buffer=ctx.createBuffer(1,pcm.length,24000)
+  buffer.copyToChannel(pcm,0)
+  return {buffer}
+ }
+ let hardware,lastGear
+ function harness(target){
+  if(gearContact(lastGear,target)){
+   hardware??=impact(harnessPCM(24000))
+   shot('gear',target,hardware,[.93,1.06,1][target.member])
+  }
+  lastGear=target
+ }
  function footwork(target){
+  const wood=target.kind==='boot'&&target.wood
+  if(wood)timber??=impact(timberPCM(24000))
   if(target.kind&&!contacts&&!pending.has('contacts')){
    pending.add('contacts')
    asset('contacts').then(sound=>{
@@ -247,12 +269,13 @@ function mixer(ctx,warn,diagnostics){
   }
   const side=contactSide(lastContact,target)
   lastContact=target
-  if(!side||!contacts)return
+  const sound=wood?timber:contacts
+  if(!side||!sound)return
   const boot=target.kind==='boot',both=target.kind==='push'
   function hit(sign,index,delay){
-   const adjust=t=>({gain:t.kind===target.kind?t.gain*(both?.76:1):0,
+   const adjust=t=>({gain:t.kind===target.kind?t.gain*(both?.76:wood?.83:1):0,
     pan:Math.max(-1,Math.min(1,(t.pan??0)+sign*target.width)),cutoff:boot?9800:12500})
-   shot('contacts',target,contacts,.91+Math.random()*.16,{offset:index*.5,duration:.5,delay,adjust})
+   shot('contacts',target,sound,.91+Math.random()*.16,{offset:index*.5,duration:.5,delay,adjust})
   }
   hit(side,boot?bootIndex++%5:5+poleIndex++%2,0)
   if(both)hit(-side,5+poleIndex++%2,.024)
@@ -368,6 +391,7 @@ function mixer(ctx,warn,diagnostics){
     }
     if(target.hit&&door)shot(key,target,door,1)
    }else if(key==='contacts')footwork(target)
+   else if(key==='gear')harness(target)
    else if(key==='fracture'){
     if(target.gain>.06&&!cracking){
      cracking=true
@@ -434,10 +458,10 @@ function mixer(ctx,warn,diagnostics){
    lastCallTime=undefined
    closeUp({})
    skis();foley()
-   lastContact=null
+   lastContact=null;lastGear=null
    // Do not resume a half-finished footfall or a queued bird reply.
    // Keep the ice and its delayed return on the same suspended clock.
-   for(const node of playing)if(node.key==='contacts'||node.key==='finch'||node.key==='chough'||node.key==='door'){
+   for(const node of playing)if(node.key==='contacts'||node.key==='gear'||node.key==='finch'||node.key==='chough'||node.key==='door'){
     approach(node.gain,0,ctx.currentTime,.012)
     node.src.stop(ctx.currentTime+.06)
     playing.delete(node)
@@ -547,8 +571,8 @@ export function soundControl(draw,environment){
   }
   if(!enabled||paused||document.hidden)return false
   const slam=doorCloses(frameStart,rescueTime)
-  const cue=rescueTime===undefined?undefined:rescueCue(rescueTime)
-  if(!slam&&!cue&&(nearby||!settled)&&now<next)return nearby
+  const rescueSound=rescueTime===undefined?undefined:rescueCue(rescueTime)
+  if(!slam&&!rescueSound&&(nearby||!settled)&&now<next)return nearby
   const {compact,height,canopy,sectors,people,high,still,rider,rail,night,traffic,enclosure,grooming,pilot,evening}=environment()
   const basis=camera.matrixWorld.elements
   const mix=landscape({eye:camera.position,rx:basis[0],rz:basis[2],ground:surfaceY,height,canopy,sectors,people,high,flight:touring,still,rider,rate,rail,night,grooming})
@@ -565,7 +589,8 @@ export function soundControl(draw,environment){
   for(const key of ['wind','spruce','valley'])mix[key].gain*=background
   mix.rotor={gain:0};mix.rotorReturn={gain:0};mix.winch={gain:0};mix.slide={gain:0}
   mix.foley={time:rescueTime,rate,gain:rescueTime>=4.37&&rescueTime<7.2?.79:0}
-  mix.closeUp=cue?{cue,rate,offset:(rescueTime-cue.start)/rate}:{}
+  const cue=rescueTime===undefined?inhaleCue(rider?.scene):rescueSound
+  mix.closeUp=cue?{cue,rate,offset:((rescueTime??rider.scene.time)-cue.start)/rate}:{}
   mix.door={hit:slam,gain:rescueTime>=60&&rescueTime<68?.67:0,cutoff:9000,pan:-.12}
   mix.snowSlide={gain:0};mix.fracture={gain:0}
   if(wing){
@@ -580,7 +605,7 @@ export function soundControl(draw,environment){
   if(glideTime!==undefined)flightMix(mix,glideTime,motion)
   mix.sail=sailMix(glideTime,motion,pilot,camera,evening)
   nearby=!!(mix.haul.moving||mix.bullwheel.moving||mix.traffic.passes.length)
-  next=now+(avalancheTime!==undefined||glideTime!==undefined||wing?.free?32:rescueTime!==undefined||nearby||mix.contacts.kind||mix.underfoot.gain?(compact?78:50):(compact?138:80))
+  next=now+(cue||avalancheTime!==undefined||glideTime!==undefined||wing?.free?32:rescueTime!==undefined||nearby||mix.contacts.kind||mix.gear.gain||mix.underfoot.gain?(compact?78:50):(compact?138:80))
   try{audio.render(mix,avalancheTime,rate,choughMix(evening?glideTime-41:glideTime,birds,camera),wing?.free&&wing.air>.5?wing.vario:motion?.vario)}catch{return warn('context')}
   let strongest='wind',score=.18
   for(const k in names){

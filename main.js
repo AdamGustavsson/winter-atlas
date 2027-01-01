@@ -1,3 +1,5 @@
+import {clearRequinRoof,requinStop,terraceFloor} from './requin.js'
+import {classicSkiLine} from './glacier.js'
 import {cloudFilm,cloudRide,isGlide} from './inversion.js'
 import {skyShader,aerialPerspective} from './atmosphere.js'
 import heightSheets from './heightSheets.json' with {type:'json'}
@@ -93,6 +95,7 @@ async function elevation(f,{width,source}){
  const path='heights/'+f.replace('.png','.dat')+'?v='+source.slice(0,12)
  const {heights,pixels,detail}=unpackHeight(new Uint8Array(await fetchBinary(path)),width)
  if(f==='line.png')planApron(pixels,width)
+ if(f==='ice.png')clearRequinRoof(pixels,width,detail?4:2,heights)
  // The apron edit and Dent du Géant's extra depth affect CPU sampling too.
  if(f==='line.png'||f==='dent.png'){
   for(let i=0;i<heights.length;i++)heights[i]=pixels[4*i]*256+pixels[4*i+1]+(f==='dent.png'?pixels[4*i+2]*5:0)
@@ -122,8 +125,9 @@ async function texture(f){
  const {width:w,height:h}=t.image
  if(f.endsWith('.png') && f!=='streets.png'){
   const dat=pixels(t)
-  if(f==='line.png'){
-   planApron(dat,w)
+  if(f==='line.png'||f==='ice.png'){
+   if(f==='ice.png')clearRequinRoof(dat,w,4)
+   else planApron(dat,w)
    t.dispose()
    t=new T.DataTexture(new Uint8Array(dat.buffer,dat.byteOffset,dat.byteLength),w,h)
    t.magFilter=T.LinearFilter;t.needsUpdate=true
@@ -588,7 +592,10 @@ void main(){
  vec3 even=n; // the surveyed slope, free of triangle edges
  float up=n.y;
  vec3 big=grainAt(p/4700.);
- n=normalize(mix(n,face,nearMix*mix(.24,.09,peak)*(1.-.85*fr.r)));
+ // At boot or ski distance, a triangle can span a whole rock. Use
+ // the continuous survey field for both illumination and exposure.
+ float closeGround=1.-smoothstep(45.,160.,dist);
+ n=normalize(mix(n,face,nearMix*mix(.24,.09,peak)*(1.-.85*fr.r)*(1.-closeGround)));
  if(band>.01){
    // The survey normal is free of triangle edges. Only the underside of an
    // overhanging snow lip needs the direction of the mesh itself.
@@ -620,7 +627,7 @@ void main(){
  float outcrop=max(refuge,needle);
  // At arm's length the face normal is constant across a triangle.
  // Use the survey normal for snow cover to avoid square rock cutouts.
- float surfaceUp=mix(abs(face.y),even.y,max(refuge,westSide)*(1.-smoothstep(45.,160.,dist))*.94);
+ float surfaceUp=mix(abs(face.y),even.y,closeGround);
  float relief=1.-surfaceUp;
  snow*=1.-outcrop*smoothstep(.02,.37,relief+.63*(grit.b-.51)+.33*rnd);
  cliff=max(cliff,outcrop*relief);
@@ -712,7 +719,7 @@ void main(){
  // Use its real face direction for light and exposure, excluding tile skirts.
  float steep=(1.-smoothstep(.30,.52,surfaceUp+.12*(rock.b-.5)))*(1.-fr.r)*(1.-dome*snow)*step(-.00001,skirt);
  if(steep>0.){
-   n=normalize(mix(n,normalize(trueFace+.25*n),steep*.75));
+   n=normalize(mix(n,normalize(trueFace+.25*n),steep*.75*(1.-closeGround)));
    b.b=mix(b.b,max(b.b,.55),steep*.6);
    cliff=mix(cliff,1.,steep);snow*=1.-steep*(1.-.5*smoothstep(.62,.78,rock.b+.35*(grit.b-.5)));
    contrast*=1.-steep;photo=mix(photo,.5,steep*.7);
@@ -1352,7 +1359,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  backTrips=[first,second].map(t=>({legs:legs(t)}))
  grandTrip={legs:[...lead(grand),{points:tail},...home,...exitLegs.map(l=>({...l,glacier:false}))]}
  crowd=tourers({tracks:marks,scene,camera,u,extra:lighting.extra,air,height,lane:resorts.lane,solid:resorts.solid,drift,still,routes:[
-  {ids:[0],glacier:true,pieces:[ridge,{points:classic.slice(25),kind:'ski'}],lunch:[classic[nearest(classic,[5175,455])]]},
+  {ids:[0],glacier:true,pieces:[ridge,...requinStop(classic)],lunch:[classic[nearest(classic,[5175,455])]]},
   {ids:[0,6],lunch:[classic[nearest(classic,[3432,3407])]]},
   {ids:[1],glacier:true,pieces:[...lead(moyen),...home],lunch:[moyen[nearest(moyen,[3521,1300])]]},
   {ids:[2],glacier:true,pieces:grandTrip.legs,lunch:[grand[nearest(grand,[2796,951])]]},
@@ -1360,7 +1367,7 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
   {ids:[4],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Couloir des Cosmiques'].concat(west.Return.slice(1))}],lunch:[west['Couloir des Cosmiques'].at(-3)]},
   {ids:[5],glacier:true,pieces:[{points:west.Approach,kind:'foot',step:.5},{points:west['Glacier Rond'].slice(0,west.climb+1),kind:'foot'},{points:west['Glacier Rond'].slice(west.climb).concat(west.Return.slice(1))}],lunch:[west['Glacier Rond'].at(-3)]},
   {ids:[4,5],lunch:[west.Return[Math.round(west.Return.length*.6)]]},
-  {ids:[6],glacier:true,pieces:[ridge,{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...crossing,{points:periades.descent},{points:classic.slice(periades.rejoin)}],lunch:[periades.glacier[toe],periades.descent[Math.round(periades.descent.length*.3)]]},
+  {ids:[6],glacier:true,pieces:[ridge,{points:classicSkiLine(classic,periades.enter+1)},{points:periades.glacier},...crossing,{points:periades.descent},{points:classic.slice(periades.rejoin)}],lunch:[periades.glacier[toe],periades.descent[Math.round(periades.descent.length*.3)]]},
   {ids:[7],pieces:backTrips[0].legs,lunch:[[-972,-10169],[-1397,-10967]]},
   {ids:[8],pieces:backTrips[1].legs,lunch:[[1183,-9865,15],second.legs[2].points[Math.round(second.legs[2].points.length*.62)]]},
   {ids:[7,8],lunch:[[-727,-12141,16]]},
@@ -1401,10 +1408,10 @@ for(const {key,chapters} of tours)tourChapters[key]=chapters
  if(linkedTour)startFlight(linkedTour)
  const along=link.match(/^(ski|follow)-(.+)$/)
  if(along){
-  const aliases={'mont-blanc':'grands-mulets','grand-envers-du-plan':'grand-envers-du-plan-chamonix'}
+  const aliases={'refuge-du-requin':'vallee-blanche-classique','mont-blanc':'grands-mulets','grand-envers-du-plan':'grand-envers-du-plan-chamonix'}
   const key=aliases[along[2]]??along[2]
   const route=routeInputs.findIndex((_,i)=>slug(routeNames[i])===key)
-  if(route>=0)goOuting(route,along[1])
+  if(route>=0)goOuting(route,along[1],along[2]==='refuge-du-requin'?'requin':undefined)
  }
  if(link==='bosses-ridge')startFlight('mulets',157.5)
  if(link==='grands-mulets-flight')startFlight('mulets')
@@ -1430,7 +1437,7 @@ function variation(x,z){
  return ((h[k]*(1-r)+h[k+1]*r)*(1-q)+(h[k+4096]*(1-r)+h[k+4097]*r)*q-128)/13
 }
 function height(x,z){
- const h=groundHeight(x,z)
+ const h=terraceFloor(x,z,groundHeight(x,z))
  return railHeight(x,z,roadHeight(x,z,trailHeight(x,z,chevreHeight(x,z,resorts?resorts.height(x,z,h):h))))
 }
 function groundHeight(x,z){
@@ -1663,6 +1670,9 @@ function paint(now){
  const [x,y,z,d,a,e]=state
  if(!rescue)camera.position.set(x+Math.sin(a)*Math.cos(e)*d,y+Math.sin(e)*d,z-Math.cos(a)*Math.cos(e)*d)
  const surfaceY=height(camera.position.x,camera.position.z),own=povView()
+ const portrait=portraitShot()
+ const lens=portrait?2*1.48*Math.tan(camera.fov*Math.PI/360)/portrait.size:1
+ if(camera.zoom!==lens){camera.zoom=lens;camera.updateProjectionMatrix()}
  if(own){
   // Eye level on the snow as drawn, looking straight along the film's line.
   const floor=crowd?crowd.snow(camera.position.x,camera.position.z,camera.position)+1:surfaceY+1,up=Math.max(0,floor-camera.position.y)
@@ -1682,14 +1692,14 @@ function paint(now){
   camera.rotateZ(roll)
   if(filmKind===speedFilm.kind&&flight.rotation)camera.quaternion.premultiply(flight.rotation)
  }else if(!rescue){
-  if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+Math.min(30,Math.max(2.4,d*.075)))
+  if(!(touring&&filmKind===roadFilm.kind&&progress>=389))camera.position.y=Math.max(camera.position.y,surfaceY+(portrait?.28:Math.min(30,Math.max(2.4,d*.075))))
   if(!touring&&!following&&!resorts.active)protectEye(camera.position,x,y,z)
   camera.lookAt(x,y,z)
  }
  camera.updateMatrixWorld()
  if(changed)$('#needle').style.transform='rotate('+(Math.PI-a)+'rad)'
  const sceneTime=touring?flightEpoch+(flight.valleyTime?.(progress)??progress)+(manual?.elapsed||0):now*.001
- marks.begin(touring,sceneTime,camera.position)
+ marks.begin(touring,sceneTime,camera.position,touring&&filmKind==='outing'&&doing==='ski')
  if(touring&&filmKind===speedFilm.kind)flight.tracks(marks)
  const effects=resorts.update(state,touring,sceneTime,touring&&!manual&&!flight.frame&&!rescue?cameraFrames()[Math.min(flight.length-1,Math.floor(progress*10)+75)]:null,filmKind,touring?progress/duration:0,changed,
   touring&&(isGlide(filmKind)||filmKind==='outing'&&tourRoute.outing===2)?['brevent']:
@@ -1716,7 +1726,7 @@ function paint(now){
  if(nearby&&!touring)ambient=true
  if(changed)labels()
  if(rescue&&flight.clouds)flight.clouds(renderer,scene,camera,still.matches)
- else nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0)
+ else nights.render(scene,sky24,sky24.night?crowd.lamps():[],sunWay(u.mode.value),profile.msaa?4:0,!!portrait)
  if(rescue)flight.render(renderer)
  lastPaint=now
  const settle=!moving&&((phase==='idle')!==ambient)
@@ -1887,7 +1897,17 @@ function go(i,frame=views[i]){
  animate(frame)
 }
 buttons=[...document.querySelectorAll('#landmarks button')]
-function zoom(k){fly=0;state[3]=clamp(state[3]*k,4.2,26000);if((active>=0&&active!==5||resorts?.active&&state[3]>160)&&state[3]<2500)state[1]=clamp(state[1],height(state[0],state[2]),height(state[0],state[2])+state[3]*.11);draw(true)}
+function portraitShot(){return touring&&filmKind==='outing'&&!manual&&crowd?.rider?.scene}
+function zoom(k){
+ fly=0
+ // Close-ups start inside the map's minimum orbit. Keep the shot's
+ // original radius and head height as the limit when zooming back in.
+ const portrait=portraitShot()
+ state[3]=clamp(state[3]*k,portrait?framed[3]:4.2,26000)
+ if(!portrait&&(active>=0&&active!==5||resorts?.active&&state[3]>160)&&state[3]<2500)
+  state[1]=clamp(state[1],height(state[0],state[2]),height(state[0],state[2])+state[3]*.11)
+ draw(true)
+}
 function pan(dx,dy){
  let a=state[4],m=state[3]/H*.87,c=Math.cos(a),s=Math.sin(a)
  state[0]=clamp(state[0]+m*(dx*c+dy*s),-11240,12600)
@@ -1908,7 +1928,8 @@ surface.onpointermove=e=>{
  }
  if(pointers.size===2){
  let o=[...pointers.values()].find(k=>k!==e),dis=t=>Math.max(1,Math.hypot(o.clientX-t.clientX,o.clientY-t.clientY))
- pan(dx*.5,dy*.5);zoom(dis(b)/dis(e));return
+ if(!portraitShot())pan(dx*.5,dy*.5)
+ zoom(dis(b)/dis(e));return
  }
  if(e.shiftKey||e.buttons===2)pan(dx,dy)
  else{state[4]-=dx*.005;state[5]=clamp(state[5]+dy*.004,.02,1.56)}draw(true)
@@ -2070,18 +2091,20 @@ function accompany(){
  if(framed&&flight.view==='follow'){
   swing[0]+=state[4]-framed[4];swing[1]=clamp(swing[1]+state[5]-framed[5],-.3,1.2);swing[2]=clamp(swing[2]*state[3]/framed[3],.55,12)
  }
+ if(live.terrace)swing=[clamp(swing[0],-.38,.38),clamp(swing[1],-.08,.4),clamp(swing[2],.85,1.8)]
+ if(live.rider?.scene)swing=[0,0,1]
  state=[tx,ty,tz,d*swing[2],Math.atan2(x-tx,tz-z)+swing[0],clamp(Math.asin((y-ty)/d)+swing[1],flight.view==='ski'?-1.5:.02,1.5)]
  framed=state.slice();roll=live.roll
  passTime(live.hour)
  nightfall(live.dark||0)
- anchor=live.dark||live.rider?.tour?.line?null:live.rider
+ anchor=live.dark||live.terrace||live.rider?.tour?.line?null:live.rider
  crowd.ride(live.rider&&{...live.rider,skis:flight.skis,woman:flight.woman})
- const activity=live.activity??live.kind
+ const scene=live.rider?.scene,activity=scene?scene.roles[scene.who]:live.activity??live.kind
  if(activity!==doing){doing=activity;put($('#filmName'),doings[doing])}
 }
 let resumeArea=null,doing='',savedOuting='',lady=Math.random()<.5
 // Go on a tour with one skier, from the first step to the last.
-async function goOuting(route,view){
+async function goOuting(route,view,chapter){
  if(touring)stopTour()
  const name=routeNames[route]
  savedOuting=location.hash.slice(1);if(/^(ski|follow)-/.test(savedOuting))savedOuting=''
@@ -2091,14 +2114,15 @@ async function goOuting(route,view){
  if(localTrip)await resorts.prepare([],route===11?passonSurveys:route===7||route===8?overviewSurveys:['brevent'])
  const epoch=performance.now()*.001,woman=!lady,trip=crowd.depart(route,epoch,woman,localTrip?.legs)
  if(!trip)return
- rememberView(view+' '+name)
+ const start=chapter&&trip.chapters.find(([,kind,activity])=>activity===chapter)?.[0]
+ rememberView(view+' '+(start?doings[chapter]:name))
  const solid=route===3?planStation(resorts.solid):resorts.solid
  const film=outing(trip,{view,height,solid,snow:crowd.snow})
  film.skis=drawSkis(film.woman=lady=woman);film.epoch=epoch
  tourRoute.outing=route;tourChapters.outing=trip.chapters.map(([t,kind,activity])=>[t,doings[activity??kind],kind])
  swing=[0,0,1];framed=null;doing=''
  films.outing=Promise.resolve(film)
- await startFlight('outing')
+ await startFlight('outing',undefined,start)
 }
 // Left alone, the controls and the pointer go away and the screen stays on.
 let resting=0,lock=null

@@ -1,6 +1,7 @@
 // Survey positions are in the same east/south metre grid as the routes.
 // See MOUNTAIN-HOMES.md for photographic references and approximations.
 import * as T from 'three'
+import {requin as refuge,gate} from './requin.js'
 import {drawing,mountainMaterial,stone,planks,boards,zinc,snow,glass,panel,
  iron,wood,oak,umber,granite,slate,cream,red,white} from './architecture.js'
 
@@ -219,14 +220,221 @@ function trainStation(b){
  at(21.3,0,-8,-half,()=>sign('MONTENVERS',0,5.10,.04,4.38,.73,white,iron))
 }
 function requin(b){
- b.at(-4.2,0,0,half,()=>lodge(b,{w:10.4,d:7.6,e:5.82,r:1.97,n:2,wall:granite,kind:stone,bays:3,ends:0,flue:false}))
- b.at(-4.2,0,5.2,0,()=>{
-  for(const s of sides)b.face(1.88*s,4.36,.06,2.82,1.42,0x243650,panel)
-  b.deck(0,0,.88,7.63,1.78,iron,0,true)
-  b.door(0,.05,.01)
-  b.windowBay(0,4.36,.02,.78,1.8,0,umber)
+ const {at,box,loft,quad,face,beam,roof,windowBay,door,sign,rail,chimney}=b
+ const gneiss=0x938a7e,lintel=0xc4b9a6,oxblood=0x882e26,larch=0xa7754b
+ // The survey point sits near eaves height. All dimensions below are
+ // measured from the walking surface of the terrace, at 2517.22 m.
+ at(0,-6.1,0,0,()=>{
+  // The tall end gable abuts a lower wing with its ridge at right angles.
+  function shell(w,d,e,r){
+   box(0,-6.2,0,w,12.4,d,0x70685f,stone)
+   box(0,e/2,0,w,e,d,gneiss,stone)
+   loft(0,e,0,w,d,0,e+r,0,w,.001,gneiss,stone)
+   roof(0,e-.12,0,w+.94,d+.92,r+.22,0,.31)
+   for(const s of sides){
+    box(0,e-.25,s*(d/2+.055),w+.42,.21,.23,umber,boards,1)
+    row(Math.ceil(w/.8),w,x=>box(x,e-.26,s*(d/2+.24),.135,.19,.48,wood,0,2))
+    for(const k of sides){
+     // Alternating long and short dressed blocks wrap each external corner.
+     for(let i=0;i<Math.floor(e/.4);i++){
+      const length=i%2?.28:.49
+      box(k*(w/2-length/2+.038),i*.4+.2,s*(d/2+length/2-.49),
+       length,.365,1.06-length,i%3?granite:lintel,stone,2)
+     }
+    }
+   }
+  }
+  at(-4.2,0,0,half,()=>shell(10.6,7.6,6.21,2.09))
+  at(3.95,0,-.05,0,()=>shell(8.7,9.6,5.54,1.71))
+  chimney(-5.1,8.61,-2.16,.64)
+  chimney(6.91,7.86,-.9,.45)
+  beam([-2.03,7.22,-3.3],[-2.03,10.02,-3.3],.056,iron,1)
+  for(const y of [9.47,9.87])box(-2.03,y,-3.3,.9,.035,.038,iron,0,2)
+
+  function bay(x,y,w=.89,h=1.21){
+   windowBay(x,y,0,w,h,oxblood,cream)
+   box(x,y+h/2+.19,.049,w+.51,.16,.17,lintel,stone,2)
+   for(const k of sides){
+    const u=x+k*(w*.75+.13)
+    beam([u-w*.19,y-k*h*.30,.08],[u+w*.19,y+k*h*.30,.08],.052,0xb14a32)
+   }
+  }
+  // Photovoltaic banks on the gable, flanking the dormitory window.
+  at(-4.2,0,5.3,0,()=>{
+   for(const s of sides){
+    bay(s*2.31,1.44,.95,1.37)
+    const x=s*2.04
+    box(x,4.76,.13,2.85,1.76,.19,iron,0,1)
+    row(3,2.79,(dx,i)=>{
+     face(x+dx,4.76,.234,.901,1.68,i===1?0x233d59:0x1d344c,panel)
+     for(const k of sides)face(x+dx+k*.145,4.76,.24,.009,1.65,0x62768b,0,2)
+    })
+    box(x,5.66,.14,2.9,.075,.22,white,snow,2)
+    beam([0,8.23,.38],[4.18*s,5.98,.38],.23,wood,1)
+    beam([2.68*s,6.07,.2],[1.45*s,7.23,.2],.145,umber,1)
+   }
+   box(0,6.06,.21,8.14,.24,.24,umber,boards,1)
+   box(0,7.09,.21,.19,2.15,.24,wood,0,1)
+   for(const s of sides)windowBay(.69*s,6.83,.03,.64,.65,0,umber)
+   windowBay(0,4.72,0,.78,1.49,0,umber)
+   door(0,.11,0,0x743c26)
+   for(const s of sides)box(s*.82,1.17,.085,.19,2.34,.22,lintel,stone,1)
+   box(0,2.47,.12,2.13,.21,.33,lintel,stone,1)
+   box(0,3.24,.14,6.16,.82,.16,umber,boards,1)
+   sign('REFUGE DU REQUIN',0,3.24,.235,5.97,.68,cream,oxblood)
+   sign('2516 m',0,2.49,.309,1.15,.29,cream,iron)
+   for(const s of sides){
+    box(s*1.14,2.18,.19,.18,.27,.15,0xf5c776,251,2)
+    box(s*1.14,2.34,.19,.25,.07,.22,iron,0,2)
+   }
+  })
+  at(-4.2,0,-5.3,Math.PI,()=>{
+   for(const y of [1.46,4.49])row(3,7.04,x=>bay(x,y,.76))
+   windowBay(0,6.78,0,.71,.83,0,umber)
+  })
+  at(-8,0,0,half,()=>{for(const y of [1.52,4.51])row(4,10.15,x=>bay(x,y))})
+  at(8.3,0,-.05,-half,()=>{
+   for(const y of [1.41,4.05])row(3,9.1,x=>bay(x,y))
+   windowBay(0,6.07,0,.79,.69,0,umber)
+  })
+  at(3.95,0,-4.85,Math.PI,()=>{for(const y of [1.41,4.05])row(4,8.31,x=>bay(x,y,.67))})
+  // Shallow covered gallery. Clear the dining windows and their shutters.
+  at(3.95,0,4.75,0,()=>{
+   for(const y of [1.42,4.06])row(3,8.31,x=>bay(x,y,1.02,y<2?1.32:1.04))
+   for(const x of [-4.16,-1.36,1.36,4.16]){
+    box(x,1.19,1.25,.148,2.38,.16,wood,planks,1)
+    beam([x,1.76,1.23],[x,2.56,.36],.125,wood,1)
+    box(x,.15,1.25,.205,.3,.22,iron,0,2)
+   }
+   box(0,2.42,1.27,8.75,.2,.17,umber,boards,1)
+   for(const h of [0,.16])quad([-4.4,2.54+h,1.56],[4.4,2.54+h,1.56],
+    [4.4,2.94+h,0],[-4.4,2.94+h,0],h?white:slate,h?snow:zinc,1)
+   box(0,2.61,1.56,8.8,.18,.1,slate,0,1)
+   box(0,2.72,1.56,8.8,.065,.115,white,snow,1)
+   for(const s of sides)box(s*4.29,2.59,.18,.105,5.22,.11,slate,0,2)
+  })
+  // Exposed solar collectors follow the roof pitch just above the snow.
+  row(6,6.48,(x,i)=>{
+   const l=x+3.36-.519,r=l+1.038
+   quad([l,6.22,4.08],[r,6.22,4.08],[r,7.37,.94],[l,7.37,.94],
+    i%2?0x243553:0x233950,panel,1)
+   for(const u of [l,r])beam([u,6.22,4.08],[u,7.37,.94],.036,slate)
+  })
+
+  // Granite retaining wall and a short timber cantilever. The first
+  // strip also bridges the setback in front of the dining room.
+  box(0,-6.32,8.49,17.58,12,7.53,0x766e65,stone)
+  box(0,-.235,8.87,18,.29,8.26,umber,boards)
+  box(0,-.049,8.87,18,.078,8.26,wood,0,1)
+  row(36,8.26,(z,i)=>box(0,-.045,8.87+z,18,.09,.221,
+   [0x966b4d,0x886047,0x996c49,0x926446,0x815b43][i%5],249,1))
+  row(10,17.9,x=>{
+   box(x,-.45,12.46,.17,.22,1.08,wood,0,1)
+   beam([x,-1.45,12.21],[x,-.51,12.88],.14,umber,1)
+  })
+  // Continuous front guardrail. The approach is now on the left end.
+  rail(0,0,12.87,17.78,iron)
+  box(0,1.06,12.87,17.88,.086,.14,wood,0,2)
+  box(0,1.117,12.87,17.88,.037,.13,white,snow,2)
+  const {edge,center,halfWidth,length,drop}=gate
+  function guard(side,start,end){
+   at(side*8.89,0,(start+end)/2,half,()=>rail(0,0,0,end-start,iron))
+   row(Math.ceil((end-start)/.8),end-start,(z,i)=>{
+    const h=.12+.06*Math.sin(i*1.98+side),w=.39+.175*Math.cos(i*1.4)
+    const v=z+(start+end)/2
+    loft(side*8.73,-.03,v,w+.24,.76,side*8.78,h,v,w*.55,.6,white,snow,2)
+   })
+  }
+  guard(1,4.9,12.87)
+  guard(-1,4.9,center-halfWidth-.1)
+  guard(-1,center+halfWidth+.1,12.87)
+  // Rotate just the ramp back towards the glacier. Its local +Z points
+  // out through the gate, along the same grade used by the boot track.
+  at(edge,0,center,half,()=>{
+   const ramp=(x,z)=>[x,-z*drop/length,z]
+   for(let i=0;i<20;i++){
+    const z=i*length/20,end=(i+1)*length/20
+    quad(ramp(-halfWidth,end),ramp(halfWidth,end),ramp(halfWidth,z),ramp(-halfWidth,z),
+     [0x996c49,0x815b43,0x926446,0x896147][i%4],0,1)
+   }
+   for(const s of sides){
+    const x=s*halfWidth
+    quad(ramp(x,0),ramp(x,length),[x,-drop-.12,length],[x,-.12,0],wood,0,1)
+   }
+   box(0,-drop-.06,length,halfWidth*2,.12,.008,wood,0,1)
+   for(const x of [-.98,0,.98])beam([x,-.15,0],[x,-drop-.15,length],.16,umber,1)
+  })
+  // The three visitors share this five-metre seat.
+  box(0,.386,8.5,5,.108,.45,larch,boards,1)
+  box(0,.214,8.5,4.53,.125,.095,wood,boards,1)
+  for(const x of [-2.26,0,2.26]){
+   box(x,.168,8.5,.165,.336,.396,wood,planks,1)
+   box(x,.386,8.73,.038,.038,.014,iron,0,2)
+  }
+  // A vacuum flask and two enamel cups on the free end of the bench.
+  at(-2.24,.44,8.5,0,()=>{
+   function cylinder(x,z,y,h,r,col){
+    const p=(a,t)=>[x+r*Math.cos(a),t,z+r*Math.sin(a)]
+    for(let i=0;i<12;i++){
+     const a=i*Math.PI/6,b=a+Math.PI/6
+     quad(p(a,y),p(a,y+h),p(b,y+h),p(b,y),col,0,2)
+     quad([x,y+h,z],p(a,y+h),p(b,y+h),[x,y+h,z],col,0,2)
+    }
+   }
+   cylinder(-.1,-.03,0,.29,.052,0xab2822)
+   cylinder(-.1,-.03,.29,.022,.044,iron)
+   cylinder(-.1,-.03,.312,.058,.048,0xc0c6c7)
+   for(const z of [-.08,.085]){
+    cylinder(.072,z,0,.083,.05,cream)
+    cylinder(.072,z,.083,.006,.052,iron)
+    cylinder(.072,z,.089,.002,.046,0x522917)
+    box(.132,.043,z,.041,.046,.017,cream,0,2)
+   }
+  })
+  // Trestle tables, two benches apiece. Leave the main doorway clear.
+  for(const s of sides)at(s<0?-6.1:5.57,0,s<0?11.15:10.04,-s*.068,()=>{
+   for(const k of sides){
+    box(0,.423,k*.808,2.72,.092,.33,larch,0,2)
+    box(k*.94,.318,0,.106,.12,1.85,wood,0,2)
+    for(const t of sides)beam([k*.94,0,t*.66],[k*.94,.737,t*.206],.11,wood)
+   }
+   row(5,.9,(z,i)=>box(0,.766,z,2.72,.077,.171,i%2?oak:larch,0,2))
+   box(.71,.96,-.13,.106,.31,.106,s<0?red:slate,250,2)
+   box(.71,1.13,-.13,.088,.05,.088,iron,0,2)
+   for(const k of sides){
+    box(k*.44,.86,k*.16,.109,.11,.11,cream,0,2)
+    box(k*.44,.917,k*.16,.093,.008,.094,umber,0,2)
+    box(k*.44+.068,.86,k*.16,.038,.052,.025,cream,0,2)
+   }
+  })
+  // A pair of chalk slates on a timber easel beside the entrance.
+  at(-1.63,0,6.29,-.16,()=>{
+   for(const s of sides)for(const k of sides)beam([s*.47,0,k*.32],[s*.47,1.38,0],.065,oak)
+   box(0,.843,.13,1.035,1.09,.09,oak,0,2)
+   face(0,.842,.18,.932,1,0x282e2e,0,2)
+   const menu=['À LA CARTE','Soupe','Omelette','Tarte du jour']
+   menu.forEach((name,i)=>
+    sign(name,0,1.211-.218*i,.19,.85,i?.14:.18,i?cream:0xfbc56b,0x282e2e))
+  })
+  // Paired skis with turned tips, heel pieces and poles leaning into the rack.
+  at(7.31,0,7.37,.1,()=>{
+   for(const s of sides)box(s*1.09,.54,0,.106,1.08,.14,wood,0,2)
+   box(0,1,0,2.38,.13,.105,oak,0,2)
+   row(3,2.12,(x,i)=>{
+    const tint=[0xb23027,0xd78f32,0x1f5866][i],h=1.64+.057*i
+    for(const s of sides){
+     const a=x+s*.074,t=a+.048*(i-1)
+     const blade=(u,y,z,U,Y,Z,w,col)=>quad([u-w,y,z],[u+w,y,z],[U+w,Y,Z],[U-w,Y,Z],col,0,2)
+     blade(a,0,.31,t,h,.01,.054,tint)
+     blade(t,h,.01,t,h+.13,.089,.057,tint)
+     blade(t,h+.13,.089,t,h+.163,.12,.041,iron)
+     for(const y of [.61,.94])box(a+(t-a)*y/h,y,.335-.3*y/h,.083,.087,.09,iron,0,2)
+    }
+    beam([x+.235,0,.4],[x+.151,1.27,.04],.019,slate)
+    box(x+.151,1.25,.04,.046,.16,.052,iron,0,2)
+   })
+  })
  })
- b.at(3.92,-1.74,0,0,()=>lodge(b,{w:8.7,d:9.12,e:5.86,r:2,n:2,bays:3,wall:granite,kind:stone,entry:false,terrace:1.22}))
 }
 function mottets(b){
  lodge(b,{w:8.28,d:5.68,e:3.28,r:1.88,bays:3,kind:boards,ends:0,wall:wood,trim:umber})
@@ -387,7 +595,7 @@ export const mountainHomes=[
  surveyed(947,-7440.125,1878.45,.89,chalet({w:16.55,d:9.78,e:5.78,r:2.65,bays:5,n:2,wall:wood,lower:granite,trim:oak,shutters:umber,terrace:2.43,name:'LA FLÉGÈRE'}),[[953.375,-7445.375]]),
  surveyed(944.375,-7455.375,1880.04,.93,chalet({w:16.66,d:8.21,e:3.59,r:2.33,bays:5,wall:wood,kind:boards,trim:umber,flue:false})),
  surveyed(-562.625,3020.5,3049.46,-1.147,mulets),
- surveyed(4642.125,753.375,2523.32,.56,requin),
+ surveyed(refuge.x,refuge.z,refuge.deck+6.1,refuge.angle,requin),
  surveyed(3388.25,-5343,1622.06,1.344,mottets),
  surveyed(-1753.375,-4857.125,2062.79,-.64,chalet({w:22,d:17,e:6.14,r:3.84,n:2,bays:7,wall:wood,kind:boards,terrace:4,glazed:true,name:'ALTITUDE 2000'})),
  surveyed(-1517.75,-4680.625,2016.15,-.72,chalet({w:22,d:13.96,e:3.56,r:3.22,bays:7,wall:granite,kind:stone,terrace:4.45,glazed:true,trim:oak,name:'LA BERGERIE DE PLANPRAZ'})),
@@ -439,10 +647,24 @@ export function homeBounds({x,z,a,g,y,offset=0},ground){
  const c=Math.cos(a),s=Math.sin(a)
  return [x+c*u-s*v,(y??ground(x,z)+offset)+max.y,z+s*u+c*v,(max.x-min.x)/2,(max.z-min.z)/2,c,s]
 }
+// Near-field occlusion from the front wall, benches and trestle tables.
+const terraceWood=`
+  }else if(code==249){
+   vec2 q=local.xz;
+   float shade=1.-smoothstep(5.,6.9,q.y);
+   vec2 b=max(abs(q-vec2(0.,8.5))-vec2(2.42,.14),0.);
+   shade+=.77*(1.-smoothstep(0.,.59,length(b)));
+   vec2 table=max(abs(vec2(abs(q.x)-(q.x<0.?6.1:5.57),q.y-(q.x<0.?11.15:10.04)))-vec2(1.28,.88),0.);
+   shade+=.76*(1.-smoothstep(0.,.63,length(table)));
+   vec2 uv=q*vec2(.45,4.35);
+   float grainLine=texture2D(grain,uv*.08).r-.5;
+   c*=1.+grainLine*.31-.235*smoothstep(.874,.999,abs(fract(uv.y-.08)-.5)*2.);
+   c*=1.-.49*min(1.,shade);
+`
 export function mountainScene(scene,camera,u,extra,vertices,shells,ground){
  const canopy=shells.find(s=>s.x===233&&s.z===-3242)
  if(canopy)vertices.fill(0,canopy.a,canopy.b)
- const {labels,models}=makeHomes(),mat=mountainMaterial(labels,u,extra),placed=[]
+ const {labels,models}=makeHomes(),mat=mountainMaterial(labels,u,extra,undefined,terraceWood),placed=[]
  for(const site of models){
   const {g,x,y,z,a}=site
   const mesh=new T.Mesh(g,mat)

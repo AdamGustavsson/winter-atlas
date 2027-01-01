@@ -2,6 +2,12 @@
 
 Open **Explore → Mountain huts & restaurants** or search by name. The close-ups use the same buildings as the ski and touring cameras. Start with `#refuge-des-cosmiques`, `#grand-hotel-du-montenvers` and `#gare-du-montenvers`. Orbit the hotel towards the railway to see the terrace, the lower storey and the bend below the hotel.
 
+## Refuge du Requin
+
+Use `#refuge-du-requin` for the exterior and `#follow-refuge-du-requin` to join the group during the terrace stop in the Vallée Blanche classique film. Switch to first person to look back across the glacier. The group glides and poles across the high traverse, then carries skis up the last bank and through the glacier-facing gate. After the break they walk back down and clip in for the second descent.
+
+The [winter view on Bergsteigen](https://www.bergsteigen.com/service/huetten/refuge-du-requin/) informed the stone wings, roof angles and solar panels. The timber terrace, ramp, bench, furnishings and colors are an interpretation. The illustrated approach and the game’s snow surface are unsuitable for navigation.
+
 ## Footage and photographs
 
 - **Refuge des Cosmiques.** [Olivier Mansiot’s aerial footage](https://www.youtube.com/watch?v=F9OgxKv-UQw) shows how the building projects over the rock. The stepped roof, blue bay, dark timber, exposed supports and side landing also draw on [Le Dauphiné Libéré](https://www.ledauphine.com/economie/2024/08/02/refuge-des-cosmiques-des-travaux-attendus-pour-pallier-aux-dysfonctionnements-repetes) and [Linternaute](https://www.linternaute.com/sortir/escapade/1281583-les-plus-beaux-refuges-de-montagne/1283851-refuge-des-cosmiques). The [Abri Simond photograph](https://commons.wikimedia.org/wiki/File:Abri_Simond.jpg) gives a distant silhouette for the neighbouring shelter.

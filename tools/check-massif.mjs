@@ -1,3 +1,7 @@
+import {reaction} from '../conversation.js'
+import {wrap} from '../kickturn.js'
+import {gate,requin,requinStop,terracePoint,terraceFloor} from '../requin.js'
+import {classicSkiLine} from '../glacier.js'
 import {checkGlacierOrder} from './glacier-order.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
@@ -38,7 +42,8 @@ function sample(a,n,x,z){
  return (a[k]*(1-u)+a[k+1]*u)*(1-v)+(a[k+n]*(1-u)+a[k+n+1]*u)*v
 }
 const residual=source.subarray(start)
-function height(x,z){
+function height(x,z){return terraceFloor(x,z,terrain(x,z))}
+function terrain(x,z){
  let inset,alpha=0
  for(const g of grids){
   const u=(x-g.x)/g.s,v=(z-g.z)/g.s,d=Math.min(u,v,g.n-1-u,g.n-1-v)
@@ -55,7 +60,7 @@ function height(x,z){
 const mulets=read('mulets-track'),classic=read('lines')['Vallée Blanche classique'],periades=read('periades')
 const back=p=>({points:p.points.slice().reverse(),kind:'foot'})
 const mountain=[...mulets.flatMap((p,i)=>i<mulets.length-1&&p.mode==='foot'?[{points:p.points,kind:'foot'},{...back(p),night:[-563,3021]}]:[{points:p.points,kind:p.mode==='link'?undefined:p.mode}]),back(mulets.at(-1)),{points:read('mulets-down')}]
-const pieces=[{points:classic.slice(0,26),kind:'foot',step:.5},{points:classic.slice(25,periades.enter+1)},{points:periades.glacier},...puiseux(periades.crossing),{points:periades.descent},{points:classic.slice(periades.rejoin)}]
+const pieces=[{points:classic.slice(0,26),kind:'foot',step:.5},{points:classicSkiLine(classic,periades.enter+1)},{points:periades.glacier},...puiseux(periades.crossing),{points:periades.descent},{points:classic.slice(periades.rejoin)}]
 const any=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:any,apply:()=>any,set:()=>true})
 globalThis.document={createElement:()=>any}
 const u={mode:{value:new T.Vector3(1,0,0)},grain:{value:null},reach:{value:1},time:{value:0}}
@@ -82,7 +87,121 @@ for(const [route,points] of [['Vallée Blanche classique',classic],['Moyen Enver
 }
 const nearest=([x,z])=>classic.reduce((k,p,i)=>Math.hypot(p[0]-x,p[1]-z)<Math.hypot(classic[k][0]-x,classic[k][1]-z)?i:k,0)
 const envers=[pieces[0],{points:[...classic.slice(25,nearest(moyen[0])+1),...moyen]},{points:classic.slice(nearest(moyen.at(-1)))}]
-const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
+const crowd=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height,lane:()=>0,drift:()=>0,solid:()=>-Infinity,still:{matches:false},routes:[{ids:[0],glacier:true,pieces:[pieces[0],...requinStop(classic)]},{ids:[3],glacier:true,pieces:mountain},{ids:[6],glacier:true,pieces},{ids:[1],glacier:true,pieces:envers}],draw(){}})
+// Check the animated lines after terrain fitting, including lateral turns.
+// Both itineraries pass the same rock face before the Périades junction.
+function checkTraverse(trip){
+ for(const member of [0,1,2]){
+  let crossed=false,above=false,low=Infinity
+  for(let t=0;t<trip.duration;t+=.1){
+   const {x,z}=trip.at(t,{},member)
+   if(x>4794)break
+   if(x>4510&&z<1000){
+    assert(Math.hypot(x-4642.3,z-906.4)>7,'skier on the exposed rib below Le Requin at '+t)
+    if(Math.abs(x-4642)<1&&z<899&&z>880)above=true
+    continue
+   }
+   assert(Math.hypot(x-4240,z-1187)>100,'skier approached the cliff at '+t)
+   if(x<4235||z>1327)continue
+   if(Math.abs(z-1187)<2&&x>4380)crossed=true
+   const y=height(x,z)
+   low=Math.min(low,y)
+   assert(y-low<6,'skier climbing the rock band at '+t)
+  }
+  assert(crossed&&above,'skier missed a snow shoulder')
+ }
+}
+{
+ const trip=crowd.depart(0,12345)
+ checkGlacierOrder(trip)
+ checkTraverse(trip)
+ const actor=skier({scene:new T.Scene(),u,extra:{},air:'',snow:height})
+ const index=trip.chapters.findIndex(([,kind,name])=>kind==='rest'&&name==='requin')
+ assert(index>0)
+ const rest=trip.chapters[index][0]
+ assert.deepEqual(trip.chapters.slice(index-1,index+3).map(c=>c[1]),['boot','rest','boot','ski'])
+ // All four shots clear the terrace with the same cast and a lit
+ // cigarette only on the guide. Check both aspect ratios across cuts.
+ for(const aspect of [.46,1.6]){
+  const film=outing(trip,{view:'follow',height})
+  for(let i=0;i<180;i++){
+   const {rider,shot}=film.frame(rest+4+i*.1,aspect)
+   const {roles,who}=rider.scene
+   assert.equal(roles[who],['guide','her','him','guide'][Math.floor(i/45)])
+   assert(shot[1]-height(shot[0],shot[2])>1)
+   for(const k of [0,1,2])assert.equal(reaction(rider.scene,k).smoking,k===0)
+  }
+  assert(!film.frame(rest+22,aspect).rider.scene)
+ }
+ // Stay high on skis right up to the final bank. Check fitted positions
+ // and the pace that drives the pole stroke, including the two companions.
+ const walk=trip.chapters[index-1][0]
+ const uphill=trip.at(walk+1).stretch
+ assert(uphill.L<75&&uphill.time<240,'long boot approach to Requin')
+ const [x,z]=[uphill.xs[0],uphill.zs[0]]
+ assert(requin.deck-height(x,z)<12,'skis left too far below the deck')
+ for(const member of [0,1,2]){
+  let push=0,glide=0
+  for(let t=trip.chapters[index-2][0];t<walk;t+=.25){
+   const o=trip.at(t,{},member)
+   if(o.kind!=='ski'||o.pause||o.stretch.L-o.d>420||o.left<8)continue
+   assert(height(o.x,o.z)>requin.deck-13,'lost the high traverse')
+   if(o.speed<3.2&&Math.abs(o.lean)<.13)push+=.25
+   if(o.speed>4.2)glide+=.25
+  }
+  assert(push>15&&glide>10,'missing glide or double-pole section')
+ }
+ // Cross the ramp on both walks. Check all three routes before and
+ // after spreading out along the bench.
+ for(const member of [0,1,2]){
+  const passes=new Set(),c=Math.cos(requin.angle),s=Math.sin(requin.angle)
+  for(let t=rest-145;t<rest+180;t+=.1){
+   const {x,z,kind}=trip.at(t,{},member)
+   if(kind!=='boot')continue
+   const u=c*(x-requin.x)+s*(z-requin.z),v=c*(z-requin.z)-s*(x-requin.x)
+   if(u<gate.edge-gate.length||u>gate.edge)continue
+   assert(Math.abs(v-gate.center)<gate.halfWidth-.4,'boot path missed terrace gate')
+   passes.add(t<rest?'up':'down')
+  }
+  assert.equal(passes.size,2)
+ }
+ // The final portrait cuts back at +22. Hold the wide shot briefly,
+ // then get up in sequence and clear the common path onto the ramp.
+ const leave=trip.chapters[index+1][0]
+ assert(leave-rest<47)
+ for(let k=0;k<3;k++){
+  const rise=rest+26+4*k
+  const pose=tourPose(trip.at(rise,{},k))
+  assert(pose.sit>0&&pose.sit<1,'missed the rise from the bench')
+  assert.equal(tourPose(trip.at(rise+2,{},k)).sit,0)
+  assert.equal(trip.at(leave+.1,{},k).kind,'boot')
+ }
+ for(let t=rest+22;t<leave+32;t+=.1){
+  const trio=[0,1,2].map(k=>trip.at(t,{},k))
+  for(let i=0;i<3;i++)for(let j=0;j<i;j++)
+   assert(Math.hypot(trio[i].x-trio[j].x,trio[i].z-trio[j].z)>1.2,'crowded terrace exit')
+ }
+ for(const t of [rest,rest+24.5,rest+12]){
+  for(const k of [0,1,2]){
+   const o=trip.at(t,{},k),[x,z]=terracePoint([-1.55,1.55,0][k],requin.bench+.42)
+   assert(o.rest&&o.pause.bench&&tourPose(o).sit===1)
+   assert(Math.hypot(o.x-x,o.z-z)<.001)
+   assert.equal(height(o.x,o.z),requin.deck)
+   assert(Math.abs(wrap(o.yaw+requin.angle))<.001)
+   actor.update({x,z,yaw:o.yaw,gaze:o.yaw,lean:0,tour:tourPose(o)},new T.Vector3(),1,t)
+   const hip=new T.Vector3().setFromMatrixPosition(actor.parts.hips.matrix).add(actor.group.position)
+   const [seatX,seatZ]=terracePoint([-1.55,1.55,0][k],requin.bench)
+   assert(Math.hypot(hip.x-seatX,hip.z-seatZ)<.08,'hips off bench')
+   assert(Math.abs(hip.y-requin.deck-.585)<.02,'seat contact')
+
+  }
+  for(const view of ['follow','ski']){
+   const {shot,activity}=outing(trip,{view,height}).frame(t)
+   assert.equal(activity,'requin')
+   assert(shot[1]>height(shot[0],shot[2])+1.1)
+  }
+ }
+}
 // Follow the full descent, including the shared return. Check all three
 // lines and the rider handed to Free skiing from either camera.
 {
@@ -192,6 +311,7 @@ function checkClimber({shot,rider},time,{actor,woman}){
 for(const id of [3,6]){
  const trip=crowd.depart(id,12345,false)
  checkGlacierOrder(trip)
+ if(id===6)checkTraverse(trip)
  const hutStep=id===3&&trip.chapters.find(([,k])=>k==='boot')[0]
  for(const [t,k,activity] of trip.chapters){
   if(k==='rest'){

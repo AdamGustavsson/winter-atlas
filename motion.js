@@ -14,11 +14,11 @@ export function tourPose(o){
  if(pause){
   const {wait,remaining,part,seat,seed}=pause
   if(pause.line)pose.line=pause.line
-  const down=wait-part-4.6-.42*seed,up=remaining-part-5-.52*seed
+  const down=wait-part-4.6-.42*seed,up=remaining-part-(pause.bench?2:5)-.52*seed
   pose.sit=seat?S(down,0,2.4)*S(up,0,2.1):0
   pose.brace=seat?pulse(down,-.4,.7,1.9,3.2)+pulse(up,-.3,.6,1.7,3):0
   pose.scan=sin(wait*.34+seed)*.52+sin(wait*.13+seed)*.32
-  if(o.rest&&!o.night){
+  if(o.rest&&!o.night&&!pause.bench){
    // The guide points across the valley. The others follow the gesture,
    // one after the other, and shield their eyes against the snow.
    const look=((pause.gathered??wait)-part)%37-.62*seed

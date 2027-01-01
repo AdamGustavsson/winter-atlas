@@ -178,10 +178,40 @@ console.log(report)
 // falls, and the camera stands behind them with all of them in the picture.
 {
  const pass=(x,z)=>3000-.3*Math.abs(z)-.0004*x*x,up=[],down=[];for(let z=-700;z<=0;z+=20)up.push([0,z]);for(let z=0;z<=700;z+=20)down.push([0,z])
- const hill=tourers({scene:new T.Scene(),camera:new T.PerspectiveCamera(),u,extra:{},air:'',height:pass,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:up,kind:'skin'},{points:down}]}],draw(){}})
+ const camera=new T.PerspectiveCamera()
+ const hill=tourers({scene:new T.Scene(),camera,u,extra:{},air:'',height:pass,lane:()=>0,drift:()=>0,solid:()=>-1e9,still:{matches:false},routes:[{ids:[0],pieces:[{points:up,kind:'skin'},{points:down}]}],draw(){}})
  for(const woman of [true,false]){
   const trip=hill.depart(0,99,woman),top=trip.chapters.filter(c=>c[1]==='rest'),film=outing(trip,{view:'follow',height:pass})
   assert.equal(top.length,1,'one rest at the top')
+  // Same couple in either follow order. Seeking and switching to the
+  // skier's eyes must leave no portrait camera or uncovered face behind.
+  const at=top[0][0]
+  for(const [offset,name] of [[11,'guide'],[16,'her'],[20,'him'],[25,'guide'],[16,'her']]){
+   const live=film.frame(at+offset,.46),{scene}=live.rider
+   assert.equal(scene.roles[scene.who],name)
+   assert.equal(live.rider.tour.portrait.name,woman?'her':'him')
+   assert.equal(live.rider.tour.portrait.smoking,false)
+   // Pull back along the optical axis with the clock stopped, then
+   // return to the exact shot. Focus must follow the same head.
+   const paused=99+at+offset
+   camera.position.fromArray(live.shot)
+   hill.ride({...live.rider,woman});hill.update(()=>true,paused)
+   const distance=camera.focus
+   assert(distance>1&&distance<2,'initial portrait focus on '+name+' at '+distance)
+   camera.translateZ(3)
+   hill.update(()=>true,paused)
+   assert(Math.abs(camera.focus-distance-3)<.001,'paused portrait lost focus on '+name)
+   camera.position.fromArray(live.shot)
+   hill.update(()=>true,paused)
+   assert(Math.abs(camera.focus-distance)<.001)
+   hill.ride(null)
+   film.view='ski'
+   const first=film.frame(at+offset,.46)
+   assert(!first.rider.scene&&!first.rider.tour.portrait)
+   film.view='follow'
+   assert.deepEqual(film.frame(at+offset,.46).shot,live.shot)
+  }
+  assert(!film.frame(at+28).rider.scene)
   // 210 m of height at a pace that people can keep up.
   const rate=210/(top[0][0]/3600);assert.ok(rate>200&&rate<400,'climbs '+rate+' m an hour')
   let live;for(let t=top[0][0]-20;t<top[0][0]+30;t+=1/20)live=film.frame(t,1.6)
@@ -469,7 +499,7 @@ for(const woman of [true,false])for(const own of [true,false])for(const tour of 
  for(const kind of ['skin','sit']){
   const visit=hill.meet(0,0,shown)
   assert.equal(visit.kind,kind)
-  assert.deepEqual(visit.team.map(p=>p.look),[looks.guide,looks.hisFriend,looks.him])
+  assert.deepEqual(visit.team.map(p=>p.look),[looks.guide,looks.her,looks.him])
   assert(visit.team.every(p=>p.group.harness))
   const [x,y,z]=hill.where()
   camera.position.set(x+4,y+2,z-6)

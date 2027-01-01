@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
+import * as T from 'three'
+import {requin,gate,terracePoint,terraceFloor} from '../requin.js'
 import {buildings} from '../village.js'
 import {makeHomes,replacesLodge,replacesShell} from '../mountainHomes.js'
 import {detailFrame,closeViews} from '../close.js'
@@ -77,3 +79,34 @@ for(let i=40;i<50;i++){
  assert.ok(models.some(({x,z})=>Math.hypot(x-frame[0],z-frame[2])<16),closeViews[i][0])
 }
 console.log({models:models.length,labels:labels.length,triangles,paths:lines.length,count,closest})
+
+// Check the rendered bench, walkway and ramp against the animation, in
+// local metres. A raised plank or a rail across the approach would be
+// the first hit instead of the walking surface.
+{
+ const {g,y}=models.find(m=>m.x===requin.x&&m.z===requin.z)
+ const hut=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}))
+ const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0))
+ function checkSurface(u,v,offset=0){
+  ray.ray.origin.set(u,requin.deck+2-y,v)
+  const top=ray.intersectObject(hut)[0].point.y+y
+  const floor=terraceFloor(...terracePoint(u,v),-Infinity)
+  assert.ok(Math.abs(top-floor-offset)<.012,'Requin seating or ramp contact at '+[u,v])
+ }
+ for(const u of [-1.55,0,1.55]){
+  checkSurface(u,requin.bench,.44)
+  checkSurface(u,9.12)
+ }
+ // The front rail is continuous. The new side gate must still face
+ // along the original approach vector, towards the glacier.
+ const outer=terracePoint(gate.edge-gate.length,gate.center)
+ const inner=terracePoint(gate.edge,gate.center)
+ assert.ok(Math.abs((outer[0]-inner[0])/gate.length+Math.sin(.56))<1e-8)
+ assert.ok(Math.abs((outer[1]-inner[1])/gate.length-Math.cos(.56))<1e-8)
+ for(const dv of [-1,0,1]){
+  for(let i=0;i<30;i++)checkSurface(gate.edge-i*.1,gate.center+dv)
+  checkSurface(-8.89,gate.center+dv)
+ }
+ ray.set(new T.Vector3(0,requin.deck+.7-y,11.5),new T.Vector3(0,0,1))
+ assert.ok(ray.intersectObject(hut).some(hit=>Math.abs(hit.point.z-12.87)<.1),'front guardrail')
+}
