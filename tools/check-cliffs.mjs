@@ -26,16 +26,40 @@ for(const key of ['brevent','montets']){
    Math.random=random
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
+   if(line.id==='pourrie-ridge'){
+    const a=ride.flights.find(j=>j.x> -1220&&j.x< -1210)
+    const b=ride.flights[ride.flights.indexOf(a)+1]
+    assert(a&&b&&b.x> -1185&&b.x< -1175)
+    let heading=a.yaw
+    for(let i=Math.ceil((a.time+a.duration)*10);i<=Math.round(b.time*10);i++){
+     const [x,z]=ride[i].slice(7),[u,v]=ride[i+1].slice(7)
+     const next=Math.atan2(u-x,v-z)
+     assert(Math.abs(next-heading)<.17&&h(u,v)<h(x,z),'sharp or uphill ridge turn')
+     heading=next
+    }
+   }
    if(line.id==='pourrie-west'){
+    const rock=ride.flights.find(j=>j.steep&&j.x> -1340&&j.x< -1332)
+    assert(rock&&rock.peak>2.5)
+    for(let k=1;k<80;k++){
+     const dt=rock.duration*k/80,pose=ride.air(rock.time+dt)
+     assert(pose.airborne&&Math.abs(pose.y-rock.y-dt*(rock.vy-4.905*dt))<.001)
+    }
     const j=ride.jumps[3],touch=j.time+j.duration
+    const lip=Math.round(j.time*10),check=lip-13
+    assert(Math.abs(ride.slip[check])>.8&&ride[check][12]>.7&&ride[lip-2][12]===0)
+    assert.equal(helmet[check][12],ride[check][12])
     assert(j.withGrab&&ride.slaps.includes(touch)&&ride.air(touch+.37).slap===1)
     assert(!ride.crash(touch+.37)&&ride.air(touch+.9).slap===0)
    }
    for(const j of ride.flights){
     assert(!dropTumble(j),line.id+' unsafe flight at '+j.time)
     const start=Math.round(j.time*10)
+    if(j.extra)assert(ride.slip.slice(start-12,start).some(v=>Math.abs(v)>.1))
     for(let k=0;k<j.duration*10;k++){
      const [x,z]=ride[start+k].slice(7)
+     assert.equal(ride[start+k][12],0)
+     assert.equal(ride.slip[start+k],0)
      assert(Math.hypot(x-j.x-k*.1*j.speed*Math.sin(j.yaw),z-j.z-k*.1*j.speed*Math.cos(j.yaw))<.001)
     }
    }

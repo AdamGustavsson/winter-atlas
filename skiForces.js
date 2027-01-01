@@ -3,6 +3,7 @@
 const {abs,cos,exp,min,max,hypot,sin,sqrt}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
 const g=9.81
+export const brakeSlip=(check,speed)=>check*(1.12+.09*min(1,speed/12))
 export function equipment({radius=18,waist=98,length=180}={}){
  return {radius,roll:clamp(98/waist,.8,1.2),float:clamp((waist*length/17640-1)*2.8,-.6,.7)}
 }
@@ -48,7 +49,7 @@ export function snowForces(gear,patch,speed,edge,soft,brace,check,drift,dt,catch
  const target=(skid*.46+edge*(.012+.063*soft+.1*pivot))*(1-brace)*min(1,speed/3)
  const align=(15-5*soft)*(1-.77*catchEdge)
  drift+=(target-drift)*(1-exp(-dt*align))
- const slip=drift+check*(1.12+.09*min(1,speed/12))
+ const slip=drift+brakeSlip(check,speed)
  const rate=(across+lateral)/max(1.2,v)
  const force=clamp(rate,-1.65,1.65)*(1-brace*(1-min(1,speed/3)))
  const load=hypot(support,lateral/g)

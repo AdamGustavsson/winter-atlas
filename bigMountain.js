@@ -1,4 +1,4 @@
-import {dropTumble} from './skiImpact.js'
+import {backslap,dropTumble} from './skiImpact.js'
 import {contestants} from './contestants.js'
 import {launch,cliffValue,cliffFlights} from './airs.js'
 
@@ -225,7 +225,9 @@ export function cliffJumps(xs,zs,stop,planned,snow,blocked){
  const candidates=Array.from({length:stop},()=>[])
  for(let i=6;i<stop-20;i++){
   const time=i/10,x=xs[i],z=zs[i]
-  if(planned.some(j=>time>j.time-1.5&&time<j.time+j.duration+1.5))continue
+  // A clean landing can feed the next lip after six grounded frames.
+  // Leave the full recovery window after a backslap.
+  if(planned.some(j=>time>j.time-1.5&&time<j.time+j.duration+(backslap(j)?1.5:.65)))continue
   for(const span of [8,14,21]){
    const dx=(xs[i+span]-x)/span,dz=(zs[i+span]-z)/span
    const speed=hypot(dx,dz)*10,yaw=atan2(dx,dz)
@@ -303,4 +305,21 @@ export function checkSpeed(flights,xs,zs,dist,pace){
   added+=extra
  }
  return added
+}
+
+// La Crête has a tight dogleg between the two upper drops. Replace the
+// ground track with one cubic matching both flight velocities at the ends.
+export function ridgeTurn(flights,xs,zs){
+ const i=flights.findIndex(j=>j.x> -1220&&j.x< -1210&&j.z< -7085)
+ if(i<0)return
+ const a=flights[i],b=flights[i+1]
+ if(!b||b.x< -1185||b.x> -1175)return
+ const start=Math.ceil((a.time+a.duration)*10),end=Math.round(b.time*10),span=(end-start)/10
+ for(const [path,dir] of [[xs,sin],[zs,cos]]){
+  const v=a.speed*dir(a.yaw),w=b.speed*dir(b.yaw)
+  for(let k=start+1;k<end;k++){
+   const t=(k-start)/(end-start)
+   path[k]=mix(path[start],path[end],S(t,0,1))+span*t*(1-t)*((1-t)*v-t*w)
+  }
+ }
 }

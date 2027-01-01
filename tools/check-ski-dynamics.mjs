@@ -88,13 +88,13 @@ assert.equal(run(chord,36,{}).air.kick,1)
 // through the spin or steering against it affects alignment and the
 // energy lost at touchdown, but never changes the airborne path.
 for(const hz of [24,30,60,90,120])for(const sign of [-1,1]){
- function trim(control,release=2){
+ function trim(control,release=2,braking=false){
   const sim=freeRun(origin,flat),flight=[]
   let seconds=0
   for(let i=0;i<2*hz;i++){
    const t=i/hz
    const input=sign*(t<.65?1:t>.9&&t<1.38?control:0)
-   const r=sim(1/hz,{jump:t<.5,push:t<release,left:input>0,right:input<0}).rider
+   const r=sim(1/hz,{jump:t<.5,push:t<release,brake:braking&&t>.9&&t<1.38,left:input>0,right:input<0}).rider
    if(r.air?.airborne){
     flight.push([r.x,r.air.y,r.z,r.speed])
     if(r.air.kick)seconds+=1/hz
@@ -103,6 +103,7 @@ for(const hz of [24,30,60,90,120])for(const sign of [-1,1]){
   assert.fail('missed landing')
  }
  const calm=trim(0),early=trim(0,1.05)
+ assert.deepEqual(trim(0,2,true).flight,calm.flight)
  assert(early.seconds<calm.seconds&&early.seconds>.45)
  for(const side of [-1,1]){
   const {flight,r}=trim(side)
