@@ -2485,6 +2485,27 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    group.quaternion.setFromAxisAngle(jump.flip?L:U,jump.flip||jump.spin-airSlip)
    group.position.add(centre).sub(centre.applyQuaternion(group.quaternion))
   }
+  // Roll the folded rider about the downhill axis. Lift the rig by
+  // its lowest support as the helmet, shoulder and skis trade contact.
+  const rollTime=r.crash?.tumble?S(r.crash.time,.27,1.14):0
+  const rolling=rollTime>0&&rollTime<1
+  if(rolling){
+   const centre=sum([hip],[spine,.16])
+   group.quaternion.setFromAxisAngle(tangent,2*Math.PI*rollTime*r.crash.sign)
+   group.position.add(centre).sub(centre.applyQuaternion(group.quaternion))
+   let lift=-Infinity
+   const support=(name,radius,z=0)=>{
+    const p=v(0,0,z).applyMatrix4(all[name].matrix).applyQuaternion(group.quaternion).add(group.position)
+    lift=Math.max(lift,snowAt(p.x,p.z)+radius-p.y)
+   }
+   support(r.woman?'headW':'head',.17)
+   support('hips',.17);support('hood',.16);support('pack',.18)
+   for(const k of signs){
+    support('hand'+k,.08);support('boot'+k,.11)
+    for(const z of [-.78,0,.86])support('ski'+k,.04,z)
+   }
+   group.position.y+=lift*S(rollTime,0,.08)*(1-S(rollTime,.92,1))
+  }
   if(powder&&!jump?.grind&&!r.crash)group.position.y-=glide*(1-(jump?.float||0))*sink(pace,pressure)
   const absent=r.woman?['head']:['headW','braid']
   for(const f of Object.values(faces))f.mesh.visible=false
@@ -2545,7 +2566,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
   projected.contact.update(root,hip,falling,snowAt)
   for(const [flat,mesh] of shadows)flat.visible=!absent.some(name=>all[name]===mesh)
   updateShading(r.woman)
-  const contact=glide>0&&!flying&&!grind
+  const contact=glide>0&&!flying&&!grind&&!rolling
   if(cut)deposits.set(0,0)
   else if(dt>.004)collect(dt,pace,lean,brake,contact,r.pressure??1,jump?.sink||0)
   if(contact)tracks?.carve(group,root,stance,lean,brake,jump?.sink||0)

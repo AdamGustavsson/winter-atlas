@@ -1,3 +1,5 @@
+import {judgeRun} from '../competitionHud.js'
+import {dropTumble} from '../skiImpact.js'
 import {freeRun,skiCheckpoint} from '../freeride.js'
 import {descend,terminals,fenced} from '../pistes.js'
 import {readFileSync as file} from 'node:fs'
@@ -34,11 +36,28 @@ for(const key of ['brevent','montets']){
     const d=j.duration*j.speed
     const floor=h(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw))
     assert(Math.abs(floor-j.y-j.duration*(j.vy-4.905*j.duration))<.001)
-    assert(j.impact<10.5)
+    assert.equal(!!ride.crash(j.time+j.duration+.3),!!dropTumble(j))
     const start={x:j.x,z:j.z,yaw:j.yaw,speed:j.speed*Math.hypot(1,j.grade),mountain:true}
     assert(freeRun(start,h,above)(1/120,{}).rider.air?.airborne)
     assert(!freeRun(start,h,()=>Infinity)(1/120,{}).rider.air?.airborne)
     for(const keys of [{brake:true},{jump:true}])assert(!freeRun(start,h,above)(1/120,keys).rider.air?.airborne)
+   }
+   assert.equal(helmet.length,ride.length)
+   const judge=line.competition&&judgeRun(line.competition)
+   let result
+   for(let i=0;i<ride.length;i++){
+    const t=i/10,crash=ride.crash(t),[x,z]=ride[i].slice(7)
+    assert(ride[i].every(Number.isFinite)&&helmet[i].every(Number.isFinite))
+    assert.equal(x,helmet[i][7]);assert.equal(z,helmet[i][8])
+    if(crash){
+     assert(!ride.air(t))
+     assert(Math.hypot(x-ride[i-1][7],z-ride[i-1][8])>.01)
+    }
+    if(judge)result=judge({x,z,crash,air:ride.air(t),speed:12},t)
+   }
+   if(judge){
+    assert(result.finished&&Number.isFinite(result.score))
+    assert.deepEqual(ride.jumps.map(j=>ride.air(j.time+.2).trick),line.competition.skier.tricks.map(j=>j.trick))
    }
    if(line.id!=='pourrie')continue
    // Leave the gate without steering or pressing Jump. The opening
@@ -61,3 +80,31 @@ for(const key of ['brevent','montets']){
   console.log(line.id,'additional cliff jumps',counts)
  }
 }
+
+// Same drop, faster approach. Same speed, better aligned landing.
+const testDrop=(drop,speed,impact=10)=>dropTumble({drop,speed,vy:0,duration:Math.sqrt(2*drop/9.81),impact})
+assert(!testDrop(20,12))
+assert(testDrop(20,26))
+assert(!testDrop(20,26,6))
+assert(!testDrop(8,26))
+assert(testDrop(40,12,4))
+for(const mode of [{},{mountain:true},{glacier:true}])for(const hz of [30,60,120]){
+ const snow=(x,z)=>2000-14*Math.max(0,Math.min(1,z/4))
+ const run=freeRun({...mode,x:0,z:-2,yaw:0,speed:14},snow)
+ let air=false,rolled=false,recovered=false,prev=-2
+ for(let i=0;i<hz*4.5;i++){
+  const {rider:r}=run(1/hz,{})
+  if(r.air?.airborne)air=true
+  if(r.crash){
+   assert(air&&r.crash.tumble&&r.z>prev&&r.speed>0)
+   assert.deepEqual(run(0,{}).rider,r)
+   rolled=true
+  }else if(rolled){
+   assert(r.speed>0&&r.z>prev)
+   recovered=true
+  }
+  prev=r.z
+ }
+ assert(recovered)
+}
+console.log('Moving drop falls, recovery, both cameras and competition gates passed')

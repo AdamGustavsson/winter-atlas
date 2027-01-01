@@ -1,3 +1,4 @@
+import {dropTumble} from './skiImpact.js'
 import {day} from './snowDay.js'
 import {mountainLine,insideFinish,cliffJumps} from './bigMountain.js'
 // Sample once for the whole run. The same rider survives camera changes,
@@ -447,11 +448,12 @@ function pisteLine(run,h,above,stations,style,wall){
 // heading, lean, tuck and how hard the skis skid in the stop turn.
 export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees,wall,style=riderStyle(run,.5)}={}){
  const line=run.mountain?mountainLine(run,snow,above):pisteLine(run,h,above,stations,style,wall)
- const {dist,pace,skids,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
+ let skids=line.skids
+ const {dist,pace,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
  const at=(a,s)=>{const i=clamp(s,0,n-1.001),k=i|0;return lerp(a[k],a[k+1],i-k)}
  // Then a moment to stand while the snow settles.
  for(let k=0;k<26;k++){dist.push(dist.at(-1));pace.push(0)}
- const N=dist.length,get=(a,off=0)=>dist.map(s=>at(a,s+off))
+ const get=(a,off=0)=>dist.map(s=>at(a,s+off))
  let sx=ease(get(px),2),sz=ease(get(pz),2)
  // Leave room for branches beyond the mapped trunks and for stations.
  const blocked=(x,z,r,ignore)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
@@ -468,7 +470,31 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  // Keep the numbered highlights and their camera moves stable.
  // Both views and the skier use the complete flight schedule.
  const flights=run.mountain?cliffJumps(sx,sz,skids,jumps,snow,blocked):jumps
- const air=t=>trailPose(flights,t)
+ // Stretch one second of runout across the moving fall. Both cameras,
+ // chapter times and the next takeoff follow the same resampled path.
+ const falls=[]
+ for(const j of flights){
+  const tumble=dropTumble(j)
+  if(!tumble)continue
+  const touch=j.time+j.duration,start=Math.ceil(touch*10)
+  falls.push({...tumble,touch})
+  for(const a of [sx,sz,dist,pace]){
+   const frames=[]
+   for(let k=1;k<18;k++){
+    const u=k/18,d=k-8*u*u*(3-2*u),i=start+Math.floor(d)
+    frames.push(lerp(a[i],a[i+1],d%1))
+   }
+   a.splice(start+1,9,...frames)
+  }
+  for(const p of flights)if(p.time>touch)p.time+=.8
+  skids+=8
+ }
+ const N=dist.length
+ const crash=t=>{
+  const fall=falls.find(f=>t>=f.touch&&t<f.touch+f.duration)
+  return fall?{...fall,time:t-fall.touch}:null
+ }
+ const air=t=>crash(t)?null:trailPose(flights,t)
  const poses=flights.length?sx.map((_,i)=>air(i/10)):[]
  // Reserve any public piste that crosses the finish corral for the
  // whole heat. This also keeps passers from popping out at a fence.
@@ -522,7 +548,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
  const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
- const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,jumps,flights,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,air,crash,jumps,flights,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
   next:run.park||run.mountain?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))

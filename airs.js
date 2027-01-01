@@ -63,13 +63,13 @@ export function coastDrop(x,z,yaw,pace,snow,solid){
 // All takeoffs share one first-contact solve, obstacle envelope and runout.
 function flightPath(jump,bed,solid,mountain,impulse,edge){
  const {x,z,y,yaw,speed,vy,passive,steep}=jump,X=sin(yaw),Z=cos(yaw)
- const limit=mountain?30:10
+ const limit=steep?100:mountain?30:10
  let peak=0
  // Bound both the terrain drop and the space under the skis, even over
  // a hollow that rises again before landing. Reject obstructed arcs.
- for(let i=1;i<=(mountain?280:180);i++){
+ for(let i=1;i<=(steep?720:mountain?280:180);i++){
   const d=i*.25,t=d/speed,floor=bed(d),gap=altitude(jump,t)-floor
-  if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>(mountain?3.2:2.25)||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
+  if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>(steep?5.5:mountain?3.2:2.25)||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
   if(gap<=0){
    if(t<(impulse?.26:edge?.39:.55)||peak<(passive?3:impulse?.08:edge?.32:.46))return null
    let a=t-.25/speed,b=t
@@ -81,7 +81,7 @@ function flightPath(jump,bed,solid,mountain,impulse,edge){
    const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
    const landing=(bed(end-1)-bed(end+1))/2
    const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
-   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<(steep?1.7:.92)&&impact>1&&impact<10.5))return null
+   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<(steep?1.7:.92)&&impact>1&&(steep||impact<10.5)))return null
    // Need room to absorb the landing on both skis and glide out of it.
    // On a steep face check the actual stance width. A metre-wide
    // level platform would rule out a traverse across a couloir.
@@ -280,11 +280,18 @@ export function* cliffFlights(x,z,yaw,pace,snow,solid,surface=false,impulses=[2,
  // Require a slope change even on steep terrain to avoid repeated hops.
  if(relief<.65&&!(fall>4&&relief>.22))return
  if(abs(bed(0,.18)-bed(0,-.18))>.64||solid(x,z,1)>y+.45)return
+ let hard=null,clean=false
  for(const pop of impulses){
   const j={x,z,y,yaw,speed,vy:pop-speed*grade,grade,relief,steep:true,trick:'straight',sign:1}
   const arc=flightPath(j,bed,solid,true,pop,null)
-  if(arc&&arc.drop>=4&&arc.peak>=1.35)yield arc
+  if(!arc||arc.drop<4||arc.peak<1.35)continue
+  if(arc.impact<10.5&&arc.drop<=30){
+   clean=true
+   yield arc
+  }else if(!hard||arc.impact<hard.impact)hard=arc
  }
+ // Do not glue the skis to a cliff just because there is no soft landing.
+ if(!clean&&hard)yield hard
 }
 
 // Look a little to either side of the current line. Only commit to a
