@@ -448,7 +448,10 @@ function pisteLine(run,h,above,stations,style,wall){
 // Camera frames, ten a second: eye, target, roll, and the skier's place,
 // heading, lean, tuck and how hard the skis skid in the stop turn.
 export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees,wall,style=riderStyle(run,.5)}={}){
- const line=run.mountain?mountainLine(run,snow,above,Math.random,lane):pisteLine(run,h,above,stations,style,wall)
+ // Leave room for branches beyond the mapped trunks and for stations.
+ const blocked=(x,z,r,ignore)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
+  Infinity:Math.max(above(x,z,r,ignore),trees?.(x,z,3.8)??-Infinity)
+ const line=run.mountain?mountainLine(run,snow,above,Math.random,lane,blocked):pisteLine(run,h,above,stations,style,wall)
  let skids=line.skids
  const {dist,pace,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
  const at=(a,s)=>{const i=clamp(s,0,n-1.001),k=i|0;return lerp(a[k],a[k+1],i-k)}
@@ -456,9 +459,6 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  for(let k=0;k<26;k++){dist.push(dist.at(-1));pace.push(0)}
  const get=(a,off=0)=>dist.map(s=>at(a,s+off))
  let sx=ease(get(px),2),sz=ease(get(pz),2)
- // Leave room for branches beyond the mapped trunks and for stations.
- const blocked=(x,z,r,ignore)=>stations.some(([a,b,size])=>Math.hypot(x-a,z-b)<size+r)?
-  Infinity:Math.max(above(x,z,r,ignore),trees?.(x,z,3.8)??-Infinity)
  const jumps=line.jumps??(lane&&style!=='racer'?trailAirs(sx,sz,skids,snow,blocked,lane,Math.random,above.rails,style):[])
  if(run.mountain)for(const jump of jumps){
   const n=Math.round(jump.time*10)

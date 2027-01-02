@@ -1,4 +1,4 @@
-import {day} from './snowDay.js'
+import {day,powderDrag} from './snowDay.js'
 import {backslap,dropTumble,feltImpact,sampleLanding} from './skiImpact.js'
 import {contestants} from './contestants.js'
 import {launch,cliffValue,cliffFlights} from './airs.js'
@@ -149,7 +149,7 @@ function findFlight(feature,h,blocked){
 }
 // Judge the snow at first contact, not at the lip. The firm line stays
 // available if a faster arc hits a rock, overshoots or needs a backslap.
-export function mountainLine(line,h,blocked,random=Math.random,lane){
+export function mountainLine(line,h,blocked,random=Math.random,lane,obstacle=blocked){
  const {centre,length,features,competition}=line
  const jumps=features.map(f=>findFlight(f,h,blocked)).filter(Boolean)
  if(day.cm)for(let i=1;i<jumps.length;i++){
@@ -165,36 +165,95 @@ export function mountainLine(line,h,blocked,random=Math.random,lane){
  }
  // Continue along the final tangent to stop inside the corral. The gate
  // remains at the surveyed endpoint for scoring and manual steering.
- const dist=[],pace=[],px=[],pz=[],speed=[],gate=Math.floor(length),lengthM=gate+(competition?9:0)
+ const dist=[],pace=[],gate=Math.floor(length),lengthM=gate+(competition?9:0)
  const variation=random()*6.28,firstSpin=random()<.5
+ const path=[],weights=[]
  for(let d=0;d<=lengthM;d++){
-  const [x,z]=centre(d),[u,w]=centre(d+1)
+  path.push(centre(d))
   let side=S(d,6,49)*(1-S(d,gate-60,gate-8))
   if(competition)side*=mix(.035,.72,S(d,gate-150,gate-95))
   for(const j of jumps)side*=1-S(d,j.lip-65,j.lip-22)+S(d,j.lip+j.speed*j.duration+23,j.lip+j.speed*j.duration+74)
-  const width=4.5*side*sin(d*.055+variation+.35*sin(d*.013))
-  px.push(x+width*(w-z));pz.push(z-width*(u-x))
+  weights.push(side)
  }
- // Reserve braking distance for the lips, tight changes of direction
- // and the finish. Build continuous velocity into and out of each arc.
- const bed=px.map((x,i)=>h(x,pz[i]))
- for(let i=0;i<px.length;i++){
-  const p=max(0,i-8),q=min(lengthM,i+8),g=(bed[p]-bed[q])/(q-p)
-  const bend=atan2(px[q]-px[i],pz[q]-pz[i])-atan2(px[i]-px[p],pz[i]-pz[p])
-  const safe=sqrt(8*7.7/max(.06,abs(atan2(sin(bend),cos(bend)))))
-  let desired=min(23,max(9,safe),max(8,11+g*20))
-  // Pace is horizontal. Budget for vertical travel too, especially
-  // where the upper chute tips away under the skis. Keep the checked
-  // lip velocity through each jump and brake before the next bend.
-  if(competition)desired=min(desired,mix(18,26,S(i,45,165))/hypot(1,g))
-  for(const j of jumps){
-   const d=i-j.lip
-   desired=mix(desired,j.speed,S(d,-38,-14)*(1-S(d,j.speed*j.duration+12,j.speed*j.duration+40)))
+ // Average the next and previous 36 metres to round corners. Limit
+ // the correction to six metres and fade it out at protected sections.
+ const rounded=competition?null:path.map(([x,z],d)=>{
+  let dx=0,dz=0
+  for(let j=-36;j<=36;j+=4){
+   const [a,b]=path[max(0,min(lengthM,d+j))]
+   dx+=a-x;dz+=b-z
   }
-  speed.push(min(desired,sqrt(2+7.5*i),sqrt(10*(lengthM-i))))
+  const scale=weights[d]/hypot(19,dx/6,dz/6)
+  return [dx*scale,dz*scale]
+ })
+ // Compare nearby traverses between protected flight corridors. Each
+ // alternative rejoins the same tangent before the lip and after landing.
+ function candidate(width,frequency,phase,round=false){
+  const px=[],pz=[]
+  for(let d=0;d<=lengthM;d++){
+   const [x,z]=path[d],[u,w]=path[d+1]??path[d]
+   const offset=width*weights[d]*sin(d*frequency+variation+phase+.35*sin(d*.013))
+   const [dx,dz]=round?rounded[d]:[0,0]
+   px.push(x+offset*(w-z)+dx);pz.push(z-offset*(u-x)+dz)
+  }
+  // Reserve braking distance for the lips, tight changes of direction
+  // and the finish. Build continuous velocity into and out of each arc.
+  const speed=[],bed=px.map((x,i)=>h(x,pz[i]))
+  for(let i=0;i<px.length;i++){
+   const p=max(0,i-8),q=min(lengthM,i+8),g=(bed[p]-bed[q])/(q-p)
+   const bend=atan2(px[q]-px[i],pz[q]-pz[i])-atan2(px[i]-px[p],pz[i]-pz[p])
+   const safe=sqrt(8*7.7/max(.06,abs(atan2(sin(bend),cos(bend)))))
+   let desired=min(23,max(9,safe),max(8,11+g*20))
+   // Pace is horizontal. Budget for vertical travel too, especially
+   // where the upper chute tips away under the skis. Keep the checked
+   // lip velocity through each jump and brake before the next bend.
+   if(competition)desired=min(desired,mix(18,26,S(i,45,165))/hypot(1,g))
+   for(const j of jumps){
+    const d=i-j.lip
+    desired=mix(desired,j.speed,S(d,-38,-14)*(1-S(d,j.speed*j.duration+12,j.speed*j.duration+40)))
+   }
+   speed.push(min(desired,sqrt(2+7.5*i),sqrt(10*(lengthM-i))))
+  }
+  // Avoid accelerating into a bend only to scrub off that speed again.
+  // Keep the original cap at every point and lock the takeoffs.
+  if(!competition){
+   const caps=speed.slice()
+   for(let i=36;i<lengthM-40;i++){
+    if(jumps.some(j=>i>=j.lip-16&&i<=j.lip+j.speed*j.duration+12))continue
+    let sum=0
+    for(let d=-18;d<=30;d+=3)sum+=caps[i+d]
+    speed[i]=min(speed[i],sum/17)
+   }
+  }
+  for(let i=lengthM-1;i>=0;i--)speed[i]=min(speed[i],sqrt(speed[i+1]**2+11))
+  for(let i=1;i<=lengthM;i++)speed[i]=min(speed[i],sqrt(speed[i-1]**2+max(2,16*(bed[i-1]-bed[i]))))
+  return {px,pz,speed,bed}
  }
- for(let i=lengthM-1;i>=0;i--)speed[i]=min(speed[i],sqrt(speed[i+1]**2+11))
- for(let i=1;i<=lengthM;i++)speed[i]=min(speed[i],sqrt(speed[i-1]**2+max(2,16*(bed[i-1]-bed[i]))))
+ const base=candidate(4.5,.055,0)
+ const {px,pz,speed}=base
+ if(!competition){
+  const choices=[base,candidate(3,.038,0,true),candidate(3,.038,Math.PI,true),candidate(1.5,.032,0,true)]
+  const cuts=[0,...jumps.map(j=>Math.round(j.lip)),lengthM]
+  for(let k=1;k<cuts.length;k++){
+   const start=cuts[k-1],end=cuts[k]
+   let best=base,score=Infinity
+   for(const c of choices){
+    let cost=0,checking=false
+    for(let i=start;i<end;i++){
+     if(weights[i]&&obstacle(c.px[i],c.pz[i],3.8)>c.bed[i]+.45){cost=Infinity;break}
+     const v=c.speed[i],next=min(end,i+Math.round(v))
+     const loss=v-c.speed[next]-powderDrag(v,0,.5)
+     const brake=S(loss,1.3,4)
+     cost+=(1+3*brake)/v+(brake>.25&&!checking?1:0)+max(0,c.bed[i+1]-c.bed[i])
+     checking=brake>.25
+    }
+    if(cost<score){score=cost;best=c}
+   }
+   for(let i=start;i<end;i++){
+    px[i]=best.px[i];pz[i]=best.pz[i];speed[i]=best.speed[i]
+   }
+  }
+ }
  const sample=(a,d)=>mix(a[d|0],a[(d|0)+1]??a.at(-1),d%1)
  let d=0,skids=0
  while(d<lengthM-.1&&dist.length<3000){
@@ -255,12 +314,12 @@ export function cliffJumps(xs,zs,stop,planned,snow,blocked,lane){
     const flight=checkedFlight(j,frames,snow,blocked,lane)
     if(!flight)continue
     flight.time=time
-    candidates[i].push({flight,end,start:i,speed,value:cliffValue(flight)-error(end)})
+    candidates[i].push({flight,end,start:i,speed,value:cliffValue(flight)-error(end)-(flight.extra?2+.25*flight.extra:0)})
    }
   }
  }
  // Maximize the number of distinct drops with time to absorb each
- // landing and preload again. Prefer more clearance on equal counts.
+ // landing and preload again. Balance clearance against braking on equal counts.
  const done={count:0,value:0},best=[]
  for(let i=stop-1;i>=0;i--){
   let choice=best[i+1]??done

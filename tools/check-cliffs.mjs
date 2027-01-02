@@ -43,6 +43,11 @@ for(const key of ['brevent','montets']){
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
    if(line.id==='italian-bowl'){
+    // Count distinct edge sets on the approach, excluding the finish stop.
+    const checks=ride.filter((f,i)=>i>0&&i<ride.stop*10-10&&f[12]>.25&&ride[i-1][12]<=.25)
+    assert(checks.length<=9&&ride.flights.length>=10,'keep the drops without repeated braking')
+    const bend=ride.filter(f=>f[8]<-8630&&f[8]>-8690)
+    assert(bend.length>10&&bend.every(f=>f[12]<=.25),'carry speed around the final bend')
     assert.equal(ride.destination,'Chalet Refuge de Lognan')
     for(const frame of ride.slice(-200)){
      const [x,z]=frame.slice(7)
