@@ -1,4 +1,4 @@
-import {launch} from './airs.js'
+import {launch,cliffFlights} from './airs.js'
 
 const {min,max,abs}=Math
 // Hold to lower the hips, release to extend. A brief tap still gets
@@ -49,7 +49,12 @@ export function popFlight(x,z,yaw,v,charge,turn,push,snow,solid,glacier,edge=tur
  // planar slope gives a small hop. More lift needs time under load.
  const impulse=1.85+2.7*charge
  const j=launch(x,z,yaw,v,snow,solid,0,null,impulse,mountain)
- if(!j)return null
+ if(!j){
+  // A steep, narrow landing can support a straight jump without
+  // enough room to spin. Use the same charged impulse for the preview.
+  const drop=cliffFlights(x,z,yaw,v,snow,solid,false,[impulse]).next().value
+  return drop?{...drop,manual:true,mountain:mountain&&!glacier}:null
+ }
  if(mountain&&!glacier)j.mountain=true
  // A long preload asks for a layout. Require an open, high arc with
  // time to extend and spot the landing. Steering and grab take priority.

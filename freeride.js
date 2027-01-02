@@ -2,10 +2,10 @@ import {checkDrop} from './skiLookahead.js'
 import {day,groomed,powderDrag} from './snowDay.js'
 import {contactPatch,equipment,poleDrive,snowForces} from './skiForces.js'
 import {popFlight,skiPop} from './skiPop.js'
-import {landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
+import {feltImpact,landingBase,landingCushion,dropTumble,landingFall,landingLoad,resolveHit,skiHit,slideStep} from './skiImpact.js'
 import {fallMotion} from './skiBalance.js'
 import {grind} from './grinds.js'
-import {airPose,airSpeed,cliffValue,coastDrop,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
+import {airPose,airSpeed,cliffFlights,cliffValue,coastDrop,crossEdge,glacierAir,launch,seekAir,spinSlip,trimSpin} from './airs.js'
 import {trailGrooming} from './mottets.js'
 // World yaw increases to the skier's left. Sample a ski length either
 // side of the bindings so small bumps don't dominate acceleration.
@@ -133,6 +133,20 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     if(crash.time>=crash.duration){
      if(crash.hard)dt=crash.time-crash.duration
      crash=slide=null
+    }else if(crash.tumble){
+     // Keep the downhill component through the roll. A real obstacle
+     // can still arrest the slide, so sweep every substep.
+     const slope=grade(yaw,1.8),scale=hypot(1,slope)
+     speed*=exp(-dt*(.24+.25*crash.severity+braking*.65))
+     const step=dt*speed/scale,u=x+step*sin(yaw),v=z+step*cos(yaw)
+     const floor=height(u,v)
+     const hit=skiHit(solid,x,z,u,v,floor,yaw,scale,start.gear?.length)
+     if(!Number.isFinite(floor)||hit){
+      speed=0
+      if(hit){x=hit.x;z=hit.z}
+     }else{x=u;z=v}
+     pressure=1+crash.severity*exp(-5*crash.time)
+     continue
     }else if(crash.hard){
      // Keep the trajectory independent of the turning skis.
      const slope=speed?grade(atan2(slide.vx,slide.vz),1.8):0
@@ -182,6 +196,18 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     airborne=false
     const d=jump.duration*jump.speed
     x=jump.x+d*sin(yaw);z=jump.z+d*cos(yaw)
+    // Freeze the surface through recovery, even when crossing a piste edge.
+    jump.cushion=jump.rail?0:landingCushion(landingBase(x,z,lane))
+    const tumble=dropTumble(jump)
+    if(tumble){
+     crash=tumble
+     speed=max(2,jump.speed*hypot(1,jump.landing)+jump.landing*jump.impact)
+     remaining+=elapsed-takeoff-jump.duration
+     elapsed=takeoff+jump.duration
+     jump=null;target=null;support=1;pressure=2
+     jumpControl.reset()
+     continue
+    }
     // Resolve velocity onto the landing tangent and dissipate the
     // normal component through the legs. A flat landing loses more.
     const tangent=hypot(1,jump.landing)
@@ -199,7 +225,7 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     const bite=min(loss,.18*jump.impact)
     speed-=bite
     jump.shear=(loss-bite)*.75
-    impact=min(1.7,jump.impact*.24);support=1
+    impact=min(1.7,feltImpact(jump)*.24);support=1
     dt=elapsed-takeoff-jump.duration
     // At the foot of a trail ledge look back across the bank. Leave
     // enough time for a carved turn before the next load and release.
@@ -267,9 +293,17 @@ export function freeRun(start,height,solid=()=>-Infinity,snow=height,lane,rails=
     if(j){blockedUntil=0;lift(j,j.speed*dt,push);continue}
     blockedUntil=elapsed+1.2
    }
+   // Check under the skis even during search cooldown or a carve.
+   // Preserve an imminent trick and leave a held jump to the player.
+   if(!crash&&!jump&&!held&&!brake&&!jumpControl.busy&&
+      speed>=7&&Math.abs(slip)<.25&&brace<.18&&
+      (!target||(target.remaining??hypot(target.x-x,target.z-z))>4)){
+    const j=cliffFlights(x,z,yaw,speed,snow,solid,true).next().value
+    if(j&&(start.mountain&&!start.glacier||dropTumble(j))){lift({...j,passive:true},j.speed*dt,false);continue}
+   }
    // Short patches of negative normal force are taken up by the legs.
    // Only let go through a sustained loss of support on a clean line.
-   if(start.mountain&&!start.glacier&&!crash&&!jump&&!target&&!jumpControl.busy&&
+   if(start.mountain&&!start.glacier&&!crash&&!jump&&!target&&!held&&!brake&&!jumpControl.busy&&
       speed>=7&&patch.reaction<0&&Math.abs(slip)<.25&&brace<.18){
     unloaded+=dt
     if(unloaded>=.15-1e-8){

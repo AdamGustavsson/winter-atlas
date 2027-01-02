@@ -12,7 +12,7 @@ export function judgeRun({start,finish}){
  const length=hypot(start[0]-x,start[1]-z)
  const local=p=>({ahead:(p.x-x)*dx+(p.z-z)*dz,side:(p.x-x)*dz-(p.z-z)*dx})
  let previous=null,elapsed=0,progress=0,penalty=0,stops=0,moving=false,crash=false
- let jump=null,call=null,result=null
+ let jump=null,call=null,result=null,slapped=false
  const edges=[0,0],airs=[0,0]
  let heading,side=0,sweep=0,best=0
  return (rider,time)=>{
@@ -63,6 +63,13 @@ export function judgeRun({start,finish}){
    }
    jump=null
   }
+  // Deduct once on contact, including passive airs. Preserve credit
+  // for the trick and let an actual fall take precedence.
+  if(air?.slapped&&!air.settling&&!slapped&&!hit){
+   penalty+=2
+   call={type:'backslap',until:time+2.25}
+  }
+  slapped=!!air?.slapped&&!air.settling
   // Score changes in the actual direction of travel. Accumulate the
   // best signed arc per edge set, with a five-degree dead zone. Steering
   // chatter, in-air spins and uphill traverses cannot earn turn marks.
@@ -102,6 +109,7 @@ export function landingCaption({flip,spin,grab,seconds}){
  return pair(en+' · '+t+' s',fr+' · '+t.replace('.',',')+' s')
 }
 const captions={
+ backslap:pair('Backslap · −2','Dos sur neige · −2'),
  run:pair('On course','En piste'),practice:pair('Practice','Essai libre'),
  finish:pair('Final score','Score final'),miss:pair('Missed gate','Porte manquée'),fall:pair('Fall','Chute'),contact:pair('Contact','Contact')
 }
@@ -171,7 +179,7 @@ export function createHud(chooseSkier){
   if(card)card.hidden=true
  }
  function set(next){line=next;reset()}
- function update(manual){
+ function update(manual,previewSlap=false){
   if(!line)return
   if(!card)build()
   if(!last){
@@ -181,7 +189,7 @@ export function createHud(chooseSkier){
   const run=manual?.motion
   const r=run?judge(run.rider,run.elapsed):null
   const call=r?.call
-  const type=!r?'preview':r.practice?'practice':r.finished?'finish':r.miss?'miss':call?.type||'run'
+  const type=!r?(previewSlap?'backslap':'preview'):r.practice?'practice':r.finished?'finish':r.miss?'miss':call?.type||'run'
   if(last!==(type==='air'?call:type)){
    last=type==='air'?call:type
    put(caption,type==='air'?landingCaption(call):type==='preview'?line.skier.line:captions[type])

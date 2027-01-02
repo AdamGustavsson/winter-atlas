@@ -1,10 +1,11 @@
+import {feltImpact,dropTumble} from '../skiImpact.js'
 import {skiPop,popFlight} from '../skiPop.js'
 import {airPose,spinSlip,trimSpin} from '../airs.js'
 import {readFileSync as file} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {decode} from '../dist/ski/decode.js'
-import {mountainLines,trimLips,mountainLine} from '../bigMountain.js'
+import {mountainLines,trimLips,mountainLine,clearGlade} from '../bigMountain.js'
 import {localHeight} from '../valley.js'
 import {riderStyle} from '../pistes.js'
 import {conditions,selectSnow} from '../snowDay.js'
@@ -56,6 +57,8 @@ function checkFace(line,h,{px,pz,jumps,dist}){
  const i=Math.floor(dist.at(-1)),a=px[i]-fx,b=pz[i]-fz
  assert(a*Math.sin(yaw)+b*Math.cos(yaw)>6&&Math.abs(a*Math.cos(yaw)-b*Math.sin(yaw))<.1,'Stop beyond the finish arch')
 }
+const {lifts}=JSON.parse(file(new URL('../dist/ski/montets.json',import.meta.url)))
+const [baseX,,baseZ]=lifts.find(([id])=>id===23266365)[5][0]
 let count=0
 for(const key of ['brevent','montets']){
  const data=decode(gunzipSync(file(new URL('../dist/ski/'+key+'.dat',import.meta.url))).buffer),s={...data,data},h=(x,z)=>localHeight(s,x,z)
@@ -66,6 +69,15 @@ for(const key of ['brevent','montets']){
   assert.equal(natural.length,11)
   trimLips(data,[{features:natural}],h)
   assert(data.field.every((v,i)=>v===before[i]),'West, ridge and the last east drop use natural takeoffs')
+ }
+ if(key==='montets'){
+  const glade=lines.find(l=>l.id==='lavancher')
+  assert(glade.points.some(([x,z])=>Math.hypot(x-4038,z+7250)<25),'Descend through the right-hand glade before traversing')
+  const trees=data.trees
+  clearGlade(data,lines)
+  assert(data.trees<trees&&trees-data.trees<40)
+  assert.equal(data.cells.at(-1)[5],data.stems.length)
+  assert(data.cells.every((c,i)=>c[4]===(data.cells[i-1]?.[5]??0)&&c[4]<=c[5]))
  }
  trimLips(data,lines,h)
  let changed=0
@@ -126,6 +138,11 @@ for(const key of ['brevent','montets']){
    for(const seed of [.1,.6,.93]){
     const ride=mountainLine(line,h,()=>-Infinity,()=>seed)
     const {jumps,dist,pace}=ride
+    if(line.id==='lavancher'){
+     const end=Math.floor(dist.at(-1))
+     const gap=Math.hypot(ride.px[end]-baseX,ride.pz[end]-baseZ)
+     assert(gap>=7&&gap<=12,'Stop beside the Retour Pendant loading station')
+    }
     if(line.competition&&id==='firm')checkFace(line,h,ride)
     assert.equal(jumps.length,line.features.length)
     assert(dist.every((d,i)=>!i||d>dist[i-1]))
@@ -133,7 +150,8 @@ for(const key of ['brevent','montets']){
      const n=Math.round(j.time*10)
      assert(Math.abs(dist[n]-j.lip)<.001)
      assert(Math.abs(j.speed-pace[n])<.1)
-     assert(j.drop>=10&&j.drop<=30&&j.impact<10.5)
+     assert(j.drop>=10&&j.drop<=30&&feltImpact(j)<10.5&&!dropTumble(j))
+     assert(j.impact<(id==='firm'?10.5:14))
      const t=j.duration,d=t*j.speed
      const y=h(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw))
      assert(Math.abs(j.y+j.vy*t-4.905*t*t-y)<.001)

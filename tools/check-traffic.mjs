@@ -14,7 +14,21 @@ for(const mesh of [near,far]){
  assert(Math.abs(mesh.boundingBox.max.y-1.74)<.04)
 }
 assert(far.index.count<=near.index.count/10)
-console.log('Triangles per skier',near.index.count/3,far.index.count/3)
+// Count every instance in one complete skier against the original budgets.
+function budget(parts,maxVertices,maxTriangles){
+ let vertices=0,triangles=0
+ for(const [mesh,count] of parts){
+  vertices+=mesh.attributes.position.count*count
+  triangles+=mesh.index.count/3*count
+ }
+ assert(vertices<=maxVertices && triangles<=maxTriangles,JSON.stringify({vertices,triangles}))
+}
+budget([[far,1]],144,72)
+for(let i=0;i<5;i++){
+ const key='skier::'+i
+ budget([[shape(key),1]],3972,1392)
+ budget([[shape(key+':body'),1],[shape(key+':leg'),4],[shape(key+':boot'),2]],6440,5572)
+}
 for(const key of ['brevent','montets','houches','balme']){
  const raw=JSON.parse(read(key+'.json')),buf=gunzipSync(read(key+'.dat'))
  const data=decode(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength))

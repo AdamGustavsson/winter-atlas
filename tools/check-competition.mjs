@@ -201,3 +201,24 @@ for(const [[x,z,a],gate] of [[line.start,startGate],[line.finish,endGate]]){
   assert.equal(grab,1)
  }
 }
+
+// A backslap costs Control once, even while the skier is recovering.
+// A landed grab still earns its Air points.
+for(const hz of [20,60,120]){
+ const run=slapped=>{
+  const judge=judgeRun(line)
+  judge(start,0)
+  for(let i=0;i<2*hz;i++)judge({...point(-400+i/hz*12),air:{airborne:true,grab:1,flip:6,spin:0}},1+i/hz)
+  let result
+  for(let i=0;i<hz;i++){
+   const rider={...point(-376+i/hz*12),air:{after:i/hz,slapped,settling:i<.15*hz}}
+   result=judge(rider,3+i/hz)
+   assert.equal(judge(rider,3+i/hz),result)
+  }
+  return result
+ }
+ const clean=run(false),saved=run(true)
+ assert.equal(saved.call.type,'backslap')
+ assert.equal(clean.marks[1]-saved.marks[1],20)
+ assert.equal(clean.marks[4],saved.marks[4])
+}

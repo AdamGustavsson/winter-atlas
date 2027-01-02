@@ -65,3 +65,20 @@ for(const person of contestants){
  }
  console.log(first,'maximum 60 Hz hand step',Math.round(1000*travel),'mm, change',Math.round(1000*change),'mm')
 }
+
+// Compare identical approaches. A hard landing folds the knees farther
+// without shifting either ski, and a backslap recovers over the bindings.
+const albin=contestants.find(p=>p.bib===27)
+function compression(impact,after,drop=jump.drop){
+ const duration=2.27,speed=10,vy=4.905*duration-drop/duration
+ const air=airPose({...jump,drop,impact,duration,speed,vy},duration+after)
+ racer.update(null)
+ sample(albin,air,jump.duration+after)
+ const hip=at('hips'),cuffs=[at('cuff1'),at('cuff-1')]
+ return {hip,reach:cuffs.reduce((n,p)=>n+hip.distanceTo(p),0)/2,foot:at('ski1'),head:at('head')}
+}
+const soft=compression(4,.2),hard=compression(9.8,.2)
+assert(hard.reach<soft.reach-.08&&hard.foot.distanceTo(soft.foot)<.001)
+const slap=compression(10.3,.38,26.4),up=compression(10.3,.9,26.4)
+assert(slap.head.z<slap.hip.z-.35&&up.head.z>up.hip.z)
+assert(up.hip.y>slap.hip.y+.35)
