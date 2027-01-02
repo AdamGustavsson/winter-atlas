@@ -5,7 +5,7 @@ import {readFileSync as file} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {decode} from '../dist/ski/decode.js'
-import {mountainLines,trimLips,mountainLine} from '../bigMountain.js'
+import {mountainLines,trimLips,mountainLine,clearGlade} from '../bigMountain.js'
 import {localHeight} from '../valley.js'
 import {riderStyle} from '../pistes.js'
 import {conditions,selectSnow} from '../snowDay.js'
@@ -69,6 +69,15 @@ for(const key of ['brevent','montets']){
   assert.equal(natural.length,11)
   trimLips(data,[{features:natural}],h)
   assert(data.field.every((v,i)=>v===before[i]),'West, ridge and the last east drop use natural takeoffs')
+ }
+ if(key==='montets'){
+  const glade=lines.find(l=>l.id==='lavancher')
+  assert(glade.points.some(([x,z])=>Math.hypot(x-4038,z+7250)<25),'Descend through the right-hand glade before traversing')
+  const trees=data.trees
+  clearGlade(data,lines)
+  assert(data.trees<trees&&trees-data.trees<40)
+  assert.equal(data.cells.at(-1)[5],data.stems.length)
+  assert(data.cells.every((c,i)=>c[4]===(data.cells[i-1]?.[5]??0)&&c[4]<=c[5]))
  }
  trimLips(data,lines,h)
  let changed=0

@@ -1,6 +1,6 @@
 import {mappedRuns,pisteId} from './pisteMap.js'
 import {onBusRoad} from './skiBusPath.js'
-import {mountainLines,trimLips} from './bigMountain.js'
+import {mountainLines,trimLips,clearGlade} from './bigMountain.js'
 import {parkLines,shapeParks} from './parks.js'
 import {onRoad} from './blanche.js'
 import {onTrack} from './montenversTrack.js'
@@ -334,6 +334,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
    prepareChairSnow(data,paths)
    s.data=data
    const parks=parkLines(s.key),faces=mountainLines(s.key)
+   clearGlade(data,faces)
    trimLips(data,faces,(x,z)=>localHeight(s,x,z))
    shapeParks(data,parks,(x,z)=>localHeight(s,x,z))
    const uniforms={...base,...areaUniforms()}
