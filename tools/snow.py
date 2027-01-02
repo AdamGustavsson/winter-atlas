@@ -46,9 +46,17 @@ u=X+noise(13)*8+noise(31)*2.1
 g=noise(1024)
 ruffle=warp(noise(26,118)+.49*noise(93,243)+.28*noise(176,347),u,v)
 frost=warp(noise(92)+.62*noise(216)+.34*noise(490),u,v)
-ripples=np.tanh(ruffle*1.46)*1.7+.3*ruffle
-h=(ripples*(.42+.4*ramp(noise(6)+.25))+.39*frost+.17*g)
-save('powder',h,128+g*35+frost*17+ruffle*9,155)
+# Rounded pillows break up the long scour marks. Keep the RNG sequence
+# for the independent ice sheet below. Blue carries local crest height
+# with a small grain component for the groomed tracks.
+exposure=ramp(noise(6)+.25)
+ice_rng=rng
+rng=np.random.default_rng(1284)
+bed=warp(noise(15,26)+.43*noise(36,59),u,v)
+pillow=nd.gaussian_filter(np.tanh(.86*bed),2.1,mode='wrap')
+h=(6.8*pillow+1.15*np.tanh(ruffle))*(.58+.42*exposure)+.26*frost+.08*g
+save('powder',h,128+64*pillow+19*g+11*frost+9*ruffle,145)
+rng=ice_rng
 # Ice at 8 m scale. Closely spaced, discontinuous vertical flutes and
 # faceted stress lines are cut by finely banded layers of compacted snow.
 u=X+noise(7)*6+noise(34,8)*2+noise(87,29)*.7

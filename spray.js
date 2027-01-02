@@ -151,7 +151,7 @@ void main(){
   float mass=smoothstep(.0,1.3,depth)*(1.-smoothstep(.2,1.,r));
   float flecks=(a.g-.5)*1.26+(b.g-.5)*.51;
   float alpha=state.x*mass*max(.0,.43+billow+flecks);
-  vec3 c=light*(1.16-.24*billow+.23*flecks+.038*(1.-mass));
+  vec3 c=light*(1.17-.31*billow+.14*flecks+.095*(1.-mass));
   gl_FragColor=vec4(c,alpha);
  #endif
 }`
@@ -260,7 +260,7 @@ export function snowSpray(scene,u,grooming=()=>1){
    // particles and change the displaced volume per launch.
    const bank=fresh*powder*(.4+.6*force)*(.72+.28*S(d,-.68,.7))*(skid?.8:1)
    const spread=(skid?3.7:landing?6.4:1+5.9*carve)*jet*(1+.21*powder)+(1.45*powder+bank)*jet
-   const lift=(.48+force*(skid?4.65:landing?4.7:3.72)+powder*(1.55-.68*force)+3.5*bank)*(.26+.84*random())*jet
+   const lift=(.48+force*(skid?4.65:landing?4.7:3.72)+powder*(1.55+.72*force)+3.5*bank)*(.26+.84*random())*jet
    // A check pushes a low bow wave along the path of travel. Snow does
    // not overtake the skier at almost double the skier's own speed.
    const carry=skid?.59+.58*random():landing?.54+.35*random():.15+.36*random()
@@ -269,7 +269,7 @@ export function snowSpray(scene,u,grooming=()=>1){
    const vy=lift-vx*gx-vz*gz
    const fine=random()
    mist.launch(time,x,y,z,vx,vy,vz,gx,gz,.48+.68*fine+.20*force+.16*powder,1.58+1.61*fine,random(),
-    (.043+.071*random())*(.68+(skid?.72:1.04)*force+.28*powder+1.6*bank),.34+.17*force+.26*bank,.09*bank)
+    (.043+.071*random())*(.68+(skid?.72:1.04)*force+.28*powder+1.6*bank),.34+.17*force+.12*force*powder+.26*bank,.09*bank)
    // Each tuft starts with a small family of grains. Chunks travel farther
    // through the air, fine dust opens up around the foot of the fan.
    const n=2+Math.floor(5*force+random())

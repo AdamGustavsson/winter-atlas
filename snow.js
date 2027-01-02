@@ -22,13 +22,18 @@ vec2 driftSlopes(vec2 p,vec2 w){
  vec2 b=back*(mapDetail(windUV(TURN*p)*5.3+.37,5.).rg-.502);
  return a*w.x*2.05+transpose(TURN)*b*w.y*10.8;
 }
-// Ripples from a metre down to a few centimetres, slopes only
-vec2 rippleSlopes(vec2 p,float dist){
+// Two scales of wind-packed powder. Rotate both gradients back to
+// world space and retain their filtered heights for diffuse sky light.
+vec3 rippleSlopes(vec2 p,float dist){
  const mat2 turn=mat2(.825,.565,-.565,.825);
- vec2 q=turn*p,s=vec2(0.);
- if(dist<200.)s+=(mapDetail(q/vec2(11.,6.5),1.).rg-.502)*.42*(1.-smoothstep(60.,200.,dist));
- if(dist<70.)s+=(mapDetail((TURN*q)/vec2(2.9,1.9)+.21,1.).rg-.502)*.30*(1.-smoothstep(12.,70.,dist));
- return transpose(turn)*s;
+ vec2 q=turn*p;
+ vec3 s=vec3(0.);
+ if(dist<200.)s=(mapDetail(q/vec2(17.,13.),1.)-.502)*vec3(.73,.83,.80)*(1.-smoothstep(60.,200.,dist));
+ if(dist<70.){
+  vec3 fine=mapDetail((TURN*q)/vec2(3.4,2.7)+.21,1.)-.502;
+  s+=vec3(transpose(TURN)*fine.xy,fine.z)*vec3(.24,.29,.20)*(1.-smoothstep(12.,70.,dist));
+ }
+ return vec3(transpose(turn)*s.xy,s.z);
 }
 // Share of the sun that reaches a point between the ridges. rise is the height
 // gained by the sun ray for each metre along the surface.
@@ -44,10 +49,11 @@ float driftSun(vec2 p,vec2 w,vec2 toSun,float rise,float jitter,float dist){
  if(rise*t>=2.*span)return 1.;
  float h=driftHeight(p,w),dark=0.;
  float limit=min(5.5,(span-h)/max(rise,.00001));
- for(int i=0;i<8;i++){
+ // Six probes span the same near and far distances (1.85^5 ≈ 1.55^7).
+ for(int i=0;i<6;i++){
   if(t>limit)break;
   dark=max(dark,(driftHeight(p+toSun*t,w)-h-rise*t)/(.02+.085*t));
-  t*=1.55;
+  t*=1.85;
   if(dark>=1.)break;
  }
  return 1.-smoothstep(0.,1.,dark);
