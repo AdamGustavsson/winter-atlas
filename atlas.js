@@ -1,3 +1,4 @@
+import {pisteArea} from './pisteMap.js'
 import {busProfile} from './skiBus.js'
 import {storyFilm,storyLabels} from './muletsStory.js'
 import {busFilms} from './skiBusPath.js'
@@ -288,10 +289,8 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
   if(!pending.has(k))pending.set(k,areaLines(k).then(data=>{
    const list=data.lifts.slice().sort((a,b)=>a[1].localeCompare(b[1],'fr'))
    const runs=[...parkLines(regions[k][0]),...mountainLines(regions[k][0]),...namedPistes(data.runs)]
-   if(regions[k][0]==='montets'){
-    for(const run of runs)if(run.name.includes('Chosalets'))run.subarea='Les Chosalets'
-    runs.sort((a,b)=>Number(!!a.subarea)-Number(!!b.subarea))
-   }
+   for(const run of runs)run.subarea=pisteArea(regions[k][0],run.name)
+   runs.sort((a,b)=>(a.subarea??'').localeCompare(b.subarea??'','fr'))
    const i=areaIndex(k)
    lines.set(k,{list,runs})
    for(const [id,name,type] of list){

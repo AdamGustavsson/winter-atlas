@@ -1,4 +1,4 @@
-import {mappedRuns,pisteId} from '../pisteMap.js'
+import {mappedRuns,pisteId,pisteArea} from '../pisteMap.js'
 import {parkLines,shapeParks,parkFixtures} from '../parks.js'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -342,6 +342,44 @@ for(const key of chosen.length?chosen:every){
    assert(track.length>min,name+' lost its longer variant')
    assert.equal(new Set(track.points.map(String)).size,track.points.length,name+' repeats a junction')
   }
+ }
+ const checkRun=(name,grade,min)=>{
+  const choices=named.filter(p=>p.name===name)
+  assert.equal(choices.length,1,name)
+  assert.equal(choices[0].grade,grade,name)
+  const track=skiTrack(choices[0],list)
+  assert(track?.length>min,name+' lost its longer variation')
+  assert.equal(new Set(track.points.map(String)).size,track.points.length,name+' repeats a junction')
+  return track
+ }
+ if(key==='brevent'){
+  assert.equal(pisteId(key,'combe-vioz'),'vioz')
+  assert.equal(pisteArea(key,'Grépon'),'Les Planards')
+  checkRun('Charles Bozon','Black',2000)
+  checkRun('Retour Planpraz','Green',590)
+  checkRun('Remuaz','Red',1140)
+  checkRun('Vioz','Blue',1380)
+ }
+ if(key==='balme'){
+  assert.equal(pisteId(key,'bechat-esserts'),'marmottes')
+  assert.equal(pisteArea(key,'Les Crys'),'La Vormaine')
+  checkRun('Béchat','Blue',1370)
+  checkRun('Les Alpages','Red',1300)
+  checkRun('Marmottes','Black',960)
+  checkRun('Stade','Red',570)
+  checkRun('Les Esserts','Blue',2600)
+  checkRun('Poya 1 bleue','Blue',500)
+  checkRun('Poya 2 rouge','Red',470)
+ }
+ if(key==='houches'){
+  assert.equal(pisteId(key,'les-aillouds-retour-telecabine'),'aillouds')
+  assert.equal(pisteId(key,'kandahar-superieur-la-cassure'),'kandahar')
+  const blue=checkRun('Aillouds','Blue',4900)
+  const prarion=raw.lifts.find(l=>l[1]==='Prarion')[5][0]
+  assert.deepEqual(blue.points.at(-1),[prarion[0],prarion[2]])
+  checkRun('Kandahar','Black',3500)
+  checkRun('Mur des Épines','Red',1800)
+  checkRun('Plancerts','Red',790)
  }
  const playable=new Set(named.map(p=>skiTrack(p,list)).filter(Boolean))
  assert.equal(playable.size,list.length,key+' missing downhill actions')
