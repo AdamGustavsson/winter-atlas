@@ -1228,16 +1228,20 @@ const U=v(0,1,0)
 import {competitorGrip,competitorMotion,competitorPole} from './competitorMotion.js'
 export function skiStance({lean,camber,moving,flex,release,brake=0,tuck=0,ready=0,bendKnees=0,transfer=0}){
   const pressure=S(Math.abs(lean),.04,.59),bank=Math.sin(lean)
-  const incline=clamp(lean-.58*camber,-.92,.92)
+  // Camber points downhill. Keep the pelvis inside the uphill edges
+  // on a traverse and let the turn take over as the skier banks.
+  const traverse=moving*S(Math.abs(camber),.08,.44)*(1-S(Math.abs(lean),.15,.55))*(1-ready)*(1-brake)
+  const uphill=clamp(camber,-.65,.65)*traverse
+  const incline=clamp(lean-.58*camber+1.02*uphill,-.92,.92)
   const counter=clamp(camber*.42+bank*.16,-.32,.32)*moving*(1-tuck)
   // Retract at edge change, then reach out with the new outside ski.
   // Hinge at the hip in the snow frame, keeping the shins against the cuffs.
-  const compress=.067*flex*(1-ready)+.084*release+.073*brake
+  const compress=.044*traverse+.067*flex*(1-ready)+.084*release+.073*brake
   const legLength=.77-.044*moving-.026*pressure-.14*tuck-compress-bendKnees+.032*transfer
   const setback=.12+.085*moving+.033*pressure+.12*tuck+.88*compress+.65*bendKnees-.067*transfer
-  return {incline,counter,legLength,setback,pressure,bank,camber,release,tuck,
+  return {incline,uphill,counter,legLength,setback,pressure,bank,camber,release,tuck,
    bend:.54+.24*moving+1.04*tuck+.07*pressure+.98*compress,
-   lead:bank*.115+.135*camber,width:.13+.014*moving+.043*pressure+.024*brake}
+   lead:bank*.115+.135*camber+.092*uphill,width:.13+.014*moving+.043*pressure+.024*brake}
 }
 export function skiSpine(lean,L,D,bend,normal,glide=1){
  return sum([sum([U,Math.cos(lean*.22)],[L,-Math.sin(lean*.22)]),.84],[D,bend],[normal,.36*glide],[U,-.36*glide]).normalize()
@@ -1819,7 +1823,7 @@ export function skier({tracks,scene,u,extra,air,snow,grooming,fine=1,guide=false
    if(carving>0){
     // Outside ski cuts first. Lighten the inside edge a few degrees,
     // then retain an uphill bite as a check stop comes to rest.
-    let bite=lean*1.29+body.tip+planted*(camber-.1*Math.sign(slip))
+    let bite=lean*1.29+.48*ski.uphill+body.tip+planted*(camber-.1*Math.sign(slip))
     if(crash)bite=lerp(bite-.16*entry*(r.crash.edge||0),-falling.sign*(.19+.78*falling.down+.18*falling.hit),falling.weight)
     if(hold)bite=lerp(bite,setEdge,hold)
     const edgeAngle=bite*(1-.095*Math.max(0,-k*bank))

@@ -170,6 +170,17 @@ check('montets','Chamois',5,20,18)
   }
   return gap
  }
+ // Mirror a steep traverse. The high foot leads and the low leg supports.
+ for(const side of [-1,1]){
+  cross=.6*side
+  model.update(null)
+  pose(0,0,14,{flex:0})
+  const high=at('boot'+(-side)),low=at('boot'+side)
+  assert(high.y>low.y&&high.z-low.z>.19)
+  assert(at('hips').x*side<-.08)
+  assert(hip(side).distanceTo(at('cuff'+side))>hip(-side).distanceTo(at('cuff'+(-side))))
+  assert(poleGap(side)>.13&&poleGap(-side)>.13)
+ }
  let minExtension=1,minClearance=1
  for(grade of [0,.32,.6,.9])for(cross of [-.6,-.3,0,.3,.6]){
   for(const sign of [-1,1])for(const flex of [-.8,0,.8]){
