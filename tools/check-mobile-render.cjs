@@ -36,7 +36,8 @@ async function check(engine) {
  const browser = await (engine === 'webkit' ? webkit : chromium).launch(launch)
  try {
   const page = await browser.newPage({...devices['iPhone 13'], locale:'en-US', reducedMotion:'reduce'})
-  page.setDefaultTimeout(45000)
+  // Allow the first sector-shader compilation on software-only CI runners.
+  page.setDefaultTimeout(120000)
   const errors = [], failed = []
   page.on('pageerror', e => { errors.push(e.message); console.error(e) })
   page.on('crash', () => errors.push('Browser page crashed'))
@@ -70,7 +71,7 @@ async function check(engine) {
   await page.locator('#restore').tap()
 
   await page.locator('#tour').tap()
-  await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>.1||document.querySelector('#terrainError'),null,{timeout:90000})
+  await page.waitForFunction(()=>Number(document.querySelector('#seek').value)>.1||document.querySelector('#terrainError'))
   assert.deepEqual(errors,[])
   await page.locator('#play').tap()
   await page.locator('#sceneName').selectOption({label:'Mer de Glace'})
@@ -85,7 +86,7 @@ async function check(engine) {
   assert(!overview.shot.equals(midi.shot))
   await setRoute(page,'houches-follow-201273542')
   await page.waitForFunction(()=>!document.querySelector('#skiControls').hidden&&
-   Number(document.querySelector('#seek').value)>.2||document.querySelector('#terrainError'),null,{timeout:90000})
+   Number(document.querySelector('#seek').value)>.2||document.querySelector('#terrainError'))
   assert.deepEqual(errors,[])
   // The guided ski camera fades its controls while playing. Pause using
   // the playback button's keyboard activation before taking over by touch.

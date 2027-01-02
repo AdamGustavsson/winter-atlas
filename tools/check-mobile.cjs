@@ -12,6 +12,7 @@ async function check(browser, userAgent, locale, expected, embedded, clipboard) 
   userAgent, locale, isMobile: true, hasTouch: true,
   viewport: userAgent.includes('Android') ? {width: 360, height: 690} : {width: 390, height: 844}
  })
+ page.setDefaultTimeout(90000)
  const errors = [], files = []
  page.on('pageerror', e => errors.push(e.message))
  page.on('request', r => files.push(new URL(r.url()).pathname))
