@@ -1,0 +1,150 @@
+{
+  "aerial.jpg": {
+    "path": "mobile-terrain/aerial.jpg",
+    "width": 1216,
+    "height": 1216,
+    "source": "0d202095d2ba11ab952e17626a0549eedf895096b007ea61d4fe4ed0b4b2d4a3",
+    "asset": "3dd80b68058ce01fe271487c237b8cdf616c1665de344f295f20f9ef4ce1f544"
+  },
+  "alpine.jpg": {
+    "path": "mobile-terrain/alpine.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "7facd65e7bc94e48f328e190e9c24882aca5e99242a9ae0dbaf1be36d4f8efa7",
+    "asset": "48e1f443cbad52b6b27fc79e2f0f75f71210e205848e3cd23de9e58992c72ab2"
+  },
+  "canopy.jpg": {
+    "path": "mobile-terrain/canopy.jpg",
+    "width": 2048,
+    "height": 1500,
+    "source": "a6165fedbca263f7b56c451a7f0f19151eea02740fa6286eee4ccf7a6d9efc8a",
+    "asset": "f798bbfd9af6fb85faf0855fb858b3ee9671ce3efed882458e955ca6c869483e"
+  },
+  "dentC.jpg": {
+    "path": "mobile-terrain/dentC.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "5667edf0c313c6bfd0d80209b4730a77cb741369ff0beda8a8d70d7e0fecb09c",
+    "asset": "a5b14ad9ace5fc345121a3240d41ffe01f139a01ad8b9bee6d233b859f0ffd7c"
+  },
+  "dentN.jpg": {
+    "path": "mobile-terrain/dentN.jpg",
+    "width": 1024,
+    "height": 512,
+    "source": "6c7e51a65242a64fbc1df68bdc48ebb348cbaa9354492ec567a2f5e1538f68be",
+    "asset": "22ace714ae4d5c26afc237cb944d730222ede5181ece3c5aa469ec6dc266183e"
+  },
+  "faceS.jpg": {
+    "path": "mobile-terrain/faceS.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "a1d0ce05d852fb66372823b312e3b5009e1ed07d5cd2d3c60cf81caa3b4781d5",
+    "asset": "991a3a42e5fa898f729e398bc2be705f266d9f9aa61f2f2b63eb1771a79cb602"
+  },
+  "fissures.jpg": {
+    "path": "mobile-terrain/fissures.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "e24756432296696f951b8cd174914243c6393ff13fa3dd46ce6082101d9a8b25",
+    "asset": "f7d5fe76a1af3cea029f183a903b808e880798323057f508d7947762fcebc8d1"
+  },
+  "granite.jpg": {
+    "path": "mobile-terrain/granite.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "ff31a63034af2c5a7373d3a8f73d0d765df0e76db0b61764db96afe9ecc1704a",
+    "asset": "5e98d3b409045e149e605c18104f3e604581d65546ddc14d310c0a4104f4cd6b"
+  },
+  "ice.jpg": {
+    "path": "mobile-terrain/ice.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "239c52d069abee6c6dae08d3b838162ae6927559a27a8a387ba68d998ff94cfb",
+    "asset": "f74455e243e3b8cf899eccf9424b89b0516d0b805f5852954f5e029683b8708e"
+  },
+  "iceCast.jpg": {
+    "path": "mobile-terrain/iceCast.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "313f870baf6a0086b9b8e3170962ca622affe11d0582887ffa625313c65e33ce",
+    "asset": "f3aabced5faf3cec78d5461d87c71970377b5770991f3502ba7b47e06397a9f5"
+  },
+  "iceSun.jpg": {
+    "path": "mobile-terrain/iceSun.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "e9125cc90c7a01d83431e91c1ab4e1868f561799fd1978af2ef3fcc067d9d945",
+    "asset": "c612ea8438ffdb9dd9ec4b3acbe055a0a1f58f6aa86802870e13a701a401ef25"
+  },
+  "lineC.jpg": {
+    "path": "mobile-terrain/lineC.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "55e432f4aecd60a54f5536460152c2104958e1a7f0e408c9769bc3a3377e7f75",
+    "asset": "649f66afbe3fc0ed4f935628eec2e1cdde7246da5adb0f9266cb1d2dd171b764"
+  },
+  "lineN.jpg": {
+    "path": "mobile-terrain/lineN.jpg",
+    "width": 1536,
+    "height": 768,
+    "source": "dc993cb9f28247f0fe821d5c7f43d00db38229f22d1b05e8385d37a57e4c7954",
+    "asset": "18633ba3c6f08a56fa4699c4da1dc80102c0e98c7f179f46b07e989faf444598"
+  },
+  "midiC.jpg": {
+    "path": "mobile-terrain/midiC.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "5cfbad5546084474939dfaa878bd84bc85ca1c820ee4ac014fe1f886fe2f7943",
+    "asset": "134138addd5cc94b284a52afbb64a50276bb6cb5e92f7dc4f1905c920f12410b"
+  },
+  "midiN.jpg": {
+    "path": "mobile-terrain/midiN.jpg",
+    "width": 1024,
+    "height": 512,
+    "source": "45b79564180f27247f4874d81bbe6d0e00d968cd10b5d91c791d7adc031d501b",
+    "asset": "a5c028da99f1a9cb52b807afef07e1e668356e154ff72a37c2f89b462987ce45"
+  },
+  "streets.png": {
+    "path": "mobile-terrain/streets.png",
+    "width": 2048,
+    "height": 1500,
+    "source": "ac725adb5f88f55cd068e8278c20624b36bd53d30d666911a14c57da4008ec62",
+    "asset": "e56d3e5f1a92b4b5dc26f6b833b1d37e0804e5122e5c6cf0cb7b71af1e72b801"
+  },
+  "summitN.jpg": {
+    "path": "mobile-terrain/summitN.jpg",
+    "width": 1024,
+    "height": 512,
+    "source": "043e2fad1b80cfdd8810906b33615cf92116e1948ed7c558e20cf4448201c787",
+    "asset": "fedbe29e6f169605f35d1bc79cfd8b069db11926f6a135d355ea98c3eaacc6ff"
+  },
+  "sun.jpg": {
+    "path": "mobile-terrain/sun.jpg",
+    "width": 1600,
+    "height": 1600,
+    "source": "ee453a819d06a7753c31aeb2f5a329ebac0eb61df3c8f007bb0c08065f3f39b8",
+    "asset": "48e5610d64b2cc391b3d63a2826cbd41846a3ae39d67a6a293cb71028ba554eb"
+  },
+  "valC.jpg": {
+    "path": "mobile-terrain/valC.jpg",
+    "width": 1024,
+    "height": 1024,
+    "source": "579e935d623a1d5770304bd8883bc31d0378784881430bc4511a0408847e3aa9",
+    "asset": "76ab104a04046db02fa54b7641f0215021680b7a3bdd0c2fe7daa44e9385fd4b"
+  },
+  "valN.jpg": {
+    "path": "mobile-terrain/valN.jpg",
+    "width": 1024,
+    "height": 512,
+    "source": "ec832341635dc1e420d84f0644c4a0e3d0ab352f9ee6fd27b541777b5da240ac",
+    "asset": "67a218fa20a9fc74798de23ee53d0ce5590c654cc9c2ed90f0d2edae2cd3765e"
+  },
+  "survey.jpg": {
+    "path": "mobile-terrain/survey.dat",
+    "width": 4096,
+    "height": 6144,
+    "source": "f21d201bfed0a1349a0203fc3d44486ef79fb726e2784ccfe73c0357ec815770",
+    "asset": "db210ad3ddbb09f6a57a1bc47fe1c8577792aee160f4e44d7a314cc495996888",
+    "pixels": "0511af2a87b9cead975fa5f91bc570553a932546b0854526e3583ab5ee0f1cd3"
+  }
+}

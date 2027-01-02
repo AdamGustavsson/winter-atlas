@@ -231,7 +231,8 @@ kbd{font:12px var(--sans);padding:1px 6px;border:var(--border);border-radius:5px
 #about p{margin:12px 0;color:#d4e4ee;line-height:1.63;font-size:14px}
 #about h3{font-size:18px;margin-top:24px}
 #about a{color:#ffba97}
-#load{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 29% 15%,#25455e,#0c1f30 76%);display:flex;align-items:center;justify-content:center;flex-direction:column;font:normal 40px var(--book);letter-spacing:-.035em;text-align:center;padding:24px}
+#load,#terrainError{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 29% 15%,#25455e,#0c1f30 76%);display:flex;align-items:center;justify-content:center;flex-direction:column;font:normal 40px var(--book);letter-spacing:-.035em;text-align:center;padding:24px}
+#terrainError button{margin-top:24px;padding:12px 20px;font:650 15px var(--sans);background:var(--ember);color:var(--ink)}
 #load small{font:650 10px var(--sans);letter-spacing:4.7px;margin-bottom:10px}
 #load div{width:157px;height:2px;background:#ffffff2e;margin-top:18px}
 #bar{width:0;height:100%;background:var(--ember);display:block;transition:width .25s ease}

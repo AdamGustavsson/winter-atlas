@@ -15,6 +15,7 @@ import {nordicFilm,nordicScene} from './nordic.js'
 import {cloudFilm,cloudRide,isGlide} from './inversion.js'
 import {skyShader,aerialPerspective} from './atmosphere.js'
 import heightSheets from './heightSheets.json' with {type:'json'}
+import mobileTextures from './mobileTextures.json' with {type:'json'}
 import {unpackHeight} from './heightSheets.js'
 import {rideSlug,glideSlug,rideControls} from './rideControls.js'
 import {speedScene} from './speedFly.js'
@@ -41,7 +42,7 @@ import {chevreHeight,chevreShader,chevreLayers,installChevre} from './chevre.js'
 import {packPourrie,pourrieSurvey,skiCliffs} from './skiCliffs.js'
 import {hotelLayers,hotelShader,installHotel} from './hotelRock.js'
 import {arveLight,packArve} from './arve.js'
-import {adaptive,deviceProfile} from './performance.js'
+import {adaptive,appleMobileDevice,deviceProfile} from './performance.js'
 import {skiValley,areaUniforms} from './valley.js'
 import {fieldOfView} from './liftView.js'
 import {planApron,planStation,station,loadStation} from './station.js'
@@ -71,10 +72,29 @@ import {installMottets,trailHeight,trailShader} from './mottets.js'
 let eventSite,snowfall,marks,vehicles,trains,buses,protectEye,grandTrip,backTrips,localRoutes,crowd,redrape,following=null,drapedOn='',resorts,summit,lighting,flakes,nights,renderer, scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.6,90000),u={},layersAt=()=>[],farLayer,lines=[],loaded=0
 const debug=location.hostname==='127.0.0.1'&&['?stats','?stats=compact'].includes(location.search)
 const simulateSmall=debug&&location.search==='?stats=compact'
-const hints=simulateSmall?{cores:4,memory:4,coarse:true}:{cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData}
-let profile=deviceProfile(hints),quality
+const appleMobile=appleMobileDevice(navigator)
+const hints={
+ cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,
+ coarse:matchMedia('(pointer:coarse)').matches,saveData:navigator.connection?.saveData,
+ handheld:simulateSmall||appleMobile||/Android/i.test(navigator.userAgent)
+}
+let profile=deviceProfile(hints),quality,terrainFailed=false
+function terrainError(message){
+ if(terrainFailed)return
+ terrainFailed=true
+ const notice=document.createElement('section'),retry=document.createElement('button')
+ notice.id='terrainError';notice.setAttribute('role','alert')
+ put(notice,message);put(retry,'Reload atlas')
+ retry.onclick=()=>location.reload()
+ notice.append(retry);document.body.append(notice)
+ retry.focus()
+}
 async function start(){
-renderer=new T.WebGLRenderer({antialias:profile.msaa,canvas:$('#world'),alpha:false})
+const world=$('#world')
+// WebKit can discard the default framebuffer before compositing an
+// on-demand frame. Keep the final image available on Apple handhelds.
+renderer=new T.WebGLRenderer({antialias:profile.msaa,canvas:world,alpha:false,preserveDrawingBuffer:appleMobile})
+world.addEventListener('webglcontextlost',()=>terrainError('The 3D view was interrupted.'))
 const gl=renderer.getContext()
 const maxTexture=simulateSmall?4096:gl.getParameter(gl.MAX_TEXTURE_SIZE)
 profile=deviceProfile({...hints,maxTexture})
@@ -127,8 +147,15 @@ async function texture(f){
   catch(error){console.warn('Using original elevation PNG for '+f,error)}
  }
 
+ const compact=profile.mobileTextures?mobileTextures[f]:null
+ const compactPath=compact&&compact.path+'?v='+compact.asset.slice(0,12)
+ if(compact&&f==='survey.jpg'){
+  const data=new Uint8Array(await fetchBinary(compactPath))
+  if(data.length!==compact.width*compact.height)throw Error('Incomplete elevation correction sheet')
+  return surveyTexture(data,compact.width,compact.height)
+ }
  let t
- const path=/^(ensa|west)N\.jpg$/.test(f)?f+'?v=gully2':/^(micro|mn|folds|iceCast|fissures)\./.test(f)?f+'?v=winter-ice':/^(midi|west)[CN]?(Sun)?\.(png|jpg)$|^survey\.jpg$/.test(f)?f+'?v=winterZ':/^(dent|ice|far)\.png$/.test(f)?f+'?v=wall2':f
+ const path=compactPath||(/^(ensa|west)N\.jpg$/.test(f)?f+'?v=gully2':/^(micro|mn|folds|iceCast|fissures)\./.test(f)?f+'?v=winter-ice':/^(midi|west)[CN]?(Sun)?\.(png|jpg)$|^survey\.jpg$/.test(f)?f+'?v=winterZ':/^(dent|ice|far)\.png$/.test(f)?f+'?v=wall2':f)
  for(let attempt=0;attempt<3;attempt++){
   try{
    t=await loader.loadAsync(attempt?path+(path.includes('?')?'&':'?')+'retry='+attempt:path)
@@ -154,24 +181,32 @@ async function texture(f){
   t.generateMipmaps=false;t.minFilter=T.LinearFilter
  }
  if(f==='survey.jpg'||f==='aerial.jpg'){
-  const scale=f==='aerial.jpg'&&profile.compact?2:1
+  const scale=f==='aerial.jpg'&&profile.compact&&!compact?2:1
   const data=channel(t,scale)
   t.dispose()
-  if(f==='survey.jpg')corrections=data
-  if(f==='survey.jpg'&&h>maxTexture){
-   // Pair adjacent rows in RG on hardware limited to 4096. Keep every
-   // elevation correction, including the ones used by CPU height tests.
-   const pairs=new Uint8Array(w*h)
-   for(let y=0;y<h;y+=2)for(let x=0;x<w;x++){
-    pairs[y*w+2*x]=data[y*w+x];pairs[y*w+2*x+1]=data[y*w+w+x]
-   }
-   t=new T.DataTexture(pairs,w,h/2,T.RGFormat)
-  }else t=new T.DataTexture(data,w/scale,h/scale,T.RedFormat)
+  if(f==='survey.jpg')return surveyTexture(data,w,h)
+  t=new T.DataTexture(data,w/scale,h/scale,T.RedFormat)
   t.magFilter=T.LinearFilter
-  t.generateMipmaps=f==='aerial.jpg'
-  t.minFilter=t.generateMipmaps?T.LinearMipmapLinearFilter:T.LinearFilter
+  t.generateMipmaps=true
+  t.minFilter=T.LinearMipmapLinearFilter
   t.needsUpdate=true
  }
+ return t
+}
+function surveyTexture(data,w,h){
+ corrections=data
+ let t
+ if(h>maxTexture){
+  // Pair adjacent rows in RG on hardware limited to 4096. Keep every
+  // elevation correction, including the ones used by CPU height tests.
+  const pairs=new Uint8Array(data.length)
+  for(let y=0;y<h;y+=2)for(let x=0;x<w;x++){
+   pairs[y*w+2*x]=data[y*w+x];pairs[y*w+2*x+1]=data[y*w+w+x]
+  }
+  t=new T.DataTexture(pairs,w,h/2,T.RGFormat)
+ }else t=new T.DataTexture(data,w,h,T.RedFormat)
+ t.magFilter=t.minFilter=T.LinearFilter
+ t.needsUpdate=true
  return t
 }
 const fetchBinary=async f=>{
@@ -185,13 +220,14 @@ async function loadTerrain(){
  const result=[]
  let index=0
  async function worker(){
-  while(index<files.length){
+  while(!terrainFailed&&index<files.length){
    const k=index++
    result[k]=await texture(files[k])
-   $('#bar').style.width=++loaded*100/files.length+'%'
+   if(!terrainFailed)$('#bar').style.width=++loaded*100/files.length+'%'
   }
  }
  await Promise.all(Array.from({length:profile.decoding},worker))
+ if(terrainFailed)throw Error('Terrain loading was interrupted')
  return result
 }
 const [[far,fn,alps,an,ice,ic,fract,grain,survey,canopy,granite,aerial,micro,mn,sunMap,iceSun,powder,schist,blueice,streets,midi,midiN,midiC,alpine,line,lineN,lineC,val,valN,valC,folds,iceCast,drifts,glaze,west,westN,westSun,westC,dent,dentN,dentC,wallMap,wallSun,hut,hutN,crown,crownN,crownC,farSun,ensaN,traverseN,hotelN,wallNormal,wallAO,wallHeight,passonN,rognonN,tourglacierN,argN,argUpperN,argDepth,pourrieN],routes,trees,village,cells,descents,tower,ridges,periades,mulets,tours,down,breventLines,passon,exitLegs,exitSheet,chevre,hotelSheet,stationSpec]=await Promise.all([
@@ -204,19 +240,22 @@ const errorField=new T.DataTexture(new Uint8Array(ridges,341),32,32,T.RedFormat)
 errorField.magFilter=errorField.minFilter=T.LinearFilter
 errorField.needsUpdate=true
 u.ridgeError={value:errorField}
-// On constrained devices shrink only broad colour and land-cover sheets.
-const divisor=profile.compact?2:1
+// Phones fetch these sheets at their upload size. Keep the existing
+// post-decode reduction for low-spec computers that use the desktop assets.
+const divisor=profile.compact&&!profile.mobileTextures?2:1
+const valleyWidth=canopy.image.width/divisor,valleyHeight=canopy.image.height/divisor
+const valleyScale=4096/valleyWidth
 const raw=pixels(canopy,divisor),roads=channel(streets,divisor)
-underpasses(roads,divisor)
-nordicGrooming(roads,divisor)
+underpasses(roads,valleyScale)
+nordicGrooming(roads,valleyScale)
 for(let i=0;i<roads.length;i++)raw[4*i+3]=roads[i]
-const valley=new T.DataTexture(new Uint8Array(raw.buffer),4096/divisor,3000/divisor)
+const valley=new T.DataTexture(new Uint8Array(raw.buffer),valleyWidth,valleyHeight)
 valley.generateMipmaps=true;valley.magFilter=T.LinearFilter
 valley.minFilter=T.LinearMipmapLinearFilter;valley.needsUpdate=true
 // Pack the local orthophoto and relief detail into an unused alpha channel.
 const pack=pixels(granite,divisor),luma=channel(alpine,divisor)
 for(let i=0;i<luma.length;i++)pack[4*i+3]=luma[i]
-const crags=new T.DataTexture(new Uint8Array(pack.buffer),4096/divisor,4096/divisor)
+const crags=new T.DataTexture(new Uint8Array(pack.buffer),granite.image.width/divisor,granite.image.height/divisor)
 crags.generateMipmaps=true;crags.magFilter=T.LinearFilter
 crags.minFilter=T.LinearMipmapLinearFilter;crags.anisotropy=profile.filtering;crags.needsUpdate=true
 // The two glacier illumination maps share a sampler, leaving a texture
@@ -1661,7 +1700,13 @@ function breeze(ground){
  return amount>.01
 }
 function schedule(){
- if(!frameId&&tiles&&!document.hidden)frameId=requestAnimationFrame(paint)
+ if(!terrainFailed&&!frameId&&tiles&&!document.hidden)frameId=requestAnimationFrame(now=>{
+  if(terrainFailed){frameId=0;return}
+  try{paint(now)}catch(error){
+   terrainError('The 3D view was interrupted.')
+   console.error(error)
+  }
+ })
 }
 function draw(interactive=false){
  dirty=true
@@ -2143,7 +2188,7 @@ addEventListener('keydown',e=>{
  }
 })
 addEventListener('resize',resize)
-start().catch(e=>{put($('#load'),'Unable to load 3D terrain.');console.error(e)})
+start().catch(error=>{terrainError('Unable to load 3D terrain.');console.error(error)})
 let beforeRescue=''
 let touring=false,playing=false,progress=0,flightEpoch=0,flight,prior,priorLight,duration=0,rate=1
 let beforeTourRate=null

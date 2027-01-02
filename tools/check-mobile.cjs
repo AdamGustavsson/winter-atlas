@@ -84,7 +84,10 @@ async function check(browser, userAgent, locale, expected, embedded, clipboard) 
 }
 
 async function run() {
- const browser = await chromium.launch({channel:'chrome', args:['--enable-unsafe-swiftshader']})
+ const browser = await chromium.launch({
+  ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),
+  args:['--enable-unsafe-swiftshader']
+ })
  try {
   await check(browser, ios+' Instagram 352.0.0.21.105', 'sv-SE', 'sv', true, 'granted')
   await check(browser, android+' Instagram 365.0.0.17.86 Android', 'sv-SE', 'sv', true, 'granted')

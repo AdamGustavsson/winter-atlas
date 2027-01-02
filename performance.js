@@ -1,7 +1,13 @@
 // Hardware hints set the initial budget and texture allocation. Actual
 // frame pacing decides how much detail to draw while moving.
-export function deviceProfile({cores=0,memory=0,coarse=false,saveData=false,maxTexture=0}={}){
- const small=(cores>0&&cores<=4)||(memory>0&&memory<=4)||saveData||(maxTexture>0&&maxTexture<=4096)
+export function appleMobileDevice({userAgent='',platform='',maxTouchPoints=0}={}){
+ return /iPhone|iPad|iPod/i.test(userAgent)||platform==='MacIntel'&&maxTouchPoints>1
+}
+
+export function deviceProfile({cores=0,memory=0,coarse=false,saveData=false,maxTexture=0,handheld=false}={}){
+ // iOS doesn't expose deviceMemory, and even a fast phone shares memory
+ // between decoded rasters, WebGL textures and the rest of the scene.
+ const small=handheld||(cores>0&&cores<=4)||(memory>0&&memory<=4)||saveData||(maxTexture>0&&maxTexture<=4096)
  const portable=small||coarse||(cores>0&&cores<=6)
  return {
   initial:small?2:portable?3:4,
@@ -14,7 +20,8 @@ export function deviceProfile({cores=0,memory=0,coarse=false,saveData=false,maxT
   decoding:small?2:portable?3:6,
   filtering:small?1:portable?2:4,
   msaa:!portable,
-  compact:small
+  compact:small,
+  mobileTextures:handheld
  }
 }
 
