@@ -472,7 +472,16 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  // Both views and the skier use the complete flight schedule.
  const flights=run.mountain?cliffJumps(sx,sz,skids,jumps,snow,blocked,lane):jumps
  if(run.mountain)skids+=checkSpeed(flights,sx,sz,dist,pace)
- if(run.id==='pourrie-ridge')ridgeTurn(flights,sx,sz)
+ let highlights=jumps
+ if(run.id==='pourrie-ridge'){
+  ridgeTurn(flights,sx,sz)
+  // The roll above the finish moves slightly with snow and approach.
+  const roll=flights.find(j=>j.steep&&Math.hypot(j.x+806,j.z+6742)<10&&j.duration>=1.15)
+  if(roll){
+   Object.assign(roll,{trick:'360',withGrab:true})
+   highlights=[...jumps,roll].sort((a,b)=>a.time-b.time)
+  }
+ }
  // Stretch one second of runout across the moving fall. Both cameras,
  // chapter times and the next takeoff follow the same resampled path.
  const falls=[]
@@ -586,7 +595,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
  const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,slip,air,crash,jumps,flights,slaps,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
-  next:run.park||run.mountain?trickChapters(jumps):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
+  next:run.park||run.mountain?trickChapters(highlights):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))
  function helmet(){
   // Eyes on the way ahead: mostly down the piste, partly into the turn.

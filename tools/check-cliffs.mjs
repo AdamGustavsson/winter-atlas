@@ -42,6 +42,14 @@ for(const key of ['brevent','montets']){
    }
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
+   if(line.id==='pourrie'){
+    const traverse=ride.filter(f=>f[7]>=-882&&f[7]<=-862&&f[8]>-6800)
+    assert(traverse.length>10)
+    for(const frame of traverse){
+     const [x,z]=frame.slice(7)
+     assert(z> -6765&&Math.hypot(h(x+1,z)-h(x-1,z),h(x,z+1)-h(x,z-1))<2.4,'above the snow apron')
+    }
+   }
    if(line.id==='pourrie-ridge'){
     const a=ride.flights.find(j=>j.x> -1220&&j.x< -1210)
     const b=ride.flights[ride.flights.indexOf(a)+1]
@@ -91,10 +99,18 @@ for(const key of ['brevent','montets']){
    const extras=ride.flights.filter(j=>!ride.jumps.includes(j))
    counts.push(extras.length)
    assert(extras.length>0)
-   assert.equal(ride.next.length,ride.jumps.length)
+   const finishAir=line.id==='pourrie-ridge'?extras.find(j=>Math.hypot(j.x+806,j.z+6742)<10):null
+   if(line.id==='pourrie-ridge'){
+    assert(finishAir&&ride.next.at(-1)[1]==='360 + grab')
+    const {time,duration}=finishAir
+    assert(Math.abs(ride.air(time+duration*.5).grab)>.9)
+    const release=ride.air(time+duration-.05)
+    assert(Math.abs(release.spin-2*Math.PI)<.001&&!release.grab)
+   }
+   assert.equal(ride.next.length,ride.jumps.length+Number(!!finishAir))
    for(const j of extras){
     const t=j.time+j.duration/2,i=Math.round(t*10)
-    assert(ride.air(t).airborne&&ride.air(t).trick==='straight')
+    assert(ride.air(t).airborne&&ride.air(t).trick===(j===finishAir?'360':'straight'))
     assert.deepEqual(helmet[i].slice(7,9),ride[i].slice(7,9))
     const d=j.duration*j.speed
     const floor=h(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw))
