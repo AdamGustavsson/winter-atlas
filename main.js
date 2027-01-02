@@ -1213,7 +1213,7 @@ resorts=skiValley({tracks:marks,snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,s
    const end=(data.length-1)/10
    areaStages=[[0,name]]
    if(data.park||data.mountain){
-    areaStages.push(...data.next,[data.stop,'Finish'])
+    areaStages.push(...data.next,[data.stop,data.destination||'Finish'])
    }else if(data.view){
     const finish=Math.max(end*.72,end-12)
     const changes=(data.next||[]).filter(([at])=>at>4&&at<finish-4).sort((a,b)=>a[0]-b[0])

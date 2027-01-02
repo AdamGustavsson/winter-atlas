@@ -2,6 +2,10 @@
 
 Open **Explore → Mountain huts & restaurants** or search by name. The close-ups use the same buildings as the ski and touring cameras. Start with `#refuge-des-cosmiques`, `#grand-hotel-du-montenvers` and `#gare-du-montenvers`. Orbit the hotel towards the railway to see the terrace, the lower storey and the bend below the hotel.
 
+## Chalet Refuge de Lognan
+
+The [Italian Bowl descent](http://127.0.0.1:8000/#montets-follow-italian-bowl) finishes on the snow beside the terrace. The [winter photograph](https://kayokot218.jimdofree.com/2016/01/08/chalet-refuge-de-lognan-2032m-tel-06-88-56-03-54/) shows the gable banner, chimneys, stepped stairwell windows and timber entrance wing. The [tourist office photograph](https://www.combloux.com/en/collective-housing/chalet-de-lognan-refuge/) provided the sign, shutters, flags and terrace details. The model uses the mapped building anchor and orientation. Dimensions and the ski approach are approximate.
+
 ## Refuge du Requin
 
 Use `#refuge-du-requin` for the exterior and `#follow-refuge-du-requin` to join the group during the terrace stop in the Vallée Blanche classique film. Switch to first person to look back across the glacier. The group glides and poles across the high traverse, then carries skis up the last bank and through the glacier-facing gate. After the break they walk back down and clip in for the second descent.

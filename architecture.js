@@ -88,10 +88,10 @@ export function drawing(labels){
   box(x,y+.67,z,w+.24,.15,w+.24,iron,0,1)
   box(x,y+.8,z,w+.21,.13,w+.21,white,snow,1)
  }
- function sign(name,x,y,z,w,h,col=cream,bg=umber){
+ function sign(name,x,y,z,w,h,col=cream,bg=umber,relief=.01){
   if(!labels.includes(name))labels.push(name)
   box(x,y,z,w,h,.09,bg,0,2)
-  face(x,y,z+.055,w*.96,h*.82,col,letter+labels.indexOf(name),2)
+  face(x,y,z+.045+relief,w*.96,h*.82,col,letter+labels.indexOf(name),2)
  }
  function windowBay(x,y,z,w,h,shutter=0,trim=cream){
   face(x,y-.025,z+.013,w+.29,h+.29,0x382d28)

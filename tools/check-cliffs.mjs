@@ -42,6 +42,20 @@ for(const key of ['brevent','montets']){
    }
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
+   if(line.id==='italian-bowl'){
+    assert.equal(ride.destination,'Chalet Refuge de Lognan')
+    for(const frame of ride.slice(-200)){
+     const [x,z]=frame.slice(7)
+     assert(above(x,z,3)<h(x,z)+.45,'obstructed refuge approach')
+    }
+    for(const view of [ride,helmet]){
+     const [x,,z,u,,v,,sx,sz]=view.at(-1)
+     const range=Math.hypot(sx-6253.5,sz+8907.1)
+     assert(range>15&&range<20)
+     const dx=6253.5-x,dz=-8907.1-z
+     assert(((u-x)*dx+(v-z)*dz)/Math.hypot(u-x,v-z)/Math.hypot(dx,dz)>.99)
+    }
+   }
    if(line.id==='pourrie'){
     const traverse=ride.filter(f=>f[7]>=-882&&f[7]<=-862&&f[8]>-6800)
     assert(traverse.length>10)

@@ -536,7 +536,14 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  let lean=pull.map((v,i)=>clamp(Math.atan(v)*1.05,-.78,.78)*(1-(poses[i]?.ready||0)))
  // Skis across, edges in, weight away from the way they slide. Someone too
  // slow for that simply glides to a halt.
- const across=lean[Math.max(0,skids-12)]>0?-1:1,skid=yaw.map((_,i)=>brisk*S(i,skids-4,skids+3))
+ // Turn the skis and both views towards the refuge on the final apron.
+ const lognan=run.id==='italian-bowl'
+ const arrival=i=>lognan?S(i,skids-25,N-15):0
+ const faceHut=(a,i)=>{
+  const d=Math.atan2(6253.5-sx[i],-8907.1-sz[i])-a
+  return a+arrival(i)*Math.atan2(Math.sin(d),Math.cos(d))
+ }
+ const across=lognan||lean[Math.max(0,skids-12)]>0?-1:1,skid=yaw.map((_,i)=>brisk*S(i,skids-4,skids+3))
  yaw=yaw.map((a,i)=>a+across*1.45*skid[i])
  lean=lean.map((a,i)=>lerp(a,-across*.62*S(pace[i],.3,4.5),skid[i]))
  // Keep looking down the line as the skis pivot. Only the finish
@@ -593,7 +600,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   return cameras[mode]??=mode==='ski'?helmet():chase()
  }
  const course=t=>({xs:sx,zs:sz,index:Math.round(t*10)})
- const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,slip,air,crash,jumps,flights,slaps,style,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
+ const finish=film=>Object.assign(film,{reserved,cameraFor,course,view,flex,slip,air,crash,jumps,flights,slaps,style,destination:lognan?'Chalet Refuge de Lognan':null,mountain:run.mountain,competition:run.competition,park:run.park,stop:skids/10,brisk,clock:traffic.clock,yields:traffic.yields,
   // When the ride moves on to the next piste, in seconds.
   next:run.park||run.mountain?trickChapters(highlights):(run.next||[]).map(({name,from:[x,z]})=>{let best=0,d=1e9;sx.forEach((u,i)=>{const e=Math.hypot(u-x,sz[i]-z);if(e<d){d=e;best=i}});return [best/10,name]})})
  return finish(cameraFor(view))
@@ -615,7 +622,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
   const raise=ease(lift.map((_,i)=>Math.max(...lift.slice(Math.max(0,i-3),i+4))),3),eye=low.map((v,i)=>v+raise[i])
   const dip=ease(gaze.map((g,i)=>clamp(Math.atan2(h(sx[i]+look[i]*Math.sin(g),sz[i]+look[i]*Math.cos(g))+.9-eye[i],look[i]),-.75,.3)),9)
   return sx.map((x,i)=>{
-   const g=gaze[i]+across*round[i],e=dip[i]-.1-.4*brace[i]
+   const g=faceHut(gaze[i]+across*round[i],i),e=lerp(dip[i]-.1-.4*brace[i],.26,arrival(i))
    // The eyes are a little behind the middle of the skis.
    const ex=x-.25*Math.sin(yaw[i]),ez=sz[i]-.25*Math.cos(yaw[i])
    return [ex,eye[i],ez,ex+25*Math.sin(g)*Math.cos(e),eye[i]+25*Math.sin(e),ez+25*Math.cos(g)*Math.cos(e),-lean[i]*lerp(.36,.3,skid[i]),x,sz[i],yaw[i],bank[i],tuck[i],skid[i]*S(pace[i],1,4)]
@@ -640,7 +647,8 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
    const angle=reverse?-.62:jump===double?1.24:.88
    way=way.map((a,i)=>a+angle*orbit(i,jump.time,jump.duration))
   }
-  const trail=i=>back-(close?2*orbit(i,close.time,close.duration):0)+(run.competition?5.15*S(i,skids-75,skids-15)-1.4*S(i,35,54)*(1-S(i,140,183)):0)
+  if(lognan)way=way.map(faceHut)
+  const trail=i=>back+3.45*arrival(i)-(close?2*orbit(i,close.time,close.duration):0)+(run.competition?5.15*S(i,skids-75,skids-15)-1.4*S(i,35,54)*(1-S(i,140,183)):0)
   const mx=ease(get(X),12),mz=ease(get(Z),12),cx=mx.map((x,i)=>x-trail(i)*Math.sin(way[i])),cz=mz.map((z,i)=>z-trail(i)*Math.cos(way[i]))
   // The skier may clear a terminal while the following lens cuts inside
   // the bend at cable height. Ease the lens to the outside of its closest
@@ -664,6 +672,10 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
    }
   }
   const tx=ease(sx,9),tz=ease(sz,9),ty=ease(feet.map(v=>v+(run.park?.95:1.15)),run.park||run.mountain?3:7),low=yaw.map((_,i)=>brisk*S(i,skids-26,skids+2)),base=ease(feet.map(v=>v+(run.park?2.65:3.9)),12).map((v,i)=>v-(run.competition?.7:2.3)*low[i])
+  if(lognan)for(let i=0;i<N;i++){
+   ty[i]+=2.27*arrival(i)
+   base[i]+=1.92*arrival(i)
+  }
   // For a double rotation swing below the skier so the arc clears the
   // skyline. Solve terrain and sightline clearance after this dip.
   if(double){
