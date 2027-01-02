@@ -1,4 +1,5 @@
-import {backslap,dropTumble} from './skiImpact.js'
+import {day} from './snowDay.js'
+import {backslap,dropTumble,feltImpact,sampleLanding} from './skiImpact.js'
 import {contestants} from './contestants.js'
 import {launch,cliffValue,cliffFlights} from './airs.js'
 
@@ -144,9 +145,22 @@ function findFlight(feature,h,blocked){
  }
  return best
 }
-export function mountainLine(line,h,blocked,random=Math.random){
+// Judge the snow at first contact, not at the lip. The firm line stays
+// available if a faster arc hits a rock, overshoots or needs a backslap.
+export function mountainLine(line,h,blocked,random=Math.random,lane){
  const {centre,length,features,competition}=line
  const jumps=features.map(f=>findFlight(f,h,blocked)).filter(Boolean)
+ if(day.cm)for(let i=1;i<jumps.length;i++){
+  const j=jumps[i],prev=jumps[i-1]
+  if(!backslap(j)||j.lip-prev.lip-prev.speed*prev.duration>38)continue
+  for(let speed=j.speed+.5;speed<=prev.speed;speed+=.5){
+   const arc=launch(j.x,j.z,j.yaw,speed,h,blocked,0,null,j.pop,true,14)
+   if(!arc||arc.duration<1.6||arc.peak<1.6)continue
+   sampleLanding(arc,lane)
+   if(feltImpact(arc)>=10.5||dropTumble(arc)||backslap(arc))continue
+   jumps[i]={...arc,lip:j.lip,pop:j.pop}
+  }
+ }
  // Continue along the final tangent to stop inside the corral. The gate
  // remains at the surveyed endpoint for scoring and manual steering.
  const dist=[],pace=[],px=[],pz=[],speed=[],gate=Math.floor(length),lengthM=gate+(competition?9:0)
@@ -221,7 +235,7 @@ export function mountainLine(line,h,blocked,random=Math.random){
 
 // Scan the actual ten-Hz turns between choreographed tricks. Try chords
 // across the bend so the skier flies straight and rejoins the same turn.
-export function cliffJumps(xs,zs,stop,planned,snow,blocked){
+export function cliffJumps(xs,zs,stop,planned,snow,blocked,lane){
  const candidates=Array.from({length:stop},()=>[])
  for(let i=6;i<stop-20;i++){
   const time=i/10,x=xs[i],z=zs[i]
@@ -236,7 +250,7 @@ export function cliffJumps(xs,zs,stop,planned,snow,blocked){
     if(end+10>=stop||planned.some(p=>time<p.time&&end+15>p.time*10))continue
     const error=k=>hypot(xs[k]-x-(k-i)*dx,zs[k]-z-(k-i)*dz)
     if(error(end)>1.5||error(i-3)>1.5||error(end+3)>2.5)continue
-    const flight=checkedFlight(j,frames,snow,blocked)
+    const flight=checkedFlight(j,frames,snow,blocked,lane)
     if(!flight)continue
     flight.time=time
     candidates[i].push({flight,end,start:i,speed,value:cliffValue(flight)-error(end)})
@@ -272,11 +286,13 @@ export function cliffJumps(xs,zs,stop,planned,snow,blocked){
 // A shorter flight can touch the steep face above a flat apron.
 // Keep the original heading and check each landing against the same
 // impact rule as the player before committing to a line.
-function checkedFlight(j,span,snow,blocked){
+function checkedFlight(j,span,snow,blocked,lane){
+ if(day.cm)sampleLanding(j,lane)
  if(!dropTumble(j))return {...j}
  for(let extra=1;extra<=Math.ceil(span*.5);extra++){
   const speed=j.speed*span/(span+extra)
   for(const arc of cliffFlights(j.x,j.z,j.yaw,speed,snow,blocked)){
+   if(day.cm)sampleLanding(arc,lane)
    if(!dropTumble(arc)&&arc.duration*10<=span+extra)return {...arc,span,extra}
   }
  }

@@ -25,7 +25,7 @@ function simpleTrick(speed,duration,peak,sequence){
 
 // Find the first intersection of a ballistic arc with the snow. Look for
 // convexity, not absolute steepness: a planar black run isn't a kicker.
-export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,mountain=false){
+export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,mountain=false,impactLimit=10.5){
  if(speed<(impulse?4:7)||speed>30)return null
  const X=sin(yaw),Z=cos(yaw)
  const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
@@ -40,7 +40,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,m
  // Sample the shoulders of the lip as well as the centre line.
  if(abs(bed(0,.5)-bed(0,-.5))>.62||solid(x,z,1)>y+.45)return null
  const jump={x,z,y,yaw,speed,vy,grade,relief}
- const arc=flightPath(jump,bed,solid,mountain,impulse,edge)
+ const arc=flightPath(jump,bed,solid,mountain,impulse,edge,impactLimit)
  return arc&&styleAir(arc,sequence,snow,solid)
 }
 
@@ -62,7 +62,7 @@ export function coastDrop(x,z,yaw,pace,snow,solid){
 }
 
 // All takeoffs share one first-contact solve, obstacle envelope and runout.
-function flightPath(jump,bed,solid,mountain,impulse,edge){
+function flightPath(jump,bed,solid,mountain,impulse,edge,impactLimit=10.5){
  const {x,z,y,yaw,speed,vy,passive,steep}=jump,X=sin(yaw),Z=cos(yaw)
  const limit=steep?100:mountain?30:10
  let peak=0
@@ -82,7 +82,7 @@ function flightPath(jump,bed,solid,mountain,impulse,edge){
    const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
    const landing=(bed(end-1)-bed(end+1))/2
    const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
-   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<(steep?1.7:.92)&&impact>1&&(steep||impact<10.5)))return null
+   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<(steep?1.7:.92)&&impact>1&&(steep||impact<impactLimit)))return null
    // Need room to absorb the landing on both skis and glide out of it.
    // On a steep face check the actual stance width. A metre-wide
    // level platform would rule out a traverse across a couloir.

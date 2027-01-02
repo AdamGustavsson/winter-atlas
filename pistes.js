@@ -1,6 +1,6 @@
 import {brakeSlip} from './skiForces.js'
-import {backslap,dropTumble,landingBase} from './skiImpact.js'
-import {day} from './snowDay.js'
+import {backslap,dropTumble,sampleLanding} from './skiImpact.js'
+import {day,powderDrag} from './snowDay.js'
 import {mountainLine,insideFinish,cliffJumps,checkSpeed,ridgeTurn} from './bigMountain.js'
 // Sample once for the whole run. The same rider survives camera changes,
 // scrubbing and restarts. Terrain constrains which styles can appear.
@@ -448,7 +448,7 @@ function pisteLine(run,h,above,stations,style,wall){
 // Camera frames, ten a second: eye, target, roll, and the skier's place,
 // heading, lean, tuck and how hard the skis skid in the stop turn.
 export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h,trees,wall,style=riderStyle(run,.5)}={}){
- const line=run.mountain?mountainLine(run,snow,above):pisteLine(run,h,above,stations,style,wall)
+ const line=run.mountain?mountainLine(run,snow,above,Math.random,lane):pisteLine(run,h,above,stations,style,wall)
  let skids=line.skids
  const {dist,pace,X,Z,px,pz,speed}=line,n=X.length,brisk=S(pace[skids],4,8)
  const at=(a,s)=>{const i=clamp(s,0,n-1.001),k=i|0;return lerp(a[k],a[k+1],i-k)}
@@ -470,7 +470,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  }
  // Keep the numbered highlights and their camera moves stable.
  // Both views and the skier use the complete flight schedule.
- const flights=run.mountain?cliffJumps(sx,sz,skids,jumps,snow,blocked):jumps
+ const flights=run.mountain?cliffJumps(sx,sz,skids,jumps,snow,blocked,lane):jumps
  if(run.mountain)skids+=checkSpeed(flights,sx,sz,dist,pace)
  if(run.id==='pourrie-ridge')ridgeTurn(flights,sx,sz)
  // Stretch one second of runout across the moving fall. Both cameras,
@@ -499,10 +499,7 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  }
  const air=t=>crash(t)?null:trailPose(flights,t)
  // Cache only the map sample. The snow preset can change during playback.
- for(const j of flights)if(!j.rail){
-  const d=j.speed*j.duration
-  j.baseGrooming=landingBase(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw),lane)
- }
+ for(const j of flights)if(!j.rail&&j.baseGrooming==null)sampleLanding(j,lane)
  const slaps=()=>flights.filter(backslap).map(j=>j.time+j.duration)
  const poses=flights.length?sx.map((_,i)=>air(i/10)):[]
  // Reserve any public piste that crosses the finish corral for the
@@ -548,7 +545,9 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
    const check=jump?.extra?Math.min(.85,.34+.1*jump.extra):0
    let side=0
    for(let i=start+1;i<end-1;i++){
-    const loss=pace[Math.max(start,i-8)]-pace[Math.min(end,i+2)]
+    // Loose snow already dissipates part of the planned speed loss.
+    const a=Math.max(start,i-8),b=Math.min(end,i+2)
+    const loss=pace[a]-pace[b]-powderDrag(pace[i],0,.5)*(b-a)*.1
     const brake=Math.max(.85*S(loss,1.3,4),check*S(i,end-12,end-6))
     const load=brake*S(i,start+1,start+6)*(1-S(i,end-6,end-1))
     if(!load){side=0;continue}

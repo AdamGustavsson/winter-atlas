@@ -6,6 +6,10 @@ import {trailGrooming} from './mottets.js'
 export function landingBase(x,z,lane){
  return min(1,max(0,trailGrooming(x,z),lane?.(x,z)??0))
 }
+export function sampleLanding(j,lane){
+ const d=j.speed*j.duration
+ j.baseGrooming=landingBase(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw),lane)
+}
 export function landingCushion(base){
  const fresh=day.cm/45,loose=1-groomed(base)
  return .01*loose+fresh*(.21+.12*loose)

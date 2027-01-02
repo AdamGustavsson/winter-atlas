@@ -25,6 +25,21 @@ for(const key of ['brevent','montets']){
    Math.random=()=>seed
    const ride=descend(line,h,above,'follow',terminals(paths),[],0,{trees})
    Math.random=random
+   if(seed===.6)for(const preset of ['powder','storm']){
+    selectSnow(preset)
+    Math.random=()=>seed
+    const fresh=descend(line,h,above,'follow',terminals(paths),[],0,{trees})
+    Math.random=random
+    assert(fresh.flights.every(j=>!dropTumble(j)&&!fresh.crash(j.time+j.duration+.1)))
+    assert.equal(fresh.jumps.length,ride.jumps.length)
+    if(line.id==='pourrie-west'){
+     const j=fresh.jumps[3]
+     assert(j.speed>ride.jumps[3].speed&&j.speed<fresh.jumps[2].speed&&j.withGrab)
+     assert(!fresh.air(j.time+j.duration+.37).slapped)
+    }
+    if(line.id==='pourrie-ridge')assert(fresh.flights.filter(j=>j.extra).length<ride.flights.filter(j=>j.extra).length)
+    selectSnow('firm')
+   }
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
    if(line.id==='pourrie-ridge'){

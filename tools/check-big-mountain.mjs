@@ -1,3 +1,4 @@
+import {feltImpact,dropTumble} from '../skiImpact.js'
 import {skiPop,popFlight} from '../skiPop.js'
 import {airPose,spinSlip,trimSpin} from '../airs.js'
 import {readFileSync as file} from 'node:fs'
@@ -140,7 +141,8 @@ for(const key of ['brevent','montets']){
      const n=Math.round(j.time*10)
      assert(Math.abs(dist[n]-j.lip)<.001)
      assert(Math.abs(j.speed-pace[n])<.1)
-     assert(j.drop>=10&&j.drop<=30&&j.impact<10.5)
+     assert(j.drop>=10&&j.drop<=30&&feltImpact(j)<10.5&&!dropTumble(j))
+     assert(j.impact<(id==='firm'?10.5:14))
      const t=j.duration,d=t*j.speed
      const y=h(j.x+d*Math.sin(j.yaw),j.z+d*Math.cos(j.yaw))
      assert(Math.abs(j.y+j.vy*t-4.905*t*t-y)<.001)
