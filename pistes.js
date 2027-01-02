@@ -178,28 +178,66 @@ export function descents(runs,h,stations=[]){
  }
  const out=[]
  for(const {label,parts} of groups.values()){
-  // The longest way down. A piece may leave another one at any point.
-  const memo=new Map()
-  const best=(p,busy)=>{
-   if(memo.has(p))return memo.get(p)
-   if(busy.has(p))return {L:0,legs:[]}
-   busy.add(p)
-   let top={L:span(p.points),legs:[[p,p.points.length]]}
+  // Split at both forks and merges. A longer detour can return to
+  // the middle of the same surveyed way and share its entire runout.
+  const legs=[]
+  for(const p of parts){
+   const cuts=new Set([0,p.points.length-1])
    for(const q of parts)if(q!==p){
-    let j=-1,d=30
-    p.points.forEach(([x,z],i)=>{
-     // Leave early enough that the way never doubles back.
-     const [u,v]=q.points[0],[U,V]=q.points[1],e=Math.hypot(x-u,z-v)
-     if(i&&e<d&&(e<4||(u-x)*(U-u)+(v-z)*(V-v)>0)){d=e;j=i}
-    })
-    if(j<0)continue
-    const next=best(q,busy),L=span(p.points,0,j)+next.L
-    if(L>top.L)top={L,legs:[[p,j+1],...next.legs]}
+    for(const [x,z] of [q.points[0],q.points.at(-1)]){
+     let nearest=-1,d=5
+     p.points.forEach(([u,v],i)=>{
+      const gap=Math.hypot(x-u,z-v)
+      if(gap<d){nearest=i;d=gap}
+     })
+     if(nearest>0)cuts.add(nearest)
+    }
    }
-   busy.delete(p);memo.set(p,top);return top
+   let start=0
+   for(const end of [...cuts].sort((a,b)=>a-b)){
+    if(end>start)legs.push({...p,start,whole:cuts.size===2,points:p.points.slice(start,end+1)})
+    start=end
+   }
   }
+  // Survey noise can reverse a nearly flat connector (e.g. Chamois).
+  for(const p of [...legs])if(p.whole&&Math.abs(h(...p.points[0])-h(...p.points.at(-1)))<2&&span(p.points)<80)
+   legs.push({...p,points:p.points.slice().reverse(),reverse:true})
+  const links=new Map()
+  for(const p of legs){
+   const exits=[]
+   for(const q of legs){
+    if(q.id===p.id&&q.start===p.start)continue
+    const [u,v]=q.points[0],[U,V]=q.points[1]
+    let j=-1,d=(q.start||q.reverse||p.reverse||q.id===p.id)?5:30
+    p.points.forEach(([x,z],i)=>{
+     const e=Math.hypot(x-u,z-v)
+     if(e<d&&(e<5||(u-x)*(U-u)+(v-z)*(V-v)>0)&&h(u,v)<=h(x,z)+3){d=e;j=i}
+    })
+    if(j>0)exits.push({q,j})
+   }
+   links.set(p,exits)
+  }
+  // Compare complete routes. Never count either direction of a leg twice.
   let pick={L:0}
-  for(const p of parts){const b=best(p,new Set());if(b.L>pick.L)pick=b}
+  const path=[]
+  function visit(p,L){
+   if(path.some(([q])=>p.id===q.id&&p.start===q.start))return
+   // A second branch through a junction already visited forms a loop.
+   if(path.length){
+    const visited=new Set()
+    for(const [q,n] of path)for(let i=0;i<n;i++)visited.add(String(q.points[i]))
+    const [last,n]=path.at(-1)
+    if(p.points.some((point,i)=>visited.has(String(point))&&(i||String(point)!==String(last.points[n-1]))))return
+   }
+   const total=L+span(p.points)
+   if(total>pick.L)pick={L:total,legs:[...path,[p,p.points.length]]}
+   for(const {q,j} of links.get(p)){
+    path.push([p,j+1])
+    visit(q,L+span(p.points,0,j))
+    path.pop()
+   }
+  }
+  for(const p of legs)visit(p,0)
   if(pick.L<300)continue
   const points=pick.legs.flatMap(([p,n])=>p.points.slice(0,n)).filter(([x,z],i,all)=>!i||Math.hypot(x-all[i-1][0],z-all[i-1][1])>.5)
   // Where pieces differ, the hardest grade over a fair share of the way counts.

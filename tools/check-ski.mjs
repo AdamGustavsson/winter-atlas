@@ -1,3 +1,4 @@
+import {mappedRuns,pisteId} from '../pisteMap.js'
 import {parkLines,shapeParks,parkFixtures} from '../parks.js'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -17,6 +18,15 @@ import {shape} from '../liftModels.js'
 import {chairLines,prepareChairSnow,chairDeck} from '../chairSpecs.js'
 import {fleet} from '../livery.js'
 import {namedPistes,pisteView,descents,descend,terminals,fenced,aside,skiTrack,riderStyle} from '../pistes.js'
+// A longer fork rejoins the same way. Both camera choices must keep the
+// shared approach and finish, even if the shortcut is listed first.
+const trunk=[1,'Test',2,12,[[0,0],[100,0],[200,0],[400,0]]]
+const fork=[2,'Test',2,12,[[100,0],[150,80],[200,0]]]
+for(const runs of [[trunk,fork],[fork,trunk]]){
+ const tracks=descents(runs,x=>500-x)
+ const track=skiTrack(namedPistes(runs)[0],tracks)
+ assert.deepEqual(track.points,[[0,0],[100,0],[150,80],[200,0],[400,0]])
+}
 const read=f=>readFileSync(new URL('../dist/ski/'+f,import.meta.url))
 const town=gunzipSync(read('../village.dat'))
 const shells=buildings(new Int16Array(town.buffer,town.byteOffset,town.byteLength/2))
@@ -148,6 +158,7 @@ for(const key of chosen.length?chosen:every){
  const data=decode(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength))
  const s={...data,data},h=(x,z)=>localHeight(s,x,z)
  const raw=JSON.parse(read(key+'.json'))
+ raw.runs=mappedRuns(key,raw.runs)
  const paths=raw.lifts.map(liftPath)
  for(const l of paths)for(const [x,y,z,at] of l.pts)assert(Math.abs(at-h(x,z))<.32,l.name+' floating support')
  prepareChairSnow(data,paths)
@@ -320,6 +331,18 @@ for(const key of chosen.length?chosen:every){
  const solid=fenced(above,edges,h),stations=terminals(paths),list=descents(raw.runs,h,stations)
  assert(new Set(list.map(r=>r.id)).size===list.length)
  for(const lift of paths)assert.equal(skiTrack(lift,list),undefined,lift.name+' must only show Fly lift')
+ if(key==='montets'){
+  assert.equal(pisteId(key,'bochard-haut'),'bochard')
+  assert.equal(pisteId(key,'pylones-bas'),'pylones')
+  assert.equal(named.find(p=>p.name==='Croix de Lognan').grade,'Green')
+  assert(!named.some(p=>/Point de vue| Haut$| Bas$|^La Pierre/.test(p.name)))
+  for(const [name,min] of [['Bochard',2650],['Chamois',2590],['Arolles',2100],['Pylônes',1400],['Pierre à Ric',2900]]){
+   const piste=named.find(p=>p.name===name)
+   const track=skiTrack(piste,list)
+   assert(track.length>min,name+' lost its longer variant')
+   assert.equal(new Set(track.points.map(String)).size,track.points.length,name+' repeats a junction')
+  }
+ }
  const playable=new Set(named.map(p=>skiTrack(p,list)).filter(Boolean))
  assert.equal(playable.size,list.length,key+' missing downhill actions')
  for(const d of list)assert.ok(playable.has(d),d.name+' has no selection')

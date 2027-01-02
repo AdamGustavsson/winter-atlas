@@ -288,6 +288,10 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
   if(!pending.has(k))pending.set(k,areaLines(k).then(data=>{
    const list=data.lifts.slice().sort((a,b)=>a[1].localeCompare(b[1],'fr'))
    const runs=[...parkLines(regions[k][0]),...mountainLines(regions[k][0]),...namedPistes(data.runs)]
+   if(regions[k][0]==='montets'){
+    for(const run of runs)if(run.name.includes('Chosalets'))run.subarea='Les Chosalets'
+    runs.sort((a,b)=>Number(!!a.subarea)-Number(!!b.subarea))
+   }
    const i=areaIndex(k)
    lines.set(k,{list,runs})
    for(const [id,name,type] of list){
@@ -295,7 +299,7 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
    }
    for(const run of runs){
     const tags=run.park?'snowpark freestyle tricks jumps park':run.parts.some(p=>p[5])?'transport traverse':''
-    add(run.name,joinLabels(destinations[i][0],gradeLabel(run.grade,true)),'piste',()=>area().visit(i,false,run.id,'piste'),tags)
+    add(run.name,joinLabels(run.subarea??destinations[i][0],gradeLabel(run.grade,true)),'piste',()=>area().visit(i,false,run.id,'piste'),tags)
    }
    put($('majorAreas').children[k].querySelector('small'),pair(list.length+' lifts · '+runs.length+' pistes',list.length+' remontées · '+runs.length+' pistes'))
    return lines.get(k)
@@ -326,7 +330,10 @@ export function atlas({outing,go,visit,fly,pilot,launchView,views,area,terrain,c
    rows.replaceChildren()
    scroll.scrollTop=0
    if(pickRuns){
+    let subarea
     for(const run of runs){
+     if(run.subarea&&run.subarea!==subarea)rows.append(node('h3','',run.subarea))
+     subarea=run.subarea
      const b=row(run.name,gradeLabel(run.grade,true),'piste',()=>{close();area().visit(destination,false,run.id,'piste')})
      b.querySelector('.glyph').style.color=['#53ddab','#75c4ff','#ff8a86','#aab4bf'][[...run.levels][0]]
      rows.append(b)

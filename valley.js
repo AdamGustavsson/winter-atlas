@@ -1,3 +1,4 @@
+import {mappedRuns,pisteId} from './pisteMap.js'
 import {onBusRoad} from './skiBusPath.js'
 import {mountainLines,trimLips} from './bigMountain.js'
 import {parkLines,shapeParks} from './parks.js'
@@ -61,7 +62,7 @@ export function areaLines(i){
  if(!catalog.has(key))catalog.set(key,fetch('ski/'+key+'.json?v=terminals1').then(r=>{
   if(!r.ok)throw Error('Missing ski map')
   return r.json()
- }).catch(e=>{catalog.delete(key);throw e}))
+ }).then(data=>({...data,runs:mappedRuns(key,data.runs)})).catch(e=>{catalog.delete(key);throw e}))
  return catalog.get(key)
 }
 const blank=new T.DataTexture(new Uint8Array([0,0,0,0]),1,1)
@@ -456,7 +457,7 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
  }
  function selectPiste(id,close=false,direct=false){
   const run=active.pistes.find(r=>r.id===id)||
-    active.pistes.find(r=>r.parts.some(p=>p[0]===+id)&&skiTrack(r,active.descents)?.id===+id)
+    active.pistes.find(r=>r.parts.some(p=>p[0]===+id)&&skiTrack(r,active.descents)?.members?.includes(+id))
   if(!run)return frame(direct)
   selected=run;mode=close?'snow':'piste'
   const view=pisteView(run,(x,z)=>localHeight(active,x,z),active.above,innerWidth/innerHeight,close)
@@ -618,9 +619,10 @@ export function skiValley({tracks,scene,camera,shells,renderer,material,filterin
   if(run){
    const k=regions.findIndex(([key])=>key===run[1])
    if(!liftRegions.includes(k))return
+   run[3]=pisteId(run[1],run[3])
    const play=run[2]==='ski'||run[2]==='follow'
    await visit(areaIndex(k),true,run[3],play?'piste':run[2])
-   if(play&&active?.key===run[1]&&(selected?.id===run[3]||skiTrack(selected,active.descents)?.id===+run[3]))return skiRun(run[2],enter)
+   if(play&&active?.key===run[1]&&(selected?.id===run[3]||skiTrack(selected,active.descents)?.members?.includes(+run[3])))return skiRun(run[2],enter)
    return
   }
   const m=hash.match(/^([a-z]+)-(cabin|lift|ride|base|top|pylon)-(\d+)$/)
