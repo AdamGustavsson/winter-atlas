@@ -225,7 +225,12 @@ export function mountainLine(line,h,blocked,random=Math.random,lane,obstacle=blo
     speed[i]=min(speed[i],sum/17)
    }
   }
-  for(let i=lengthM-1;i>=0;i--)speed[i]=min(speed[i],sqrt(speed[i+1]**2+11))
+  // On open snow, bleed speed over a longer arc (2 m/s²). Reserve the
+  // stronger 5.5 m/s² edge set for constrained approaches and the stop.
+  for(let i=lengthM-1;i>=0;i--){
+   const decel=competition||i>=lengthM-40?5.5:mix(5.5,2,weights[i])
+   speed[i]=min(speed[i],sqrt(speed[i+1]**2+2*decel))
+  }
   for(let i=1;i<=lengthM;i++)speed[i]=min(speed[i],sqrt(speed[i-1]**2+max(2,16*(bed[i-1]-bed[i]))))
   return {px,pz,speed,bed}
  }

@@ -40,6 +40,14 @@ for(const key of ['brevent','montets']){
     if(line.id==='pourrie-ridge')assert(fresh.flights.filter(j=>j.extra).length<ride.flights.filter(j=>j.extra).length)
     selectSnow('firm')
    }
+   // A strong sideways brake turn belongs only to a jump approach. The final
+   // stop has its own animation and is independent of the slip channel.
+   ride.slip.forEach((v,i)=>{
+    if(Math.abs(v)>.22)assert(ride.flights.some(j=>{
+     const frames=Math.round(j.time*10)-i
+     return frames>0&&frames<=(j.extra?12:25)&&(j.extra||ride.jumps.includes(j))
+    }),line.id+' unexpected speed check at '+i/10)
+   })
    const helmet=ride.cameraFor('ski')
    assert.equal(ride.jumps.length,line.features.length)
    if(line.id==='italian-bowl'){
@@ -47,6 +55,7 @@ for(const key of ['brevent','montets']){
     const checks=ride.filter((f,i)=>i>0&&i<ride.stop*10-10&&f[12]>.25&&ride[i-1][12]<=.25)
     assert(checks.length<=9&&ride.flights.length>=10,'keep the drops without repeated braking')
     const bend=ride.filter(f=>f[8]<-8630&&f[8]>-8690)
+    assert(ride.slice(860,970).every(f=>f[12]<=.18),'carve through the refuge approach')
     assert(bend.length>10&&bend.every(f=>f[12]<=.25),'carry speed around the final bend')
     assert.equal(ride.destination,'Chalet Refuge de Lognan')
     for(const frame of ride.slice(-200)){
