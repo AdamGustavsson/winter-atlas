@@ -127,7 +127,9 @@ const fr={
  'Rope tow':'Fil neige','Carpet':'Tapis roulant',
  'Area could not load. Choose it again to retry.':'Impossible de charger le domaine. Sélectionnez-le à nouveau pour réessayer.',
  'Flight could not load. Check your connection and try again.':'Impossible de charger le survol. Vérifiez votre connexion et réessayez.',
- 'Unable to load 3D terrain.':'Impossible de charger le relief en 3D.'
+ 'Unable to load 3D terrain.':'Impossible de charger le relief en 3D.',
+ 'The 3D view was interrupted.':'L’affichage en 3D a été interrompu.',
+ 'Reload atlas':'Recharger l’atlas'
 }
 
 export function browserLanguage(tags){

@@ -60,6 +60,10 @@ npm test
 
 The build bundles `main.js` into `dist/app.js`. It reuses the checked-in terrain and route assets. `npm test` runs the tour checks. For terrain or route changes, also run `python3 tools/check.py` with NumPy, Pillow and SciPy installed. See [Verification](#verification) for coverage.
 
+After changing a source listed in `mobileTextures.json`, run `python3 tools/pack-mobile-textures.py` with Pillow installed. Commit the generated compact sheets and manifest with the rebuilt bundle. The compact survey keeps every elevation correction sample.
+
+To check actual mobile rendering, serve `dist/` locally and run `node tools/check-mobile-render.cjs 8000` with Playwright, WebKit and Chromium installed. The check opens an Instagram-tagged link in an iPhone-sized browser, verifies the terrain pixels and exercises a flyover and free skiing.
+
 ## Contribute
 
 Anyone can [report a problem or suggest an improvement](https://github.com/AdamGustavsson/winter-atlas/issues). For a visual bug, include the atlas link with its `#` view, a screenshot and the browser you used.

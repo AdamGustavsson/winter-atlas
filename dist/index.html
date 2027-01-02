@@ -19,7 +19,7 @@ function atlasLink(rel, href) {
  document.head.append(link)
  return link
 }
-const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=field14')
+const sheet = atlasLink('stylesheet', inInstagram ? 'welcome.css?v=1' : 'style.css?v=field15')
 document.documentElement.style.visibility = 'hidden'
 sheet.onload = sheet.onerror = () => { document.documentElement.style.visibility = '' }
 atlasLink('icon', inInstagram ? 'data:,' : 'atlas-192.png')
@@ -290,7 +290,7 @@ function atlasScript(src) {
  script.src = src
  document.head.append(script)
 }
-if (!inInstagram) atlasScript('app.js?v=piste-map2')
+if (!inInstagram) atlasScript('app.js?v=mobile-terrain1')
 if (inInstagram || atlasAndroid || atlasIOS) {
  atlasScript('mobile.js?v=2')
 }

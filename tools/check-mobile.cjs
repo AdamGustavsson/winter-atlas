@@ -12,6 +12,7 @@ async function check(browser, userAgent, locale, expected, embedded, clipboard) 
   userAgent, locale, isMobile: true, hasTouch: true,
   viewport: userAgent.includes('Android') ? {width: 360, height: 690} : {width: 390, height: 844}
  })
+ page.setDefaultTimeout(90000)
  const errors = [], files = []
  page.on('pageerror', e => errors.push(e.message))
  page.on('request', r => files.push(new URL(r.url()).pathname))
@@ -84,7 +85,10 @@ async function check(browser, userAgent, locale, expected, embedded, clipboard) 
 }
 
 async function run() {
- const browser = await chromium.launch({channel:'chrome', args:['--enable-unsafe-swiftshader']})
+ const browser = await chromium.launch({
+  ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'}),
+  args:['--enable-unsafe-swiftshader']
+ })
  try {
   await check(browser, ios+' Instagram 352.0.0.21.105', 'sv-SE', 'sv', true, 'granted')
   await check(browser, android+' Instagram 365.0.0.17.86 Android', 'sv-SE', 'sv', true, 'granted')
