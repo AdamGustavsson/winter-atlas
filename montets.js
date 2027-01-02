@@ -372,7 +372,7 @@ function saddle(R,fine){
  if(fine){b(yellow,0,-.72,0,.9,.6,1.3);b(steel,0,.4,-.8,.1,2.6,.1);b(steel,0,1.5,-.8,.9,.06,.06)}
 }
 function skier(R,k,level){
- const {block:b,rod:r,roundBox:soft}=R
+ const {block:b}=R
  const [coat,legs,hat,ski]=[[0xd8402f,0x1d2b38,0xf2f4f5,0x2c2f36],[0x2787cf,0xe3b43a,0x22303c,0xe94a3c],[0xe9b72f,0x2b3c4c,0x3a8f63,0x3b7fc4],[0x2f9a74,0x39424c,0xe65539,0xf0f2f4],[0x8253a8,0x222b36,0xf1c13e,0x27313c]][k]
  if(level&&level!=='far')return passingSkier(R,level,coat,legs,hat,ski)
  // The distant batch shares one mesh. The shader supplies each jacket colour.
@@ -385,15 +385,7 @@ function skier(R,k,level){
   b(0x313947,0,1.6,.16,.26,.27,.3)
   return
  }
- for(const s of signs){
-  b(ski,s*.15,.035,.08,.085,.03,1.62);b(ski,s*.15,.09,.93,.08,.03,.2,[-.55,0,0])
-  b(0x20272e,s*.15,.17,-.02,.12,.24,.3)
-  r(legs,[s*.15,.24,.02],[s*.13,.52,.2],.16);r(legs,[s*.13,.5,.2],[s*.1,.86,-.04],.19)
-  r(coat,[s*.22,1.32,.08],[s*.36,1.08,.24],.12);r(coat,[s*.36,1.1,.22],[s*.33,1.06,.46],.105)
-  r(0x39424a,[s*.34,1.12,.47],[s*.42,.12,-.18],.022)
- }
- soft(coat,0,1.13,.06,.43,.6,.3,.12,2);soft(legs,0,.88,-.02,.36,.24,.28,.1,2)
- soft(hat,0,1.61,.16,.25,.27,.29,.12,3);b(0x1a2a36,0,1.6,.3,.2,.09,.05,null,1)
+ passingSkier(R,'mid',coat,legs,hat,ski)
 }
 // Returns true when this file owns the requested shape.
 export function montetsShape(part,type,version,level,R){

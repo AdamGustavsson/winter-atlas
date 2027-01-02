@@ -7,7 +7,7 @@ import {readFileSync as file} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import {decode} from '../dist/ski/decode.js'
-import {mountainLines,trimLips} from '../bigMountain.js'
+import {mountainLines,trimLips,clearGlade} from '../bigMountain.js'
 import {localHeight,obstacles} from '../valley.js'
 import {liftPath,pisteFixtures} from '../lifts.js'
 import {skis} from '../skis.js'
@@ -17,6 +17,7 @@ assert.equal([...cliffFlights(0,0,0,14,(x,z)=>100-1.2*z,()=>-Infinity)].length,0
 for(const key of ['brevent','montets']){
  const data=decode(gunzipSync(file(new URL('../dist/ski/'+key+'.dat',import.meta.url))).buffer),s={...data,data},h=(x,z)=>localHeight(s,x,z)
  const lines=mountainLines(key)
+ clearGlade(data,lines)
  trimLips(data,lines,h)
  const raw=JSON.parse(file(new URL('../dist/ski/'+key+'.json',import.meta.url))),paths=raw.lifts.map(liftPath),trees=obstacles(data,[],paths),above=fenced(trees,pisteFixtures(raw.runs,paths,h),h)
  for(const line of lines){
