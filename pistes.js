@@ -1,3 +1,4 @@
+import {launch} from './airs.js'
 import {brakeSlip} from './skiForces.js'
 import {backslap,dropTumble,sampleLanding} from './skiImpact.js'
 import {day,powderDrag} from './snowDay.js'
@@ -590,28 +591,43 @@ export function descend(run,h,above,view,stations=[],crowd=[],now=0,{lane,snow=h
  const stopSkid=run.mountain?skid.slice():skid
  const slip=run.mountain?new Float32Array(N):null
  if(run.mountain){
-  // Read the planned loss of speed over a second of snow contact.
-  // Never borrow deceleration from a landing or the next flight.
-  let start=0
+  // Natural drops carry an explicit check from the flight solver. For
+  // scripted tricks, test carrying the approach speed into the landing.
+  function needsCheck(jump,approach,end){
+   if(!jumps.includes(jump))return false
+   const speed=Math.max(...pace.slice(approach,end))
+   if(speed<=jump.speed+1.3)return false
+   const arc=launch(jump.x,jump.z,jump.yaw,speed,snow,blocked,0,null,jump.pop,true,Infinity)
+   if(arc)sampleLanding(arc,lane)
+   return !arc||!!dropTumble(arc)
+  }
+  let landed=0
   for(const jump of [...flights,null]){
-   const end=jump?Math.round(jump.time*10):skids-10
-   // Even a small planned reduction at a lip needs an edge set.
+   const start=landed,end=jump?Math.round(jump.time*10):skids-5
+   if(jump)landed=Math.ceil((jump.time+jump.duration)*10)
+   const approach=Math.max(start,end-25)
    const check=jump?.extra?Math.min(.85,.34+.1*jump.extra):0
+   const hard=jump&&!check&&needsCheck(jump,approach,end)
    let side=0
    for(let i=start+1;i<end-1;i++){
-    // Loose snow already dissipates part of the planned speed loss.
+    // Centre a shallow tail drift on the turn. Grade and loose snow
+    // can slow the skier without any extra edge pressure.
+    const p=Math.max(start,i-7),q=Math.min(end,i+7),dt=(q-p)*.1
+    const drag=powderDrag(pace[i],0,.5)
+    const rise=Math.max(0,snow(sx[q],sz[q])-snow(sx[p],sz[p]))
+    const scrub=(pace[p]-pace[q]-9.81*rise/Math.max(4,pace[i]))/dt-drag
+    const drift=.18*S(scrub,.15,2.7)
     const a=Math.max(start,i-8),b=Math.min(end,i+2)
-    const loss=pace[a]-pace[b]-powderDrag(pace[i],0,.5)*(b-a)*.1
-    const brake=Math.max(.85*S(loss,1.3,4),check*S(i,end-12,end-6))
-    const load=brake*S(i,start+1,start+6)*(1-S(i,end-6,end-1))
+    const loss=pace[a]-pace[b]-drag*(b-a)*.1
+    const brake=hard ? .85*S(loss,1.3,4)*S(i,approach,approach+4):check*S(i,end-12,end-6)
+    const load=Math.max(drift,brake)*S(i,start+1,start+6)*(1-S(i,end-6,end-1))
     if(!load){side=0;continue}
-    side||=travel[Math.min(end,i+5)]>travel[Math.max(start,i-5)]?1:-1
+    side||=travel[q]>travel[p]?1:-1
     skid[i]=load
     slip[i]=brakeSlip(side*load,pace[i])
     yaw[i]+=slip[i]
     lean[i]=lerp(lean[i],-.57*side,load)
    }
-   if(jump)start=Math.ceil((jump.time+jump.duration)*10)
   }
  }
  // On the straights, a racer folds into a tuck.
