@@ -165,6 +165,21 @@ export function trailAirs(xs,zs,stop,snow,solid,lane,random=Math.random,rails=[]
 }
 
 export function trailPose(jumps,t){
- const j=jumps.find(j=>t>=j.time-.52&&t<=j.time+j.duration+.96)
- return j?airPose(j,t-j.time):null
+ const i=jumps.findIndex(j=>t>=j.time-.52&&t<=j.time+j.duration+.96)
+ if(i<0)return null
+ const j=jumps[i],next=jumps[i+1],end=j.time+j.duration
+ // On linked cliffs the landing and preload overlap. Blend only the
+ // grounded stance and always hand off before the next extension.
+ if(next?.steep&&t>=end&&t>=next.time-.52){
+  const b=airPose(next,t-next.time)
+  const start=Math.max(end+.15,next.time-.52),finish=Math.min(end+.96,next.time-.18)
+  if(t>=finish)return b
+  const a=airPose(j,t-j.time)
+  if(t<=start)return a
+  const u=(t-start)/(finish-start),w=u*u*(3-2*u)
+  for(const key of ['ready','sink','fold','hands','compression','flex','grade','load','reach'])
+   a[key]+=(b[key]-a[key])*w
+  return a
+ }
+ return airPose(j,t-j.time)
 }

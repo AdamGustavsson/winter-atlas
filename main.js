@@ -1213,7 +1213,7 @@ resorts=skiValley({tracks:marks,snow:(x,z)=>crowd.snow(x,z,{x,z}),scene,camera,s
    const end=(data.length-1)/10
    areaStages=[[0,name]]
    if(data.park||data.mountain){
-    areaStages.push(...data.next,[data.stop,'Finish'])
+    areaStages.push(...data.next,[data.stop,data.destination||'Finish'])
    }else if(data.view){
     const finish=Math.max(end*.72,end-12)
     const changes=(data.next||[]).filter(([at])=>at>4&&at<finish-4).sort((a,b)=>a[0]-b[0])
@@ -2275,13 +2275,25 @@ function place(request=true){
  state=[tx,ty,tz,d,Math.atan2(x-tx,tz-z),Math.asin((y-ty)/d)]
  roll=tip||0
  if(sx!==undefined){
-  const speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
+  const air=flight.air?.(progress)
+  let speed=Math.hypot(q[7]-p[7],q[8]-p[8])*10
+  // At fractional frames the camera spline can borrow velocity from
+  // the next turn. Keep the rider on the checked ballistic line.
+  if(flight.mountain&&air?.airborne){
+   const j=flight.flights.find(j=>progress>=j.time&&progress<j.time+j.duration)
+   if(j){
+    speed=j.speed
+    const d=speed*(progress-j.time)
+    sx=j.x+d*Math.sin(j.yaw);sz=j.z+d*Math.cos(j.yaw)
+   }
+  }
   anchor={x:sx,z:sz,yaw,speed,lean}
-  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,speed,air:flight.air?.(progress),elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,look:flight.competition?.skier.look,own:povView(),
+  const slip=flight.slip&&!air?.airborne?flight.slip[i]*(1-f)+(flight.slip[i+1]??0)*f:0
+  crowd.ride({x:sx,z:sz,yaw,lean,tuck,skid,slip,speed,air,crash:flight.crash?.(progress),elapsed:progress,flex:flight.flex?.(i,f),skis:flight.skis,woman:flight.woman,look:flight.competition?.skier.look,own:povView(),
    gaze:Math.atan2(tx-x,tz-z),dip:Math.asin((y-ty)/d),roll:-roll})
  }
  }
- if(flight.competition&&!manual)eventHud.update(null)
+ if(flight.competition&&!manual)eventHud.update(null,flight.slaps().some(t=>progress>=t&&progress<t+2.25))
  if(flight.view)$('#freeToggle').hidden=!anchor&&!flight.takeOver
  const stamp=clock(progress);if($('#elapsed').textContent!==stamp)$('#elapsed').textContent=stamp
  const current=stages.findLastIndex(([at])=>progress>=at)

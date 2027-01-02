@@ -46,6 +46,7 @@ export function skiContact(rider,pan,firm){
  const roll=.5+.24*Math.sin(.93*rider.x+.26*rider.z)+.26*Math.cos(.55*rider.z-.35*rider.x)
  const rail=!!air?.onRail
  return {x:rider.x,z:rider.z,ground,rail,pan:outside,firm,lean,skid,own,pace,load,gain,
+  impact:air?.impact,back:!!air?.slapped&&air.after>=.25,
   sink:air?.sink||0,cutoff:rail?10800:1450+firm*(2800+4500*load)+1600*pace,
   grit:rail?.58:ground?(.045+.12*load+.22*skid+.28*(air?.sink||0))*(.7+.3*pace)*(.68+.6*roll):0}
 }
@@ -133,9 +134,29 @@ export function timberPCM(hz){
  return samples
 }
 
+// Two short ski contacts or one broad, lower body impact. The granular
+// tail lasts longer than the initial compression of the snow.
+export function landingPCM(hz,back){
+ const samples=new Float32Array(Math.round(hz*(back?.55:.38)))
+ let seed=8129,low=0,mid=0
+ for(const delay of back?[0]:[0,.021]){
+  const start=Math.round(hz*delay)
+  ring(samples,hz,start,back?87:139,back?.085:.044,back?.67:.29)
+  ring(samples,hz,start,back?167:314,.032,back?.27:.115)
+  for(let i=start;i<samples.length;i++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0
+   const n=seed/2147483648-1,t=(i-start)/hz
+   low+=.09*(n-low);mid+=.57*(n-mid)
+   samples[i]+=(back?1.6*low+.5*mid:.6*low+.42*mid)*Math.exp(-t/(back?.087:.058))
+  }
+ }
+ for(let i=0;i<samples.length;i++)samples[i]=Math.tanh(samples[i])
+ return samples
+}
+
 export function skiFoley(ctx,voice,asset,joinLoop){
  const cache=[]
- let last,at,loop,hit,echo,coat,breathing,breath,waiting,effort=0,rest=0
+ let last,at,loop,hit,body,echo,coat,breathing,breath,waiting,effort=0,rest=0
  function material(rail){
   const key=Number(rail)
   if(cache[key])return cache[key]
@@ -143,6 +164,13 @@ export function skiFoley(ctx,voice,asset,joinLoop){
   const buffer=ctx.createBuffer(1,samples.length,hz)
   buffer.copyToChannel(samples,0)
   return cache[key]={buffer,region:joinLoop(buffer,.3)}
+ }
+ function landing(back){
+  const key=back?3:2
+  if(cache[key])return cache[key]
+  const hz=24000,samples=landingPCM(hz,back),buffer=ctx.createBuffer(1,samples.length,hz)
+  buffer.copyToChannel(samples,0)
+  return cache[key]={buffer}
  }
  function stop(node){
   if(!node)return
@@ -163,7 +191,7 @@ export function skiFoley(ctx,voice,asset,joinLoop){
   const now=ctx.currentTime,dt=now-at
   if(!current||!last||!(dt>0&&dt<.36)||Math.hypot(current.x-last.x,current.z-last.z)>dt*90+1){
    stop(echo);echo=null;stop(coat);coat=null
-   stop(hit);hit=null;stop(breathing);breathing=null;effort=0;rest=now
+   stop(body);body=null;stop(hit);hit=null;stop(breathing);breathing=null;effort=0;rest=now
    stop(loop);loop=null;last=null
   }
   if(current){
@@ -186,7 +214,14 @@ export function skiFoley(ctx,voice,asset,joinLoop){
     const impact=ground&&!last.ground||rail&&!last.rail
     if(impact){
      stop(hit)
-     hit=once(material(rail),gain*(rail?.66:.52+.41*current.sink),pan,rail?10400:880+850*firm,rail?.92:.43,.52,.33)
+     const force=Math.min(1,(current.impact??5)/11)
+     hit=rail?once(material(true),gain*.66,pan,10400,.92,.52,.33):
+      once(landing(false),gain*(.33+.53*force),pan,1550+4200*firm,.88+.17*firm,0,.38)
+    }
+    // Trigger from the pose so slow motion, pause and seeking stay in sync.
+    if(current.back&&!last.back&&ground){
+     stop(body)
+     body=once(landing(true),gain*1.08,pan,2400+1900*firm,.94,0,.55)
     }
     if(impact||ground&&current.skid>.4&&last.skid<=.4){
      const wall=current.reflect?.()

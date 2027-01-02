@@ -11,6 +11,83 @@ const half=Math.PI/2,sides=[-1,1]
 function row(n,width,fn){
  for(let i=0;i<n;i++)fn(width*((i+.5)/n-.5),i)
 }
+// Chalet Refuge de Lognan. The short windows above the door follow
+// the staircase between floors. The lean-to faces the ski approach.
+function lognanRefuge(b){
+ const {at,box,loft,quad,face,beam,windowBay,roof,door,rail,sign,chimney}=b
+ const rock=0x938a7c,larch=0xb48b62,lintel=0xbeb3a4
+ box(0,2.1,0,14.4,13.2,10.4,rock,stone)
+ loft(0,8.7,0,14.4,10.4,0,11.38,0,14.4,0,rock,stone)
+ roof(0,8.51,0,15.7,11.8,3.05,0,.39)
+ for(const x of [-4.7,1.3,4.2])chimney(x,11.82,0,x===4.2?.87:.65)
+ function bay(x,y,h=1.36,closed=false){
+  windowBay(x,y,0,1.02,h,closed?0:larch,umber)
+  box(x,y+h/2+.11,.12,1.47,.19,.28,lintel,stone,1)
+  if(closed)for(const k of sides){
+   box(x+k*.267,y,.116,.52,h,.08,larch,planks,1)
+   for(const s of sides)face(x+k*.267,y+s*h*.35,.16,.47,.057,iron,0,2)
+  }
+  else for(let j=-2;j<=2;j++)box(x+j*.18,y,.13,.024,h,.024,iron,0,2)
+ }
+ for(const s of sides){
+  at(0,0,s*5.2,s<0?Math.PI:0,()=>{
+   for(const x of [-5.37,1.68,5.25])for(const y of [1.32,4.27,7.08])bay(x,y,1.37,y>2)
+   for(const y of [3.18,5.64,7.68])bay(-1.91,y,y===7.68?.53:1.04,true)
+   for(const x of [-7,7])box(x,3.64,.15,.115,9.78,.11,slate,0,1)
+   if(s<0)return
+   door(-1.91,.09,0,wood)
+   sign('CHALET REFUGE DE LOGNAN',3.44,2.82,.21,5.31,.68,iron,cream,.055)
+   sign('ALT. 2032 m',3.44,2.45,.22,1.68,.22,iron,cream,.055)
+   sign('ENTRÉE',-3.23,1.43,.12,.91,.36,cream,umber)
+   box(1.65,.08,.56,1.62,1,.88,wood,boards,1)
+   box(1.65,.63,.56,1.73,.11,.99,white,snow,1)
+   // Dish on a steel bracket and a short line of pennants over the lintel.
+   beam([-6.75,2.55,0],[-6.75,2.85,.58],.065,iron)
+   for(let i=0;i<16;i++){
+    const rim=j=>[-6.75+.48*Math.cos(j*Math.PI/8),2.95+.48*Math.sin(j*Math.PI/8),.66]
+    quad([-6.75,2.95,.52],rim(i),rim(i+1),[-6.75,2.95,.52],cream,0,2)
+   }
+   const cord=i=>[-3.4+.34*i,2.71-.28*Math.sin(i*Math.PI/11),.38]
+   for(let i=0;i<11;i++){
+    const [x,y,z]=cord(i)
+    beam(cord(i),cord(i+1),.017,iron)
+    quad([x,y,z],[x+.26,y,z],[x+.23,y-.23,z+.09],[x+.02,y-.26,z+.1],[red,0x346995,cream,0xe3aa38,0x428878][i%5],0,2)
+   }
+  })
+  at(7.2*s,0,0,-s*half,()=>{
+   bay(0,9.32,1.13,true)
+   bay(0,6.37,1.29,true)
+   if(s>0)sign('OUVERT',0,7.79,.21,5.15,1.06,red,white,.055)
+   else for(const x of [-2.7,2.7])for(const y of [1.35,4.3])bay(x,y)
+  })
+ }
+ // A shed roof falling away from the gable, with a timber vestibule.
+ box(9.26,.68,1.35,4.12,4.72,7.6,rock,stone)
+ for(const z of [-2.45,5.15])quad([7.2,3,z],[11.32,3,z],[11.32,3.04,z],[7.2,4.18,z],rock,stone)
+ box(9.27,1.35,5.2,4.14,3.36,.21,wood,planks)
+ door(9.94,.56,5.31)
+ windowBay(8.17,1.91,5.32,.82,.86,0,umber)
+ for(const [y,c,k] of [[0,umber,0],[.35,white,snow]])
+  quad([7.15,4.22+y,-3],[11.86,2.93+y,-3],[11.86,2.93+y,5.96],[7.15,4.22+y,5.96],c,k)
+ for(const z of [-3,5.96]){
+  quad([7.15,4.22,z],[11.86,2.93,z],[11.86,3.28,z],[7.15,4.57,z],white,snow)
+  beam([7.15,4.22,z],[11.86,2.93,z],.18,umber,1)
+ }
+ box(11.86,3.1,1.48,.1,.36,8.96,white,snow)
+ // Stone terrace, access from the right, with trestle tables.
+ box(-1.43,-2.36,7.56,13.5,3.76,4.86,rock,stone)
+ box(-1.43,-.45,7.56,13.58,.13,4.94,white,snow,1)
+ rail(-1.43,-.4,9.93,13.5,wood)
+ at(-8.1,-.4,7.56,half,()=>rail(0,0,0,4.8,wood))
+ for(const x of [-6.25,-3.35,2.86]){
+  box(x,.34,8.27,2.28,.11,.77,oak,boards,1)
+  for(const s of sides){
+   box(x,.045,8.27+s*.72,2.28,.095,.31,wood,boards,1)
+   for(const k of sides)beam([x+.78*k,-.4,8.27+s*.7],[x+.78*k,.31,8.27-s*.32],.093,wood,1)
+  }
+ }
+}
+
 function hotel(b){
  const {box,face,at,roof,windowBay,sign,door,rail,chimney,deck}=b
  const rock=0xbeb2a3
@@ -844,7 +921,7 @@ export const mountainHomes=[
  slope(975,-7909,.36,-.68,chalet({w:26.3,d:9.83,e:3.87,r:2.47,bays:7,kind:boards,glazed:true,trim:umber,terrace:4.05,name:'LA CHAVANNE'})),
  slope(-72,-8377.3,.32,.736,chalet({w:27.5,d:13.6,e:4.3,r:2.54,bays:8,wall:slate,kind:zinc,trim:iron,glazed:true,flue:false})),
  slope(-222,-8366.3,.1,-.131,chalet({w:7.7,d:7.1,e:3.21,r:1.4,bays:3,wall:wood,glazed:true,name:'INDEX'})),
- slope(6253.5,-8907.1,.38,1.175,chalet({w:18.2,d:10.7,e:8.3,r:2.43,n:3,bays:5,shutters:oak,trim:umber,wall:granite,kind:stone,name:'CHALET REFUGE DE LOGNAN'})),
+ slope(6253.5,-8907.1,.38,1.175,lognanRefuge),
  slope(4567.6,-8354,1.58,-.266,joran),
  slope(6977.5,-15157.2,.97,-.395,balme),
  slope(5972.3,-13643.1,.65,1.813,chalet({w:31,d:17.5,e:4.48,r:2.94,bays:10,wall:wood,kind:boards,hip:6.9,terrace:3.45,glazed:true,name:'CHARAMILLON'})),

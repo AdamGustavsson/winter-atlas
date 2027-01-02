@@ -1,3 +1,4 @@
+import {backslap,feltImpact} from './skiImpact.js'
 import {kickPose} from './kickAir.js'
 // Distances in metres, speed along the horizontal track in m/s.
 const {sin,cos,abs,min,max,exp,PI}=Math
@@ -24,7 +25,7 @@ function simpleTrick(speed,duration,peak,sequence){
 
 // Find the first intersection of a ballistic arc with the snow. Look for
 // convexity, not absolute steepness: a planar black run isn't a kicker.
-export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,mountain=false){
+export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,mountain=false,impactLimit=10.5){
  if(speed<(impulse?4:7)||speed>30)return null
  const X=sin(yaw),Z=cos(yaw)
  const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
@@ -39,7 +40,7 @@ export function launch(x,z,yaw,speed,snow,solid,sequence=0,edge=null,impulse=0,m
  // Sample the shoulders of the lip as well as the centre line.
  if(abs(bed(0,.5)-bed(0,-.5))>.62||solid(x,z,1)>y+.45)return null
  const jump={x,z,y,yaw,speed,vy,grade,relief}
- const arc=flightPath(jump,bed,solid,mountain,impulse,edge)
+ const arc=flightPath(jump,bed,solid,mountain,impulse,edge,impactLimit)
  return arc&&styleAir(arc,sequence,snow,solid)
 }
 
@@ -61,15 +62,15 @@ export function coastDrop(x,z,yaw,pace,snow,solid){
 }
 
 // All takeoffs share one first-contact solve, obstacle envelope and runout.
-function flightPath(jump,bed,solid,mountain,impulse,edge){
- const {x,z,y,yaw,speed,vy,passive}=jump,X=sin(yaw),Z=cos(yaw)
- const limit=mountain?30:10
+function flightPath(jump,bed,solid,mountain,impulse,edge,impactLimit=10.5){
+ const {x,z,y,yaw,speed,vy,passive,steep}=jump,X=sin(yaw),Z=cos(yaw)
+ const limit=steep?100:mountain?30:10
  let peak=0
  // Bound both the terrain drop and the space under the skis, even over
  // a hollow that rises again before landing. Reject obstructed arcs.
- for(let i=1;i<=(mountain?280:180);i++){
+ for(let i=1;i<=(steep?720:mountain?280:180);i++){
   const d=i*.25,t=d/speed,floor=bed(d),gap=altitude(jump,t)-floor
-  if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>(mountain?3.2:2.25)||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
+  if(abs(x+d*X)>32000||abs(z+d*Z)>32000||t>(steep?5.5:mountain?3.2:2.25)||!Number.isFinite(gap)||gap>limit||solid(x+d*X,z+d*Z,1)>floor+.45)return null
   if(gap<=0){
    if(t<(impulse?.26:edge?.39:.55)||peak<(passive?3:impulse?.08:edge?.32:.46))return null
    let a=t-.25/speed,b=t
@@ -81,12 +82,15 @@ function flightPath(jump,bed,solid,mountain,impulse,edge){
    const duration=(a+b)/2,end=duration*speed,drop=y-bed(end)
    const landing=(bed(end-1)-bed(end+1))/2
    const impact=(gravity*duration-vy-landing*speed)/Math.hypot(1,landing)
-   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<.92&&impact>1&&impact<10.5))return null
+   if(!(drop>=(impulse||edge==='on'?-.82:0)&&drop<=limit&&landing>-.08&&landing<(steep?1.7:.92)&&impact>1&&(steep||impact<impactLimit)))return null
    // Need room to absorb the landing on both skis and glide out of it.
+   // On a steep face check the actual stance width. A metre-wide
+   // level platform would rule out a traverse across a couloir.
+   const width=steep?.18:.5
    let last=bed(end)
    for(let j=0;j<=16;j++){
     const r=end+j*.5,h=bed(r)
-    if(!(abs(h-last)<.56&&abs(bed(r,.5)-bed(r,-.5))<.64)||
+    if(!(abs(h-last)<(steep?.98:.56)&&abs(bed(r,width)-bed(r,-width))<.64)||
        solid(x+r*X,z+r*Z,1)>h+.45)return null
     last=h
    }
@@ -189,14 +193,20 @@ export function airPose(j,t){
  const reach=smooth(u,.66,.97)*(1-smooth(after,0,.18))
  const tuck=(j.layout?.09:1)*smooth(u,.06,.36)*(1-smooth(u,.6,.94))
  const airborne=t>=0&&after<0
- const strength=.48+.52*smooth(j.impact,2,8)
+ const impact=feltImpact(j)
+ const strength=.48+.52*smooth(impact,2,8)
  const absorb=(delay,period)=>{
   const v=max(0,after-delay)/period
   return strength*v*exp(1-v)*(1-smooth(after,.64,.96))
  }
  const sink=absorb(0,.115),fold=absorb(.032,.15),hands=absorb(.064,.16)
  const rebound=absorb(.27,.16)
- const compression=.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
+ // The legs take the first shock. On the hardest saves the hips
+ // slide back before the shoulders touch and rock forward again.
+ const flex=j.rail?0:.105*smooth(impact,5.5,10)*smooth(after,.075,.22)*(1-smooth(after,.22,.54))
+ const slapped=after>=0&&backslap(j)
+ const slap=slapped?smooth(after,.09,.35)*(1-smooth(after,.4,.82)):0
+ const compression=flex+.215*load-.105*extend+.15*tuck-.055*reach+.26*sink-.045*rebound
  // Pull the ski to the glove or swing the tails across the fall line.
  // Let go and square up before extending for contact.
  const hold=smooth(u,.1,.4)*(1-smooth(u,.57,.84))
@@ -216,7 +226,7 @@ export function airPose(j,t){
  const angle=j.layout&&airborne?rotation(t,j.duration,.33):j.butter?rotation(max(0,t+.31),j.duration+.31,.27):
   airborne&&(j.trick==='360'||j.trick==='720'||j.trick==='backflip')?spinAt(j,t):0
  const pivot=j.butter?angle*j.sign*(1-smooth(t,0,.24)):0
- const pose={spread:j.trick==='spread eagle'?hold:0,layout:j.layout?hold:0,airborne,after,error:j.error,impact:j.impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
+ const pose={flex,slap,slapped,spread:j.trick==='spread eagle'?hold:0,layout:j.layout?hold:0,airborne,after,error:j.error,impact,edge:j.edge,grab,scissors,tweak,press,pivot,float:smooth(t,-.1,0)*(1-smooth(u,.86,1)),ready,load,extend,reach,tuck,sink,fold,hands,compression,
   y:airborne?altitude(j,t):null,grade:lerp(j.grade,j.landing,smooth(u,.16,.9))-.15*tuck,
   trick:j.trick,sign:j.sign,tight:airborne?j.tight||0:0,spin:airborne&&(j.trick==='720'||j.trick==='360')?angle*j.sign-pivot+(j.trim||0):0,
   flip:airborne&&j.trick==='backflip'?-angle:0,...kickPose(j,t)}
@@ -260,8 +270,35 @@ export function crossEdge(x,z,yaw,speed,snow,solid,lane,sequence,side){
 // A steep planar pitch can lose many metres with very little air.
 // Look for a distinct lip and clearance above the face as well.
 export function cliffValue(j){
- if(j.drop<5||j.relief<.65||j.peak<1.8)return 0
+ if(!j.steep&&(j.drop<5||j.relief<.65||j.peak<1.8))return 0
  return j.peak+.45*min(j.relief,4)+.14*j.drop
+}
+
+// A cliff needs a break in slope and enough clearance for the skis.
+// Vary only the leg extension, never the rider's speed or heading.
+export function* cliffFlights(x,z,yaw,pace,snow,solid,surface=false,impulses=[2,3.5,4.5]){
+ if(pace<7)return
+ const X=sin(yaw),Z=cos(yaw)
+ const bed=(d,w=0)=>snow(x+d*X+w*Z,z+d*Z-w*X)
+ const y=bed(0),grade=(bed(-2.5)-y)/2.5,fall=y-bed(4),relief=fall-4*grade
+ const speed=surface?pace/Math.hypot(1,grade):pace
+ if(speed<5||speed>30||grade<=-.38||grade>1.55)return
+ // A sharp lip or the start of a sustained face steeper than 45°.
+ // Require a slope change even on steep terrain to avoid repeated hops.
+ if(relief<.65&&!(fall>4&&relief>.22))return
+ if(abs(bed(0,.18)-bed(0,-.18))>.64||solid(x,z,1)>y+.45)return
+ let hard=null,clean=false
+ for(const pop of impulses){
+  const j={x,z,y,yaw,speed,vy:pop-speed*grade,grade,relief,steep:true,trick:'straight',sign:1}
+  const arc=flightPath(j,bed,solid,true,pop,null)
+  if(!arc||arc.drop<4||arc.peak<1.35)continue
+  if(arc.impact<10.5&&arc.drop<=30){
+   clean=true
+   yield arc
+  }else if(!hard||arc.impact<hard.impact)hard=arc
+ }
+ // Do not glue the skis to a cliff just because there is no soft landing.
+ if(!clean&&hard)yield hard
 }
 
 // Look a little to either side of the current line. Only commit to a
