@@ -1000,9 +1000,11 @@ void main(){
  float carved=smoothstep(.38,.62,big.b*.5+grainAt(p/190.).g*.5),ridgeSun=1.;
  vec2 drifts=vec2(.75+.45*carved,(.05+.12*carved)*(1.-smoothstep(90.,300.,dist)))*mix(.35,1.,smoothstep(1500.,2300.,world.y))*(1.-.78*fr.r);
  drifts*=.83*(1.-.965*piste)*(1.+.22*alpineDetail-.45*shelter);
- float comb=0.;
+ float comb=0.,powderHeight=0.;
  if(near>.01){
-  vec2 s=driftSlopes(p,drifts)+rippleSlopes(p,dist)*(.38+.45*carved)*(1.-.87*piste)-banks.xy*.98*wind;
+  vec3 ripples=rippleSlopes(p,dist);
+  powderHeight=ripples.z;
+  vec2 s=driftSlopes(p,drifts)*.82+ripples.xy*(.61+.28*carved)*(1.-.87*piste)-banks.xy*.98*wind;
   n=normalize(n+vec3(s.x,0.,s.y)*near*(1.-softSnow*mix(.72,.49,carved)));
  }
  // Piste width is a distance field. The tiller's broad passes and fine
@@ -1143,13 +1145,15 @@ void main(){
   float shadeDetail=1.-smoothstep(42.,170.,dist);
   float textureLight=1.;
   if(shadeDetail>.001){
-   float grainLight=mapDetail(p/2.2,1.).b-.5;
+   // The same mips drive light and relief, so hollows stay in register.
    float reliefLight=dot(n-calm,vec3(.62,.44,-.65));
-   textureLight+=shadeDetail*clamp(.57*reliefLight+.25*grainLight,-.19,.21);
+   textureLight+=shadeDetail*clamp(.64*reliefLight+.56*powderHeight*(1.-.84*piste),-.26,.22);
   }
   // Overhanging branches and steep banks also block diffuse sky in shade.
   float skyAccess=mix(.56,1.,ao)*(1.-local*(.16*cabinShade+.19*forestShade.r));
-  vec3 s=shadeTone*(.77+.23*n.y)*skyAccess*textureLight+sunTone*beam;
+  // Shorter wavelengths reach deeper into the shaded hollows.
+  vec3 skyFill=1.+(textureLight-1.)*vec3(1.22,1.,.66);
+  vec3 s=shadeTone*(.77+.23*n.y)*skyAccess*skyFill+sunTone*beam;
   // light leaks through the thin crests and tints the edge of each shadow
   s+=mix(vec3(.05,.17,.24),vec3(.22,.07,.12),mode.z)*sunny*(ridgeSun*(1.-ridgeSun)*2.2+.5*(1.-smoothstep(.0,.6,key)));
   // cold sheen towards the horizon, warm towards the sun
